@@ -1,0 +1,19 @@
+{
+  "silver": 1150,
+  "upgrades": {
+    "strong_tavern": 1,
+    "rich_hand": 1,
+    "ancestors_wrath": 0,
+    "ases_endurance": 0,
+    "rune_wisdom": 0
+  },
+  "stats": {
+    "total_waves_passed": 120,
+    "total_wins": 7,
+    "total_losses": 27,
+    "total_damage": 85824
+  },
+  "settings": {
+    "fullscreen": false
+  }
+}
