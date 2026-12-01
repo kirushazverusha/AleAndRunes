@@ -10,7 +10,7 @@ import json
 import os
 
 # Импортируем настройки из config
-from config import UPGRADES
+from config import UPGRADES, DEBUG
 
 # ---------- ПУТЬ К ФАЙЛУ СОХРАНЕНИЯ ----------
 # Файл будет лежать рядом с игрой (в папке AleAndRunes)
@@ -49,7 +49,8 @@ def load_save():
     """
     # Если файла нет — сразу возвращаем пустое
     if not os.path.exists(SAVE_FILE):
-        print("Сохранение не найдено. Создано новое.")
+        if DEBUG:
+            print("Сохранение не найдено. Создано новое.")
         return make_empty_save()
 
     try:
@@ -78,12 +79,13 @@ def load_save():
             if key not in data["upgrades"]:
                 data["upgrades"][key] = 0           # добавляем новый апгрейд
 
-        print(f"Сохранение загружено. Серебро: {data['silver']}")
+        if DEBUG:
+            print(f"Сохранение загружено. Серебро: {data['silver']}")
         return data
 
     except (json.JSONDecodeError, IOError) as e:
         # Если файл повреждён — возвращаем пустое сохранение
-        print(f"Ошибка загрузки сохранения: {e}. Создано новое.")
+        print(f"Ошибка загрузки сохранения: {e}. Создано новое.")  # ошибка — показываем всегда
         return make_empty_save()
 
 
@@ -100,11 +102,12 @@ def save_game(data):
             # ensure_ascii=False — чтобы русские буквы сохранялись нормально
             json.dump(data, f, ensure_ascii=False, indent=2)
 
-        print(f"Сохранение записано. Серебро: {data['silver']}")
+        if DEBUG:
+            print(f"Сохранение записано. Серебро: {data['silver']}")
 
     except IOError as e:
         # Если не удалось записать — сообщаем об ошибке
-        print(f"Ошибка сохранения: {e}")
+        print(f"Ошибка сохранения: {e}")  # ошибка — показываем всегда
 
 
 # ---------- ДОБАВИТЬ СЕРЕБРО ----------
@@ -151,7 +154,8 @@ def buy_upgrade(data, upgrade_key):
     # Сохраняем
     save_game(data)
 
-    print(f"Куплен апгрейд {upgrade['name']} уровня {current_level + 1}")
+    if DEBUG:
+        print(f"Куплен апгрейд {upgrade['name']} уровня {current_level + 1}")
     return True
 
 

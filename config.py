@@ -7,6 +7,11 @@
 # ============================================================
 
 import pygame                                           # для Info()
+import os                                               # для загрузки JSON
+import json                                             # для загрузки JSON
+
+# Отладочный вывод: True — печатать служебные сообщения в консоль
+DEBUG = False
 
 pygame.display.init()                                   # инициализация
 _info = pygame.display.Info()                           # инфо о мониторе
@@ -64,10 +69,11 @@ STATS_WIDTH = STATS_W
 FPS = 60
 
 # Отладка
-print(f"[CONFIG] Монитор: {MONITOR_W}×{MONITOR_H}")
-print(f"[CONFIG] CELL = {CELL}, поле = {FIELD_SIZE}")
-print(f"[CONFIG] FIELD_X = {FIELD_X}, FIELD_Y = {FIELD_Y}")
-print(f"[CONFIG] STATS_X = {STATS_X}, DEBUG_X = {DEBUG_X}")
+if DEBUG:
+    print(f"[CONFIG] Монитор: {MONITOR_W}×{MONITOR_H}")
+    print(f"[CONFIG] CELL = {CELL}, поле = {FIELD_SIZE}")
+    print(f"[CONFIG] FIELD_X = {FIELD_X}, FIELD_Y = {FIELD_Y}")
+    print(f"[CONFIG] STATS_X = {STATS_X}, DEBUG_X = {DEBUG_X}")
 
 # ============================================================
 #  ЦВЕТА
@@ -190,7 +196,8 @@ def load_enemy_types():
     for key in data:
         if "color" in data[key]:
             data[key]["color"] = tuple(data[key]["color"])
-    print(f"Загружено врагов: {len(data)}")
+    if DEBUG:
+        print(f"Загружено врагов: {len(data)}")
     return data
 
 ENEMY_TYPES = load_enemy_types()
@@ -389,7 +396,8 @@ def load_waves():
     result = {}
     for key, value in data.items():
         result[int(key)] = value
-    print(f"Загружено волн: {len(result)}")
+    if DEBUG:
+        print(f"Загружено волн: {len(result)}")
     return result
 
 WAVES = load_waves()
