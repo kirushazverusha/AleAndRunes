@@ -448,7 +448,8 @@ def handle_click(event):
             if state["hovered_shop"] >= 0:
                 ukey = state["shop_upgrades"][state["hovered_shop"]]
                 if save.buy_upgrade(save_data, ukey):
-                    print(f"Куплен апгрейд: {ukey}")
+                    if config.DEBUG:
+                        print(f"Куплен апгрейд: {ukey}")
         return None
 
     # --- Настройки ---

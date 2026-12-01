@@ -11,6 +11,7 @@ from config import (
     SILVER_LOSE_BONUS,              # бонус за поражение
     MAX_TAVERN_HP_LIMIT,            # лимит HP таверны
     MAX_WAVES,                      # всего волн (10)
+    DEBUG,                          # флаг отладочного вывода
 )
 
 # Импортируем функции сохранения
@@ -40,14 +41,21 @@ def apply_bonuses_to_state(state, save_data):
 
     # --- 3. Процент урона ---
     if bonuses["damage_percent"] > 0:
-        # Проходим по всем уровням башен
-        for lvl in state["level_stats"]:
-            # Распаковываем (теперь третье поле — attack_speed)
-            d, r, attack_speed = state["level_stats"][lvl]
-            # Увеличиваем урон на процент
-            new_d = int(d * (1 + bonuses["damage_percent"] / 100))
-            # Записываем обратно
-            state["level_stats"][lvl] = (new_d, r, attack_speed)
+        # Усиливаем руны: {руна: {уровень: {"damage": ..., ...}}}
+        for rune_type in state["rune_stats"]:
+            for lvl in state["rune_stats"][rune_type]:
+                stats = state["rune_stats"][rune_type][lvl]
+                if "damage" in stats:
+                    stats["damage"] = int(
+                        stats["damage"] * (1 + bonuses["damage_percent"] / 100)
+                    )
+        # И рецепты — так же, как карточка «урон» в main.py
+        for rkey in state.get("recipe_stats", {}):
+            if "damage" in state["recipe_stats"][rkey]:
+                state["recipe_stats"][rkey]["damage"] = int(
+                    state["recipe_stats"][rkey]["damage"]
+                    * (1 + bonuses["damage_percent"] / 100)
+                )
 
     # --- 4. Реген HP таверны ---
     if bonuses["tavern_regen"] > 0:
@@ -59,7 +67,8 @@ def apply_bonuses_to_state(state, save_data):
     # Сохраняем бонусы в state для дальнейшего использования
     state["meta_bonuses"] = bonuses
 
-    print(f"Бонусы применены: {bonuses}")
+    if DEBUG:
+        print(f"Бонусы применены: {bonuses}")
 
 
 # ---------- НАЧИСЛЕНИЕ СЕРЕБРА ЗА ЗАБЕГ ----------
@@ -119,8 +128,9 @@ def reward_after_run(state, save_data, won):
     # --- 4. Сохраняем на диск ---
     save_game(save_data)
 
-    print(f"За забег начислено: {total_silver} Серебра "
-          f"(волн: {waves_passed}, победа: {won})")
+    if DEBUG:
+        print(f"За забег начислено: {total_silver} Серебра "
+              f"(волн: {waves_passed}, победа: {won})")
 
     return total_silver
 

@@ -1,12 +1,48 @@
 {
-  "1":  {"draugr": 10},
-  "2":  {"wolf": 8},
-  "3":  {"troll": 5},
-  "4":  {"draugr": 6, "wolf": 4},
-  "5":  {"hel": 1, "draugr": 5},
-  "6":  {"draugr": 12},
-  "7":  {"wolf": 6, "troll": 4},
-  "8":  {"draugr": 8, "wolf": 5, "troll": 3},
-  "9":  {"troll": 8},
-  "10": {"hel": 1, "troll": 4, "wolf": 8}
+  "1": {
+    "draugr": 4
+  },
+  "2": {
+    "draugr": 6,
+    "wolf": 2
+  },
+  "3": {
+    "draugr": 6,
+    "wolf": 4
+  },
+  "4": {
+    "draugr": 8,
+    "wolf": 6
+  },
+  "5": {
+    "hel": 1,
+    "draugr": 8,
+    "wolf": 4
+  },
+  "6": {
+    "draugr": 10,
+    "wolf": 8,
+    "troll": 2
+  },
+  "7": {
+    "draugr": 8,
+    "wolf": 10,
+    "troll": 4
+  },
+  "8": {
+    "draugr": 12,
+    "wolf": 6,
+    "troll": 6
+  },
+  "9": {
+    "draugr": 10,
+    "wolf": 12,
+    "troll": 8
+  },
+  "10": {
+    "dragon": 1,
+    "draugr": 12,
+    "wolf": 8,
+    "troll": 6
+  }
 }
