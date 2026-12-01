@@ -42,5 +42,13 @@
     "is_boss": true,
     "abilities": ["boss"],
     "description": "Повелительница мёртвых. Босс."
-  }
+  }, 
+  "dragon": {
+    "name": "Дракон",
+    "speed": 0.6,
+    "hp": 800,
+    "color": [150, 30, 30],
+    "radius": 24,
+    "reward": 100
+}
 }
