@@ -178,6 +178,22 @@ WAVE_LEVEL_CHANCES = {
     (10, 99): [(2, 20), (3, 40), (4, 30), (5, 10)],
 }
 
+# ---------- ШРИФТЫ С ФОЛБЭКОМ ----------
+def get_font(size, bold=False):
+    """
+    Возвращает шрифт с осмысленным фолбэком.
+    Пробует системные в порядке надёжности; если ни один не найден —
+    встроенный шрифт pygame. Кириллица не «поедет» ни на одной системе.
+    """
+    pygame.font.init()
+    names = ["arial", "segoeui", "verdana", "tahoma", "dejavusans"]
+    available = set(pygame.font.get_fonts())
+    for name in names:
+        if name in available:
+            return pygame.font.SysFont(name, size, bold=bold)
+    return pygame.font.Font(None, size + (4 if bold else 0))
+
+
 # ---------- ВРАГИ ----------
 import json
 import os
@@ -393,18 +409,12 @@ def load_waves():
     except (json.JSONDecodeError, IOError) as e:
         print(f"ОШИБКА чтения waves.json: {e}")
         return {}
-
     result = {}
     for key, value in data.items():
-        wave = {}
-        for etype, count in value.items():
-            if etype in ENEMY_TYPES:
-                wave[etype] = count
-            else:
-                print(f"ВНИМАНИЕ: в волнах враг '{etype}' не найден — убран")
-        result[int(key)] = wave
+        result[int(key)] = value
+    if DEBUG:
+        print(f"Загружено волн: {len(result)}")
     return result
-
 
 WAVES = load_waves()
 

@@ -26,6 +26,7 @@ from config import (
     TAVERN_X, TAVERN_Y, SPAWN_X, SPAWN_Y,
     EFFECT_NAMES, EFFECT_DESCRIPTIONS,      # ← ДОБАВИТЬ
     get_effect_description, get_effect_short_name,  # ← ДОБАВИТЬ
+    get_font,                                          # шрифты с фолбэком
 )
 
 # Шрифты
@@ -41,13 +42,13 @@ font_lvl = None
 def init_ui():
     """Инициализирует шрифты."""
     global font_small, font_mid, font_big, font_huge, font_card, font_btn, font_lvl
-    font_small = pygame.font.SysFont("arial", 13)
-    font_mid = pygame.font.SysFont("arial", 16)
-    font_big = pygame.font.SysFont("arial", 24)
-    font_huge = pygame.font.SysFont("arial", 36, bold=True)
-    font_card = pygame.font.SysFont("arial", 18)
-    font_btn = pygame.font.SysFont("arial", 14, bold=True)
-    font_lvl = pygame.font.SysFont("arial", 16, bold=True)
+    font_small = get_font(13)
+    font_mid = get_font(16)
+    font_big = get_font(24)
+    font_huge = get_font(36, bold=True)
+    font_card = get_font(18)
+    font_btn = get_font(14, bold=True)
+    font_lvl = get_font(16, bold=True)
 
 
 # ============================================================
@@ -694,7 +695,7 @@ def draw_snow(screen):
 
 def draw_checkpoints(screen):
     """Контрольные точки."""
-    font_cp = pygame.font.SysFont("arial", 18, bold=True)
+    font_cp = get_font(18, bold=True)
     box_color = (40, 90, 90)
     border_color = (255, 255, 255)
 
@@ -970,7 +971,7 @@ def draw_prepare_screen(screen, silver):
                      (WIDTH // 2 + line_w // 2, 205), 2)
 
     # --- Серебро ---
-    silver_text = font_big.render(f"Серебро: {silver}", True, (255, 220, 100))
+    silver_text = font_big.render(f"Серебро: {int(silver)}", True, (255, 220, 100))
     # Фон под серебро
     silver_rect = silver_text.get_rect(topleft=(30, 30))
     bg_rect = silver_rect.inflate(30, 20)
@@ -1037,7 +1038,7 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
     hint = font_small.render("ESC — назад в подготовку", True, COLOR_TEXT_DIM)
     screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 80)))
 
-    silver_text = font_big.render(f"Серебро: {save_data['silver']}", True, (255, 220, 100))
+    silver_text = font_big.render(f"Серебро: {int(save_data['silver'])}", True, (255, 220, 100))
     screen.blit(silver_text, silver_text.get_rect(topright=(WIDTH - 20, 30)))
 
     rects = get_shop_upgrade_rects(len(upgrades_list))

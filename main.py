@@ -1,6 +1,6 @@
 # ============================================================
 #  MAIN.PY — точка входа игры Ale & Runes
-#  Версия 0.18.2 — фиксы: постановка с руки, радиус из debug
+#  Версия 0.19.0 — хоткеи (Space, 1-5), клип урона/HP, шрифты get_font
 # ============================================================
 
 import pygame
@@ -33,6 +33,7 @@ from config import (
     COLOR_HIGHLIGHT, COLOR_TEXT,
     CHECKPOINTS,
     UPGRADES,
+    get_font,
 )
 
 from runes import (
@@ -74,7 +75,7 @@ if _fullscreen:
 else:
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
 
-pygame.display.set_caption("Ale & Runes — 0.18.2")
+pygame.display.set_caption("Ale & Runes — 0.19.0")
 clock = pygame.time.Clock()
 ui.init_ui()
 
@@ -249,7 +250,7 @@ def splash_callback(x, y, radius_cells, damage, recipe_key, exclude):
         d = math.hypot(e.x - x, e.y - y)
         if d <= radius_px:
             dealt = damage * 0.5
-            e.hp -= dealt
+            e.hp = max(0, e.hp - dealt)
             state["total_damage"] += dealt
             state["recipe_damage_stats"][recipe_key] = (
                 state["recipe_damage_stats"].get(recipe_key, 0) + dealt
@@ -364,6 +365,25 @@ def handle_keydown(event):
         state["debug_open"] = not state["debug_open"]
         if not state["debug_open"]:
             state["debug_selected"] = None
+
+    elif event.key == pygame.K_SPACE:
+        # Старт волны — как кнопка «Старт» (работает и в книге рецептов)
+        if state["game_mode"] in (MODE_PLAYING, MODE_RECIPES):
+            if can_start_wave(state["tower_placed"], state["wave_in_progress"],
+                              state["enemies_to_spawn"], state["enemies"],
+                              state["wave_number"], MAX_WAVES):
+                start_wave()
+
+    elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3,
+                       pygame.K_4, pygame.K_5):
+        # Выбор руны из руки цифрами (повторное нажатие снимает выбор)
+        if state["game_mode"] == MODE_PLAYING:
+            idx = event.key - pygame.K_1  # K_1=0 ... K_5=4
+            if 0 <= idx < len(state["hand_runes"]):
+                if state["selected_rune_index"] == idx:
+                    state["selected_rune_index"] = -1
+                else:
+                    state["selected_rune_index"] = idx
 
 
 # ============================================================
@@ -728,7 +748,7 @@ def update_logic():
                 continue
         reached = e.update(gs, state["placed_runes"])
         if not reached:
-            state["tavern_hp"] -= 10
+            state["tavern_hp"] = max(0, state["tavern_hp"] - 10)
             state["enemies"].remove(e)
 
     for (gx, gy), data in list(state["placed_runes"].items()):
@@ -988,7 +1008,7 @@ def draw_field():
     hp_ratio = state["tavern_hp"] / state["max_tavern_hp"]
     hp_color = (200, 255, 200) if hp_ratio > 0.5 else \
                (255, 230, 100) if hp_ratio > 0.25 else (255, 100, 100)
-    hp_surf = pygame.font.SysFont("arial", 14, bold=True).render(
+    hp_surf = get_font(14, bold=True).render(
         str(state["tavern_hp"]), True, hp_color)
     screen.blit(hp_surf, hp_surf.get_rect(center=(tx + CELL // 2, ty - 8)))
 
@@ -1005,7 +1025,7 @@ def draw_field():
     selected_cell = state.get("choice_panel_selected")
     info_cell = state.get("info_cell") if state.get("info_panel_open") else None
     pulse = int(3 + 3 * math.sin(pygame.time.get_ticks() / 200))
-    font_lvl = pygame.font.SysFont("arial", 16, bold=True)
+    font_lvl = get_font(16, bold=True)
 
     for (gx, gy), data in state["placed_runes"].items():
         cx = FIELD_X + gx * CELL + CELL // 2
