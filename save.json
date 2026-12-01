@@ -1,5 +1,5 @@
 {
-  "silver": 240,
+  "silver": 390,
   "upgrades": {
     "strong_tavern": 1,
     "rich_hand": 1,
@@ -8,10 +8,10 @@
     "rune_wisdom": 0
   },
   "stats": {
-    "total_waves_passed": 124,
-    "total_wins": 7,
+    "total_waves_passed": 134,
+    "total_wins": 8,
     "total_losses": 31,
-    "total_damage": 87529
+    "total_damage": 105441
   },
   "settings": {
     "fullscreen": false

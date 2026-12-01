@@ -393,12 +393,18 @@ def load_waves():
     except (json.JSONDecodeError, IOError) as e:
         print(f"ОШИБКА чтения waves.json: {e}")
         return {}
+
     result = {}
     for key, value in data.items():
-        result[int(key)] = value
-    if DEBUG:
-        print(f"Загружено волн: {len(result)}")
+        wave = {}
+        for etype, count in value.items():
+            if etype in ENEMY_TYPES:
+                wave[etype] = count
+            else:
+                print(f"ВНИМАНИЕ: в волнах враг '{etype}' не найден — убран")
+        result[int(key)] = wave
     return result
+
 
 WAVES = load_waves()
 
