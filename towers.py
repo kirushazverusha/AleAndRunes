@@ -58,7 +58,7 @@ class Projectile:
 
         if dist < step:
             # Попадание!
-            self.target.hp -= self.damage
+            self.target.hp = max(0, self.target.hp - self.damage)
             damage_callback(self.damage, self.source_type, self.source_key, self.target)
 
             if self.source_type == "rune":
