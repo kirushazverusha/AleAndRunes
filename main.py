@@ -1,12 +1,14 @@
 # ============================================================
 #  MAIN.PY — точка входа игры Ale & Runes
-#  Версия 0.19.0 — хоткеи (Space, 1-5), клип урона/HP, шрифты get_font
+#  Версия 0.25.3 — DPI-awareness, дельта-время (плавность), tick_busy_loop
 # ============================================================
 
 import pygame
+import ctypes
 import math
 import random
 import config
+
 
 from config import (
     WIDTH, HEIGHT,
@@ -57,6 +59,8 @@ import ui
 import save
 import meta
 
+from sound import SoundManager
+
 
 set_pygame_draw_funcs(pygame.draw.circle, pygame.draw.rect)
 
@@ -66,19 +70,165 @@ set_pygame_draw_funcs(pygame.draw.circle, pygame.draw.rect)
 # ============================================================
 pygame.init()
 
+# DPI-awareness: без этого Windows при масштабе 125% растягивает окно,
+# и оно вылезает за монитор — игрок видит только середину кадра.
+def _enable_dpi_awareness():
+    try:
+        # 2 = PROCESS_PER_MONITOR_DPI_AWARE (Windows 8.1+)
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            # старые Windows (8 и ниже)
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+_enable_dpi_awareness()
+
+
 save_data = save.load_save()
 
+
+# ============================================================
+#  ДИСПЛЕЙ: полный экран и разрешение окна
+#  Игра всегда рисует в логический холст WIDTH×HEIGHT,
+#  а end_frame() растягивает готовый кадр на реальное окно.
+#  Так разрешение меняется без правки всех координат игры.
+# ============================================================
+RESOLUTIONS = [
+    ("3440x1440", 3440, 1440),   # ультраширокий
+    ("2560x1440", 2560, 1440),
+    ("1920x1440", 1920, 1440),   # 4:3, с полями по бокам
+    ("1920x1200", 1920, 1200),   # 16:10, с полями
+    ("1920x1080", 1920, 1080),
+    ("1680x1050", 1680, 1050),   # 16:10
+    ("1600x1200", 1600, 1200),   # 4:3
+    ("1600x1024", 1600, 1024),
+    ("1600x900", 1600, 900),
+    ("1440x1080", 1440, 1080),   # 4:3
+    ("1440x900", 1440, 900),     # 16:10
+    ("1366x768", 1366, 768),
+    ("1360x768", 1360, 768),
+]
+
+# Размер рабочего стола — захватываем ДО первого set_mode,
+# помечаем совпадающее разрешение как рекомендуемое
+_desktop_info = pygame.display.Info()
+DESKTOP_SIZE = (_desktop_info.current_w, _desktop_info.current_h)
+
+
+def get_resolution_labels():
+    """Метки разрешений для списка; совпадающее с рабочим столом — «рекомендуется»."""
+    labels = []
+    for label, w, h in RESOLUTIONS:
+        if (w, h) == DESKTOP_SIZE:
+            labels.append(f"{label}  (рекомендуется)")
+        else:
+            labels.append(label)
+    return labels
+
+real_screen = None        # реальная поверхность окна (её видно на мониторе)
+logical_surface = None    # логический холст — в него рисует вся игра
+is_fullscreen = False
+resolution_index = 1
+
+
+def init_display(fullscreen, res_idx):
+    """Создать окно при старте игры. Возвращает логический холст для рисования."""
+    global logical_surface
+    logical_surface = pygame.Surface((WIDTH, HEIGHT))
+    apply_display_mode(fullscreen, res_idx)
+    return logical_surface
+
+
+def apply_display_mode(fullscreen, res_idx):
+    """Переключить режим окна. Полный экран — по размеру рабочего стола,
+    окно — по выбранному разрешению из RESOLUTIONS."""
+    global real_screen, is_fullscreen, resolution_index
+    resolution_index = max(0, min(res_idx, len(RESOLUTIONS) - 1))
+    is_fullscreen = fullscreen
+    label, w, h = RESOLUTIONS[resolution_index]
+    if fullscreen:
+        # Пробуем переключить монитор на выбранное разрешение;
+        # если монитор его не принял (или режим недоступен) — полный экран рабочего стола
+        try:
+            real_screen = pygame.display.set_mode((w, h), pygame.FULLSCREEN)
+            if tuple(real_screen.get_size()) != (w, h):
+                real_screen = pygame.display.set_mode(DESKTOP_SIZE, pygame.FULLSCREEN)
+                print(f"[Display] Режим {w}x{h} не поддерживается — "
+                      f"фулскрин {DESKTOP_SIZE[0]}x{DESKTOP_SIZE[1]}")
+        except Exception:
+            real_screen = pygame.display.set_mode(DESKTOP_SIZE, pygame.FULLSCREEN)
+    else:
+        # Окно не может быть больше рабочего стола — иначе Windows его обрежет
+        dw, dh = DESKTOP_SIZE
+        if w > dw or h > dh:
+            print(f"[Display] Окно {w}x{h} больше рабочего стола "
+                  f"{dw}x{dh} — уменьшаю")
+            w, h = min(w, dw), min(h, dh)
+        real_screen = pygame.display.set_mode((w, h))
+    w, h = real_screen.get_size()
+    print(f"[Display] {'Полный экран' if fullscreen else 'Окно'} {w}x{h} "
+          f"(рабочий стол {DESKTOP_SIZE[0]}x{DESKTOP_SIZE[1]})")
+
+
+def get_frame_rect():
+    """Прямоугольник (x, y, w, h), куда вписывается кадр в окне."""
+    w, h = real_screen.get_size()
+    scale = min(w / WIDTH, h / HEIGHT)
+    tw, th = int(WIDTH * scale), int(HEIGHT * scale)
+    return ((w - tw) // 2, (h - th) // 2, tw, th)
+
+
+def end_frame():
+    """Завершить кадр: растянуть логический холст на окно и показать.
+    Вызывается вместо end_frame()."""
+    if real_screen is None or logical_surface is None:
+        return
+    ox, oy, tw, th = get_frame_rect()
+    if (tw, th) == (WIDTH, HEIGHT):
+        frame = logical_surface          # масштаб 1:1 — smoothscale не нужен
+    else:
+        frame = pygame.transform.smoothscale(logical_surface, (tw, th))
+    real_screen.fill((0, 0, 0))          # чёрные поля, если пропорции другие
+    real_screen.blit(frame, (ox, oy))
+    pygame.display.flip()
+
+
+def window_to_logical(pos):
+    """Перевести координаты мыши из окна в координаты игры (с клипом по краям)."""
+    if real_screen is None:
+        return pos
+    ox, oy, tw, th = get_frame_rect()
+    if tw == 0 or th == 0:
+        return (0, 0)
+    x, y = pos
+    lx = max(0, min(WIDTH - 1, int((x - ox) * WIDTH / tw)))
+    ly = max(0, min(HEIGHT - 1, int((y - oy) * HEIGHT / th)))
+    return (lx, ly)
+
+
 _fullscreen = save_data.get("settings", {}).get("fullscreen", False)
+_resolution_idx = save_data.get("settings", {}).get("resolution", 1)
 
-if _fullscreen:
-    screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN)
-else:
-    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+# screen — логический холст; реальное окно создаёт apply_display_mode внутри
+screen = init_display(_fullscreen, _resolution_idx)
 
-pygame.display.set_caption("Ale & Runes — 0.19.0")
+# Подменяем pygame.mouse.get_pos: все проверки ховера в ui.py получат
+# координаты уже в логической системе — править ui.py построчно не нужно
+_orig_mouse_pos = pygame.mouse.get_pos
+def _logical_mouse_pos():
+    return window_to_logical(_orig_mouse_pos())
+pygame.mouse.get_pos = _logical_mouse_pos
+
+pygame.display.set_caption("Ale & Runes — 0.25.3")
+
 clock = pygame.time.Clock()
 ui.init_ui()
-
+sound = SoundManager()   # глобальный модуль звука — виден во всех функциях файла
+# Громкость из сохранения (если ключей ещё нет — берём дефолт)
+sound.set_music_volume(save_data.get("settings", {}).get("music_volume", 0.5))
+sound.set_sfx_volume(save_data.get("settings", {}).get("sfx_volume", 0.8))
 
 # ============================================================
 #  НАЧАЛЬНОЕ СОСТОЯНИЕ
@@ -137,6 +287,10 @@ def make_initial_state():
         "info_panel_open": False,
         "info_cell": None,
         "hovered_settings": -1,
+        "settings_from": "menu",    # откуда открыты настройки: "menu" или "pause"
+        "volume_drag": None,        # какой ползунок тянут: "music" / "sfx" / None
+        "resolution_open": False,   # открыт ли выпадающий список разрешений
+        "resolution_scroll": 0,     # прокрутка выпадающего списка (индекс первого видимого пункта)
         "debug_open": False,
         "debug_scroll": 0,
         "debug_selected": None,
@@ -344,6 +498,13 @@ def handle_keydown(event):
             state["info_cell"] = None
         elif state["choice_panel_open"]:
             close_choice_panel()
+        elif state["game_mode"] == MODE_SETTINGS:
+            if state.get("resolution_open"):
+                state["resolution_open"] = False   # Esc сначала закрывает список
+            elif state["settings_from"] == "pause":
+                state["game_mode"] = MODE_PAUSE
+            else:
+                state["game_mode"] = MODE_PREPARE
         elif state["game_mode"] == MODE_RECIPES:
             state["game_mode"] = MODE_PLAYING
         elif state["game_mode"] == MODE_PAUSE:
@@ -365,6 +526,11 @@ def handle_keydown(event):
         state["debug_open"] = not state["debug_open"]
         if not state["debug_open"]:
             state["debug_selected"] = None
+
+    elif event.key == pygame.K_m:
+        # Вкл/выкл всего звука (эффекты + музыка)
+        enabled = sound.toggle()
+        print(f"[Sound] {'ON' if enabled else 'OFF'}")
 
     elif event.key == pygame.K_SPACE:
         # Старт волны — как кнопка «Старт» (работает и в книге рецептов)
@@ -389,16 +555,26 @@ def handle_keydown(event):
 # ============================================================
 #  ОБРАБОТКА КЛИКОВ
 # ============================================================
+def set_volume_from_mouse(slider, mouse_x):
+    """Ставит громкость по позиции мыши на дорожке ползунка и пишет в сохранение."""
+    rect = slider["rect"]
+    value = (mouse_x - rect.x) / max(1, rect.w)   # 0.0 у левого края, 1.0 у правого
+    value = max(0.0, min(1.0, value))             # клип: клик мимо дорожки = край
+    if slider["action"] == "music":
+        sound.set_music_volume(value)
+        save_data["settings"]["music_volume"] = round(value, 2)
+    else:
+        sound.set_sfx_volume(value)
+        save_data["settings"]["sfx_volume"] = round(value, 2)
+
 def handle_click(event):
     global screen
     mx, my = pygame.mouse.get_pos()
     mode = state["game_mode"]
 
-    # --- DEBUG-панель ---
+    # --- DEBUG-панель (полупрозрачный оверлей слева сверху) ---
     if state["debug_open"]:
-        if my < HUD_TOP:
-            pass
-        elif mx > DEBUG_X:
+        if pygame.Rect(DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H).collidepoint((mx, my)):
             hovered = state.get("debug_hovered", -1)
             items = state.get("debug_items", [])
             if event.button == 1 and 0 <= hovered < len(items):
@@ -474,19 +650,50 @@ def handle_click(event):
 
     # --- Настройки ---
     if mode == MODE_SETTINGS:
-        if event.button == 1 and state["hovered_settings"] >= 0:
-            action = ui.get_settings_buttons()[state["hovered_settings"]]["action"]
-            if action == "fullscreen":
-                fs = not save_data["settings"]["fullscreen"]
-                save_data["settings"]["fullscreen"] = fs
-                save.save_game(save_data)
-                if fs:
-                    screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN)
-                else:
-                    screen = pygame.display.set_mode((WIDTH, HEIGHT))
-            elif action == "back":
-                state["game_mode"] = MODE_PREPARE
+        if event.button == 1:
+            res_labels = get_resolution_labels()
+
+            # Выпадающий список разрешений открыт — он обрабатывается первым
+            if state.get("resolution_open"):
+                for item in ui.get_resolution_items(res_labels, scroll=state.get("resolution_scroll", 0)):
+                    if item["rect"].collidepoint((mx, my)):
+                        idx = item["idx"]
+                        save_data["settings"]["resolution"] = idx
+                        save.save_game(save_data)
+                        # Применяем сразу — и в окне, и в полном экране
+                        apply_display_mode(
+                            save_data["settings"].get("fullscreen", False), idx
+                        )
+                        state["resolution_open"] = False
+                        return None
+                # Клик по кнопке или мимо списка — просто закрываем список
+                state["resolution_open"] = False
+
+            # Ползунки: клик по дорожке — начать перетаскивание
+            for slider in ui.get_settings_sliders():
+                area = slider["rect"].inflate(20, 40)   # расширенная зона клика
+                if area.collidepoint((mx, my)):
+                    state["volume_drag"] = slider["action"]
+                    set_volume_from_mouse(slider, mx)
+                    return None
+            if state["hovered_settings"] >= 0:
+                action = ui.get_settings_buttons()[state["hovered_settings"]]["action"]
+                if action == "resolution":
+                    # Открыть/закрыть выпадающий список
+                    state["resolution_open"] = not state.get("resolution_open", False)
+                elif action == "fullscreen":
+                    fs = not save_data["settings"]["fullscreen"]
+                    save_data["settings"]["fullscreen"] = fs
+                    save.save_game(save_data)
+                    apply_display_mode(fs, save_data["settings"].get("resolution", 1))
+                elif action == "back":
+                    # Возврат туда, откуда открыли настройки
+                    if state["settings_from"] == "pause":
+                        state["game_mode"] = MODE_PAUSE
+                    else:
+                        state["game_mode"] = MODE_PREPARE
         return None
+
 
     # --- Панель выбора башни ---
     if state["choice_panel_open"]:
@@ -532,6 +739,9 @@ def handle_click(event):
             action = ui.get_menu_buttons()[state["hovered_menu_button"]]["action"]
             if action == "resume": state["game_mode"] = MODE_PLAYING
             elif action == "restart": start_new_run()
+            elif action == "settings":
+                state["settings_from"] = "pause"
+                state["game_mode"] = MODE_SETTINGS
             elif action == "main_menu":
                 meta.reward_after_run(state, save_data, won=False)
                 restart_game()
@@ -709,8 +919,9 @@ def handle_click(event):
 # ============================================================
 #  ЛОГИКА
 # ============================================================
-def update_logic():
-    gs = state["game_speed"]
+def update_logic(gs=None):
+    if gs is None:
+        gs = state["game_speed"]
 
     if state["spawn_queue"] and state["enemies_to_spawn"] > 0:
         state["spawn_timer"] -= gs
@@ -722,6 +933,7 @@ def update_logic():
 
     for e in state["enemies"][:]:
         if not e.alive or e.hp <= 0:
+            sound.play("death", pygame.time.get_ticks())   # враг погиб — рык
             e.alive = False
             state["enemies"].remove(e)
             continue
@@ -749,6 +961,7 @@ def update_logic():
         reached = e.update(gs, state["placed_runes"])
         if not reached:
             state["tavern_hp"] = max(0, state["tavern_hp"] - 10)
+            sound.play("tavern_hit", pygame.time.get_ticks())   # враг дошёл до таверны
             state["enemies"].remove(e)
 
     for (gx, gy), data in list(state["placed_runes"].items()):
@@ -883,7 +1096,7 @@ def update_logic():
                     points.append((int(next_target.x), int(next_target.y)))
                     used.append(next_target)
                     current = next_target
-
+                sound.play("shot", pygame.time.get_ticks())
                 state["lightning_effects"].append({
                     "points": points,
                     "timer": 12,
@@ -900,6 +1113,7 @@ def update_logic():
                 elif source_key == "Эйваз":
                     new_proj.poison_dps = stats.get("poison_dps", 0)
                     new_proj.poison_duration = 300
+            sound.play("shot", pygame.time.get_ticks())
             state["projectiles"].append(new_proj)
             state["tower_cooldowns"][(gx, gy)] = cd_max
 
@@ -927,14 +1141,17 @@ def update_logic():
     if state["tavern_hp"] <= 0:
         meta.reward_after_run(state, save_data, won=False)
         state["game_mode"] = MODE_LOSE
+        sound.play("lose", pygame.time.get_ticks())
 
     if state["wave_in_progress"] and state["enemies_to_spawn"] == 0 and not state["enemies"]:
         state["wave_in_progress"] = False
         if state["wave_number"] >= MAX_WAVES:
             meta.reward_after_run(state, save_data, won=True)
             state["game_mode"] = MODE_WIN
+            sound.play("win", pygame.time.get_ticks())
         elif not state["wave_rewarded"]:
             state["wave_rewarded"] = True
+            sound.play("coin", pygame.time.get_ticks())   # «дзынь» за зачищенную волну
             if state["tavern_regen"] > 0:
                 state["tavern_hp"] = min(state["max_tavern_hp"],
                                          state["tavern_hp"] + state["tavern_regen"])
@@ -1183,31 +1400,77 @@ def draw_field():
 
 
 # ============================================================
+#  ДЕЛЬТА-ВРЕМЯ: логика синхронизируется с реальным временем.
+#  Если кадр дольше 1/60 сек (просадка FPS), враги проходят
+#  пропорционально больше пути — движение остаётся плавным.
+# ============================================================
+_last_frame_time = pygame.time.get_ticks()
+
+def get_delta_frames():
+    """Сколько «кадров 60 fps» реально прошло с прошлого кадра."""
+    global _last_frame_time
+    now = pygame.time.get_ticks()
+    delta = (now - _last_frame_time) / (1000.0 / 60.0)
+    _last_frame_time = now
+    return max(0.25, min(3.0, delta))   # защита от микроскачков и пауз
+
+
+# ============================================================
 #  ГЛАВНЫЙ ЦИКЛ
 # ============================================================
 running = True
 while running:
-    clock.tick(60)
+    clock.tick_busy_loop(60)   # точнее обычного tick — меньше дрожания
+    delta_frames = get_delta_frames()
 
     for event in pygame.event.get():
+        # Координаты мыши из окна -> в координаты игры (клики и движение)
+        if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+            event.pos = window_to_logical(event.pos)
+
         if event.type == pygame.QUIT:
             running = False
         elif event.type == pygame.KEYDOWN:
             handle_keydown(event)
         elif event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                # Любой левый клик — короткий тик (анти-спам сам отсечёт частые)
+                sound.play("click", pygame.time.get_ticks())
             result = handle_click(event)
             if result == "quit":
                 running = False
+        elif event.type == pygame.MOUSEMOTION:
+            # Тянем ползунок громкости — громкость меняется на лету
+            if state.get("volume_drag"):
+                for slider in ui.get_settings_sliders():
+                    if slider["action"] == state["volume_drag"]:
+                        set_volume_from_mouse(slider, event.pos[0])
+        elif event.type == pygame.MOUSEBUTTONUP:
+            # Отпустили ползунок — запомнили громкость в save.json
+            if event.button == 1 and state.get("volume_drag"):
+                state["volume_drag"] = None
+                save.save_game(save_data)        
         elif event.type == pygame.MOUSEWHEEL:
             if state["debug_open"]:
                 mx, my = pygame.mouse.get_pos()
-                if mx > DEBUG_X:
+                if pygame.Rect(DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H).collidepoint((mx, my)):
                     state["debug_scroll"] -= event.y * 30
                     if state["debug_scroll"] < 0:
                         state["debug_scroll"] = 0
+            elif (state["game_mode"] == MODE_SETTINGS
+                  and state.get("resolution_open")):
+                # Прокрутка выпадающего списка разрешений
+                max_scroll = max(0, len(RESOLUTIONS) - ui.DROPDOWN_VISIBLE)
+                state["resolution_scroll"] = max(
+                    0,
+                    min(state.get("resolution_scroll", 0) - event.y, max_scroll),
+                )
+    # Музыка меню: играет вне боя (подготовка, лавка, настройки, пауза),
+    # в бою — замолкает, чтобы не мешать
+    sound.update_music(state["game_mode"] in (MODE_PREPARE, MODE_SHOP, MODE_SETTINGS, MODE_PAUSE))
 
     if state["game_mode"] in (MODE_PLAYING, MODE_RECIPES):
-        update_logic()
+        update_logic(delta_frames * state["game_speed"])
 
     screen.fill(COLOR_BG)
     draw_field()
@@ -1274,19 +1537,27 @@ while running:
 
     if mode == MODE_PREPARE:
         state["hovered_prepare"] = ui.draw_prepare_screen(screen, save_data["silver"])
-        pygame.display.flip()
+        end_frame()
         continue
     if mode == MODE_SHOP:
         state["hovered_shop"] = ui.draw_shop_screen(
             screen, save_data, state["shop_upgrades"], save.get_upgrade_price
         )
-        pygame.display.flip()
+        end_frame()
         continue
     if mode == MODE_SETTINGS:
         fs = save_data["settings"]["fullscreen"]
-        state["hovered_settings"] = ui.draw_settings_screen(screen, fs)
-        pygame.display.flip()
+        state["hovered_settings"] = ui.draw_settings_screen(
+            screen, fs, sound.music_volume, sound.sfx_volume,
+            dropdown_open=state.get("resolution_open", False),
+            res_labels=get_resolution_labels(),
+            dropdown_scroll=state.get("resolution_scroll", 0),
+            res_idx=save_data["settings"].get("resolution", 1),
+            resolution_name=RESOLUTIONS[save_data["settings"].get("resolution", 1)][0],
+        )
+        end_frame()
         continue
+
     if mode == MODE_CARD_SELECT:
         state["hovered_card"] = ui.draw_cards(screen, state["active_cards"])
     elif mode == MODE_PAUSE:
@@ -1308,6 +1579,6 @@ while running:
             state["damage_stats"], state["recipe_damage_stats"], state["total_damage"],
         )
 
-    pygame.display.flip()
+    end_frame()
 
 pygame.quit()

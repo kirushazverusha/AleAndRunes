@@ -10,6 +10,7 @@ from config import (
     FIELD_SIZE, FIELD_X, FIELD_Y,
     FIELD_AREA_W, FIELD_AREA_H,
     HUD_TOP,
+    SIDEBAR_X,
     UI_X, UI_Y, UI_W, UI_HEIGHT,
     STATS_X, STATS_Y, STATS_W, STATS_H,
     MINIMAP_X, MINIMAP_Y, MINIMAP_W, MINIMAP_H, MINIMAP_SIZE, MINIMAP_CELL,
@@ -55,15 +56,16 @@ def init_ui():
 #  ВЕРХНИЙ HUD
 # ============================================================
 def get_hud_buttons():
-    """Кнопки верхнего HUD."""
+    """Кнопки верхнего HUD: меню слева, игровые — группой у сайдбара."""
     btn_h = 26
     btn_y = (HUD_TOP - btn_h) // 2
+    start_x = SIDEBAR_X - 240          # группа Старт/x1/⚙ над полем, у сайдбара
     return [
         {"rect": pygame.Rect(10, btn_y, 80, btn_h), "text": "Меню", "action": "menu"},
         {"rect": pygame.Rect(100, btn_y, 100, btn_h), "text": "Рецепты", "action": "recipes"},
-        {"rect": pygame.Rect(WIDTH // 2 + 40, btn_y, 100, btn_h), "text": "Старт", "action": "start"},
-        {"rect": pygame.Rect(WIDTH - 130, btn_y, 60, btn_h), "text": "x1", "action": "speed"},
-        {"rect": pygame.Rect(WIDTH - 60, btn_y, 50, btn_h), "text": "⚙", "action": "settings"},
+        {"rect": pygame.Rect(start_x, btn_y, 90, btn_h), "text": "Старт", "action": "start"},
+        {"rect": pygame.Rect(start_x + 100, btn_y, 60, btn_h), "text": "x1", "action": "speed"},
+        {"rect": pygame.Rect(start_x + 170, btn_y, 60, btn_h), "text": "⚙", "action": "settings"},
     ]
 
 
@@ -111,7 +113,7 @@ def draw_hud_top(screen, game_state):
         f"Волна: {game_state.get('wave_number', 0)} / {game_state.get('max_waves', 10)}",
         True, COLOR_TEXT
     )
-    screen.blit(wave_text, wave_text.get_rect(center=(WIDTH // 2 - 60, HUD_TOP // 2)))
+    screen.blit(wave_text, wave_text.get_rect(center=(FIELD_AREA_W // 2, HUD_TOP // 2)))
     return hovered
 
 
@@ -358,14 +360,15 @@ def draw_cards(screen, active_cards):
 # ============================================================
 def get_menu_buttons():
     btn_w, btn_h, gap = 220, 50, 15
-    total_h = btn_h * 4 + gap * 3
+    total_h = btn_h * 5 + gap * 4   # пять кнопок — у каждой своя строка
     start_y = HEIGHT // 2 - total_h // 2 + 20
     start_x = WIDTH // 2 - btn_w // 2
     return [
         {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h), "text": "Продолжить", "action": "resume"},
-        {"rect": pygame.Rect(start_x, start_y + btn_h + gap, btn_w, btn_h), "text": "Заново", "action": "restart"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h), "text": "Главное меню", "action": "main_menu"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 3, btn_w, btn_h), "text": "Выход", "action": "quit"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h), "text": "Заново", "action": "restart"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h), "text": "Настройки", "action": "settings"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 3, btn_w, btn_h), "text": "Главное меню", "action": "main_menu"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 4, btn_w, btn_h), "text": "Выход", "action": "quit"},
     ]
 
 
@@ -799,15 +802,18 @@ def draw_minimap(screen, placed_runes, enemies, checkpoints):
 #  DEBUG-ПАНЕЛЬ (справа, поверх поля по кнопке D)
 # ============================================================
 def draw_debug_panel(screen, scroll_offset, selected_item):
-    """DEBUG-панель справа (290 ширина)."""
+    """DEBUG-панель — полупрозрачный оверлей в левом верхнем углу,
+    поверх пустого отступа: поле и сайдбар не перекрывает."""
     panel_x = DEBUG_X
     panel_y = DEBUG_Y
     panel_w = DEBUG_W
     panel_h = DEBUG_H
 
-    pygame.draw.rect(screen, (25, 25, 40), (panel_x, panel_y, panel_w, panel_h))
-    pygame.draw.line(screen, (100, 100, 120),
-                     (panel_x, panel_y), (panel_x, panel_y + panel_h), 2)
+    overlay = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
+    overlay.fill((15, 15, 25, 210))
+    screen.blit(overlay, (panel_x, panel_y))
+    pygame.draw.rect(screen, (100, 100, 120),
+                     (panel_x, panel_y, panel_w, panel_h), 2)
 
     title = font_big.render("DEBUG", True, (255, 100, 100))
     screen.blit(title, (panel_x + 10, panel_y + 5))
@@ -1265,28 +1271,102 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
 # ============================================================
 #  ЭКРАН НАСТРОЕК
 # ============================================================
-def get_settings_buttons():
-    btn_w = 320
-    btn_h = 60
-    gap = 20
-    start_y = HEIGHT // 2 - 80
-    start_x = WIDTH // 2 - btn_w // 2
+def get_settings_sliders():
+    """Ползунки громкости. rect — дорожка, по ней считается значение."""
+    slider_w = 400
+    track_h = 12
+    start_x = WIDTH // 2 - slider_w // 2
+    y_music = HEIGHT // 2 - 190
     return [
-        {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h), "text": "Полный экран: ВЫКЛ", "action": "fullscreen"},
-        {"rect": pygame.Rect(start_x, start_y + btn_h + gap, btn_w, btn_h), "text": "Назад", "action": "back"},
+        {"rect": pygame.Rect(start_x, y_music, slider_w, track_h), "action": "music"},
+        {"rect": pygame.Rect(start_x, y_music + 70, slider_w, track_h), "action": "sfx"},
     ]
 
 
-def draw_settings_screen(screen, fullscreen):
+def get_settings_buttons(resolution_name="1920x1080"):
+    """Кнопки настроек — одинаковые из главного меню и из паузы."""
+    btn_w, btn_h, gap = 320, 60, 20
+    start_y = HEIGHT // 2 - 30
+    start_x = WIDTH // 2 - btn_w // 2
+    return [
+        {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h),
+         "text": f"Разрешение: {resolution_name}", "action": "resolution"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h),
+         "text": "Полный экран: ВЫКЛ", "action": "fullscreen"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h),
+         "text": "Назад", "action": "back"},
+    ]
+
+
+DROPDOWN_VISIBLE = 6   # сколько пунктов списка видно одновременно, дальше — скролл колесом
+
+
+def get_resolution_items(labels, scroll=0):
+    """Видимые пункты выпадающего списка разрешений с учётом прокрутки.
+    scroll — индекс первого видимого пункта. За нижним краем пункты не рисуются
+    и не кликаются."""
+    res_btn = get_settings_buttons()[0]["rect"]
+    item_h = 44
+    step = 4
+    visible_bottom = HEIGHT - 10
+    items = []
+    for i, lab in enumerate(labels):
+        y = res_btn.bottom + 4 + (i - scroll) * (item_h + step)
+        if y + item_h > visible_bottom:
+            break               # дальше — за нижним краем экрана
+        if y < res_btn.bottom:
+            continue            # частично уехавший вверх пункт пропускаем
+        items.append({"rect": pygame.Rect(res_btn.x, y, res_btn.w, item_h),
+                      "label": lab, "idx": i})
+    return items
+
+
+def draw_slider(screen, slider, value):
+    """Рисует один ползунок громкости (value 0..1)."""
+    rect = slider["rect"]
+    # дорожка
+    pygame.draw.rect(screen, (40, 40, 55), rect, border_radius=6)
+    # заполненная часть
+    fill_w = int(rect.w * value)
+    if fill_w > 0:
+        pygame.draw.rect(screen, (120, 180, 120),
+                         (rect.x, rect.y, fill_w, rect.h), border_radius=6)
+    pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=6)
+    # ручка ползунка
+    handle_x = rect.x + int(rect.w * value)
+    pygame.draw.circle(screen, (255, 220, 100), (handle_x, rect.centery), 13)
+    pygame.draw.circle(screen, (80, 80, 90), (handle_x, rect.centery), 13, 2)
+    # подпись и проценты
+    label = "Музыка" if slider["action"] == "music" else "Звуки"
+    label_surf = font_mid.render(label, True, COLOR_TEXT)
+    screen.blit(label_surf, label_surf.get_rect(midbottom=(rect.centerx, rect.y - 6)))
+    pct_surf = font_mid.render(f"{int(value * 100)}%", True, COLOR_TEXT_DIM)
+    screen.blit(pct_surf, pct_surf.get_rect(midleft=(rect.right + 15, rect.centery)))
+
+
+def draw_settings_screen(screen, fullscreen, music_vol, sfx_vol,
+                         dropdown_open=False, res_labels=None, res_idx=1,
+                         resolution_name="1920x1080", dropdown_scroll=0):
+    """Экран настроек. dropdown_open — открыт выпадающий список разрешений."""
+    if res_labels is None:
+        res_labels = ["1280x720", "1600x900", "1920x1080", "2560x1440"]
     screen.fill(COLOR_BG)
 
     title = font_huge.render("НАСТРОЙКИ", True, (255, 220, 100))
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 80)))
 
+    hint = font_small.render("Тяни ползунок мышью или кликай по дорожке", True, COLOR_TEXT_DIM)
+    screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 120)))
+
+    # ползунки громкости
+    for slider in get_settings_sliders():
+        value = music_vol if slider["action"] == "music" else sfx_vol
+        draw_slider(screen, slider, value)
+
     mx, my = pygame.mouse.get_pos()
     hovered = -1
 
-    for i, btn in enumerate(get_settings_buttons()):
+    for i, btn in enumerate(get_settings_buttons(resolution_name)):
         rect = btn["rect"]
         is_hover = rect.collidepoint(mx, my)
 
@@ -1304,5 +1384,36 @@ def draw_settings_screen(screen, fullscreen):
 
         txt_surf = font_big.render(txt, True, COLOR_BTN_TEXT)
         screen.blit(txt_surf, txt_surf.get_rect(center=rect.center))
+
+    # Выпадающий список разрешений — поверх кнопок, со скроллом и полосой прокрутки
+    if dropdown_open:
+        items = get_resolution_items(res_labels, dropdown_scroll)
+        for item in items:
+            r = item["rect"]
+            is_cur = item["idx"] == res_idx
+            is_hover = r.collidepoint(mx, my)
+            if is_hover:
+                bg = COLOR_BTN_HOVER
+            elif is_cur:
+                bg = (60, 95, 70)          # подсветка текущего пункта
+            else:
+                bg = COLOR_BTN_BG
+            pygame.draw.rect(screen, bg, r, border_radius=8)
+            pygame.draw.rect(screen, COLOR_BTN_BORDER, r, 2, border_radius=8)
+            mark = "✓ " if is_cur else ""
+            surf = font_mid.render(f"{mark}{item['label']}", True, COLOR_BTN_TEXT)
+            screen.blit(surf, surf.get_rect(midleft=(r.x + 20, r.centery)))
+
+        # Полоса прокрутки — если пунктов больше, чем видно
+        if len(res_labels) > DROPDOWN_VISIBLE and items:
+            top = items[0]["rect"].y
+            bottom = items[-1]["rect"].bottom
+            track = pygame.Rect(items[0]["rect"].right + 6, top, 6, bottom - top)
+            pygame.draw.rect(screen, (40, 40, 55), track, border_radius=3)
+            max_scroll = max(1, len(res_labels) - DROPDOWN_VISIBLE)
+            bar_h = max(24, int(track.h * DROPDOWN_VISIBLE / len(res_labels)))
+            bar_y = track.y + int((dropdown_scroll / max_scroll) * (track.h - bar_h))
+            pygame.draw.rect(screen, (150, 150, 180),
+                             (track.x, bar_y, track.w, bar_h), border_radius=3)
 
     return hovered

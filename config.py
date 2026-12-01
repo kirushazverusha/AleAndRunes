@@ -1,68 +1,67 @@
 # ============================================================
 #  CONFIG.PY — настройки игры
-#  Раскладка по шаблону:
+#  Раскладка (вариант A — сайдбар справа):
 #    [HUD]
-#    [КАРТА 1380×850] [СТАТИСТИКА 250×850] [DEBUG 290]
-#    [РУКА 1380×180]  [МИНИ-КАРТА 250×180]
+#    [ПОЛЕ по центру области 1620×880] [САЙДБАР 300: статистика + мини-карта]
+#    [РУКА 1620×150]
 # ============================================================
 
-import pygame                                           # для Info()
 import os                                               # для загрузки JSON
 import json                                             # для загрузки JSON
+import pygame                                           # для get_font (шрифты)
 
 # Отладочный вывод: True — печатать служебные сообщения в консоль
 DEBUG = False
 
-pygame.display.init()                                   # инициализация
-_info = pygame.display.Info()                           # инфо о мониторе
-MONITOR_W = _info.current_w                             # 1920
-MONITOR_H = _info.current_h                             # 1080
-
 # ---------- ОБЩИЕ ----------
-WIDTH = MONITOR_W                                       # 1920
-HEIGHT = MONITOR_H                                      # 1080
-HUD_TOP = 50                                            # HUD
+WIDTH = 1920        # логический размер игры — всегда 1920×1080,
+HEIGHT = 1080       # реальное окно растягивается в main.py (end_frame)
+HUD_TOP = 50        # высота верхнего HUD
+
+# ---------- САЙДБАР (правая колонка) ----------
+SIDEBAR_W = 300                             # ширина колонки
+SIDEBAR_X = WIDTH - SIDEBAR_W               # 1620
+
+# ---------- РУКА (до ПОЛЯ — от неё считается FIELD_AREA_H) ----------
+UI_X = 0                                    # от левого края до сайдбара
+UI_W = SIDEBAR_X                            # 1620
+UI_HEIGHT = 150
+UI_Y = HEIGHT - UI_HEIGHT                   # 930
 
 # ---------- ПОЛЕ ----------
-GRID_SIZE = 12                                          # сетка 12×12
-CELL = 70                                               # размер клетки
-FIELD_SIZE = GRID_SIZE * CELL                           # 840
+GRID_SIZE = 12                              # сетка 12×12
+CELL = 70                                   # размер клетки
+FIELD_SIZE = GRID_SIZE * CELL               # 840
 
-# Область под поле — 1380×850 (центрируем поле)
-FIELD_AREA_X = 0                                        # начало области
-FIELD_AREA_Y = HUD_TOP                                  # 50
-FIELD_AREA_W = 1380                                     # ширина области
-FIELD_AREA_H = 850                                      # высота области
+# Область под поле — вся ширина слева от сайдбара, между HUD и рукой
+FIELD_AREA_X = 0
+FIELD_AREA_Y = HUD_TOP
+FIELD_AREA_W = SIDEBAR_X                    # 1620
+FIELD_AREA_H = HEIGHT - HUD_TOP - UI_HEIGHT # 880
 
 # Поле центрируем в области
-FIELD_X = FIELD_AREA_X + (FIELD_AREA_W - FIELD_SIZE) // 2   # 270
-FIELD_Y = FIELD_AREA_Y + (FIELD_AREA_H - FIELD_SIZE) // 2   # 55
+FIELD_X = FIELD_AREA_X + (FIELD_AREA_W - FIELD_SIZE) // 2   # 390
+FIELD_Y = FIELD_AREA_Y + (FIELD_AREA_H - FIELD_SIZE) // 2   # 70
 
-# ---------- РУКА ----------
-UI_X = 0                                                # X руки
-UI_Y = 900                                              # Y руки (после поля)
-UI_W = 1380                                             # ширина руки
-UI_HEIGHT = 180                                         # высота руки
+# ---------- СТАТИСТИКА (сайдбар, верх) ----------
+STATS_X = SIDEBAR_X + 10                    # 1630
+STATS_Y = HUD_TOP + 10                      # 60
+STATS_W = SIDEBAR_W - 20                    # 280
+STATS_H = 560                               # до y=620
 
-# ---------- СТАТИСТИКА ----------
-STATS_X = 1380                                          # X (после поля)
-STATS_Y = 50                                            # Y (под HUD)
-STATS_W = 250                                           # ширина
-STATS_H = 850                                           # высота (до низа)
+# ---------- МИНИ-КАРТА (сайдбар, под статистикой) ----------
+MINIMAP_X = STATS_X                         # 1630
+MINIMAP_Y = STATS_Y + STATS_H + 20          # 640
+MINIMAP_W = STATS_W                         # 280
+MINIMAP_H = HEIGHT - MINIMAP_Y - 20         # 420
+MINIMAP_SIZE = 280                          # квадрат 280×280 (было 180)
+MINIMAP_CELL = MINIMAP_SIZE / GRID_SIZE     # ~23
 
-# ---------- МИНИ-КАРТА ----------
-MINIMAP_X = 1380                                        # X (под статистикой)
-MINIMAP_Y = 900                                         # Y (после статистики)
-MINIMAP_W = 250                                         # ширина
-MINIMAP_H = 180                                         # высота
-MINIMAP_SIZE = 180                                      # для отрисовки (квадрат 180×180)
-MINIMAP_CELL = MINIMAP_SIZE / GRID_SIZE                 # ~15
-
-# ---------- DEBUG ----------
-DEBUG_X = 1630                                          # X (после статистики)
-DEBUG_Y = 50                                            # Y (под HUD)
-DEBUG_W = 290                                           # ширина
-DEBUG_H = 1030                                          # высота (до низа)
+# ---------- DEBUG (полупрозрачный оверлей слева сверху) ----------
+DEBUG_X = 10
+DEBUG_Y = HUD_TOP + 10                      # 60
+DEBUG_W = 300
+DEBUG_H = 560
 
 # ---------- ПСЕВДОНИМЫ ----------
 STATS_WIDTH = STATS_W
@@ -70,7 +69,6 @@ FPS = 60
 
 # Отладка
 if DEBUG:
-    print(f"[CONFIG] Монитор: {MONITOR_W}×{MONITOR_H}")
     print(f"[CONFIG] CELL = {CELL}, поле = {FIELD_SIZE}")
     print(f"[CONFIG] FIELD_X = {FIELD_X}, FIELD_Y = {FIELD_Y}")
     print(f"[CONFIG] STATS_X = {STATS_X}, DEBUG_X = {DEBUG_X}")
