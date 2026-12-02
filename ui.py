@@ -29,6 +29,7 @@ from config import (
     get_effect_description, get_effect_short_name,  # ← ДОБАВИТЬ
     get_font,                                          # шрифты с фолбэком
 )
+from sprites_loader import get_rune_sprite, get_sprite
 
 # Шрифты
 font_small = None
@@ -199,8 +200,13 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
                              (x - 7 - pulse, y - 7 - pulse, 74 + pulse * 2, 74 + pulse * 2), 3)
             pygame.draw.rect(screen, (255, 255, 255), (x - 5, y - 5, 70, 70), 3)
 
-        pygame.draw.circle(screen, color, (x + 30, y + 30), 28)
-        pygame.draw.circle(screen, (255, 255, 255), (x + 30, y + 30), 28, 2)
+        spr = get_rune_sprite(rune["type"], (56, 56))
+        if spr:
+            screen.blit(spr, spr.get_rect(center=(x + 30, y + 30)))
+        else:
+            pygame.draw.circle(screen, color, (x + 30, y + 30), 28)
+            pygame.draw.circle(screen, (255, 255, 255), (x + 30, y + 30), 28, 2)
+
 
         lvl_s = font_lvl.render(str(rune["level"]), True, (255, 255, 255))
         screen.blit(lvl_s, lvl_s.get_rect(center=(x + 30, y + 30)))
@@ -459,11 +465,15 @@ def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func
 
         icon_x = 700
         for rt in recipe["rune_types"]:
-            color = RUNE_COLORS[rt]
-            pygame.draw.circle(screen, color, (icon_x, y + 12), 10)
+            spr = get_rune_sprite(rt, (22, 22))
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(icon_x, y + 12)))
+            else:
+                pygame.draw.circle(screen, RUNE_COLORS[rt], (icon_x, y + 12), 10)
             if rt in available_runes:
                 pygame.draw.circle(screen, COLOR_HIGHLIGHT, (icon_x, y + 12), 13, 2)
             icon_x += 30
+
 
         if name_hover_rect.collidepoint(mx, my):
             hovered_recipe = rkey
@@ -766,7 +776,7 @@ def draw_snow(screen):
     t = pygame.time.get_ticks() / 1000.0
 
     # Фиксированные снежинки (seed)
-    random.seed(123)
+    preview_rng = random.Random(123)   # локальный генератор — глобальный не трогаем
     for _ in range(50):
         sx = random.randint(FIELD_X, FIELD_X + FIELD_SIZE)
         base_y = random.randint(0, FIELD_SIZE)
@@ -963,8 +973,13 @@ def draw_debug_panel(screen, scroll_offset, selected_item):
 
         icon_x = rect.x + 18
         icon_y = rect.centery
-        pygame.draw.circle(screen, item["color"], (icon_x, icon_y), 12)
-        pygame.draw.circle(screen, (255, 255, 255), (icon_x, icon_y), 12, 2)
+        rtype = item.get("type") or (item["label"].split()[0] if item.get("label") else None)
+        spr = get_rune_sprite(rtype, (24, 24)) if rtype else None
+        if spr:
+            screen.blit(spr, spr.get_rect(center=(icon_x, icon_y)))
+        else:
+            pygame.draw.circle(screen, item["color"], (icon_x, icon_y), 12)
+            pygame.draw.circle(screen, (255, 255, 255), (icon_x, icon_y), 12, 2)
 
         if item["kind"] == "rune":
             inner = str(item["level"])
@@ -1232,8 +1247,12 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
     if obj_type == "wall":
         icon_x = UI_X + 60
         icon_y = panel_y + UI_HEIGHT // 2
-        pygame.draw.circle(screen, (110, 110, 120), (icon_x, icon_y), 35)
-        pygame.draw.circle(screen, (255, 255, 255), (icon_x, icon_y), 35, 2)
+        wall_spr = get_sprite("wall.png", (64, 64))
+        if wall_spr:
+            screen.blit(wall_spr, wall_spr.get_rect(center=(icon_x, icon_y)))
+        else:
+            pygame.draw.circle(screen, (110, 110, 120), (icon_x, icon_y), 35)
+            pygame.draw.circle(screen, (255, 255, 255), (icon_x, icon_y), 35, 2)
         title = font_mid.render("Стена", True, COLOR_TEXT)
         screen.blit(title, (UI_X + 130, panel_y + 30))
         desc = font_small.render("Блокирует путь врагам", True, COLOR_TEXT_DIM)
@@ -1274,11 +1293,16 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
 
     icon_x = UI_X + 60
     icon_y = panel_y + UI_HEIGHT // 2
-    pygame.draw.circle(screen, color, (icon_x, icon_y), 35)
-    pygame.draw.circle(screen, (255, 255, 255), (icon_x, icon_y), 35, 3)
+    spr = get_rune_sprite(data["rune"], (70, 70)) if data.get("rune") else None
+    if spr:
+        screen.blit(spr, spr.get_rect(center=(icon_x, icon_y)))
+    else:
+        pygame.draw.circle(screen, color, (icon_x, icon_y), 35)
+        pygame.draw.circle(screen, (255, 255, 255), (icon_x, icon_y), 35, 3)
 
     inner_surf = font_big.render(inner_text, True, (255, 255, 255))
     screen.blit(inner_surf, inner_surf.get_rect(center=(icon_x, icon_y)))
+
 
     stats_x = UI_X + 120
     stats_y = panel_y + 10
@@ -1347,7 +1371,12 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
         for j, rtype in enumerate(runes):
             ix = icon_x_start + j * 15 + 7
             iy = cy + 70
-            pygame.draw.circle(screen, RUNE_COLORS[rtype], (ix, iy), 6)
+            spr = get_rune_sprite(rtype, (14, 14))
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(ix, iy)))
+            else:
+                pygame.draw.circle(screen, RUNE_COLORS[rtype], (ix, iy), 6)
+
 
 
 # ============================================================

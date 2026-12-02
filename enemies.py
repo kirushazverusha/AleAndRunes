@@ -14,6 +14,40 @@ from config import (
     ENEMY_TYPES, COLOR_HP_BG, COLOR_HP_FG,
     CHECKPOINTS,
 )
+import os
+
+_SPRITE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "assets", "images")
+ENEMY_SPRITE_FILES = {
+    "волк": "wolf.png",
+    "босс": "boss.png",
+    "wolf": "wolf.png",
+    "boss": "boss.png",
+}
+_enemy_cache = {}
+
+
+def get_enemy_sprite(enemy_type, size=None):
+    """Спрайт врага по типу. Нет файла или типа — None (фолбэк на кружок)."""
+    fname = ENEMY_SPRITE_FILES.get(enemy_type)
+    if not fname:
+        return None
+    key = (fname, tuple(size) if size else None)
+    if key in _enemy_cache:
+        return _enemy_cache[key]
+    path = os.path.join(_SPRITE_DIR, fname)
+    if not os.path.exists(path):
+        return None
+    try:
+        img = pygame.image.load(path)
+        if pygame.display.get_surface() is not None:
+            img = img.convert_alpha()
+    except Exception:
+        return None
+    if size:
+        img = pygame.transform.scale(img, size)
+    _enemy_cache[key] = img
+    return img
 
 
 class Enemy:

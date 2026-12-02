@@ -1,22 +1,22 @@
 {
-  "silver": 800,
+  "silver": 675,
   "upgrades": {
     "strong_tavern": 1,
-    "rich_hand": 1,
+    "rich_hand": 3,
     "ancestors_wrath": 3,
     "ases_endurance": 0,
     "rune_wisdom": 0
   },
   "stats": {
-    "total_waves_passed": 165,
-    "total_wins": 10,
-    "total_losses": 45,
-    "total_damage": 152598
+    "total_waves_passed": 235,
+    "total_wins": 16,
+    "total_losses": 53,
+    "total_damage": 250425
   },
   "settings": {
-    "fullscreen": true,
-    "sfx_volume": 0.04,
-    "music_volume": 0.04,
-    "resolution": 2
+    "fullscreen": false,
+    "sfx_volume": 0.32,
+    "music_volume": 0.28,
+    "resolution": 0
   }
 }
