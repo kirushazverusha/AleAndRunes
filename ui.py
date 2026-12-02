@@ -583,29 +583,111 @@ def draw_end_screen(screen, win, wave_number, max_waves, tavern_hp, max_tavern_h
     screen.blit(stat1, stat1.get_rect(center=(WIDTH // 2, 180)))
     stat2 = font_mid.render(f"HP таверны: {tavern_hp} / {max_tavern_hp}", True, COLOR_TEXT)
     screen.blit(stat2, stat2.get_rect(center=(WIDTH // 2, 210)))
+    if not win:
+        breach = font_mid.render(f"Таверна пала на волне: {wave_number}",
+                                 True, (230, 120, 120))
+        screen.blit(breach, breach.get_rect(center=(WIDTH // 2, 245)))
 
-    top_label = font_mid.render("Топ башен по урону:", True, (255, 220, 100))
-    screen.blit(top_label, top_label.get_rect(center=(WIDTH // 2, 260)))
+
+    # --- Разбор забега: волна прорыва + топ-3 башни по урону ---
+    if not win:
+        breach = font_mid.render(f"Таверна пала на волне: {wave_number}",
+                                 True, (230, 120, 120))
+        screen.blit(breach, breach.get_rect(center=(WIDTH // 2, 245)))
 
     sources = []
     for rune, dmg in damage_stats.items():
         if dmg > 0:
-            sources.append((rune, dmg, RUNE_COLORS[rune]))
+            sources.append((rune, int(dmg), RUNE_COLORS[rune]))
     for rkey, dmg in recipe_damage_stats.items():
         if dmg > 0:
             r = RECIPES[rkey]
-            sources.append((r["name"], dmg, r["color"]))
+            sources.append((r["name"], int(dmg), r["color"]))
     sources.sort(key=lambda x: x[1], reverse=True)
 
-    y = 290
-    for i, (name, dmg, color) in enumerate(sources[:3]):
-        line = f"{i + 1}. {name} — {int(dmg):,}".replace(",", " ")
-        s = font_mid.render(line, True, color)
-        screen.blit(s, s.get_rect(center=(WIDTH // 2, y)))
-        y += 30
+    panel_w, panel_h = 460, 230
+    panel_x = WIDTH // 2 - panel_w // 2
+    panel_y = 300
+    pygame.draw.rect(screen, (25, 25, 40),
+                     (panel_x, panel_y, panel_w, panel_h), border_radius=10)
+    pygame.draw.rect(screen, (90, 90, 120),
+                     (panel_x, panel_y, panel_w, panel_h), 2, border_radius=10)
 
-    tl = font_mid.render(f"Всего урона: {int(total_damage):,}".replace(",", " "), True, COLOR_TEXT)
-    screen.blit(tl, tl.get_rect(center=(WIDTH // 2, y + 20)))
+    head = font_mid.render("Топ-3 башни по урону", True, (255, 220, 100))
+    screen.blit(head, head.get_rect(center=(WIDTH // 2, panel_y + 22)))
+
+    if sources:
+        max_dmg = sources[0][1]
+        y = panel_y + 50
+        for i, (name, dmg, color) in enumerate(sources[:3]):
+            num_s = font_mid.render(f"{i + 1}.", True, COLOR_TEXT)
+            screen.blit(num_s, (panel_x + 25, y))
+            name_s = font_mid.render(name, True, color)
+            screen.blit(name_s, (panel_x + 60, y))
+            dmg_s = font_mid.render(f"{dmg:,}".replace(",", " "), True, (255, 220, 100))
+            screen.blit(dmg_s, dmg_s.get_rect(topright=(panel_x + panel_w - 25, y)))
+            bar_x = panel_x + 60
+            bar_y = y + 25
+            bar_w = panel_w - 130
+            pygame.draw.rect(screen, (50, 50, 65), (bar_x, bar_y, bar_w, 8), border_radius=3)
+            if max_dmg > 0:
+                pygame.draw.rect(screen, color,
+                                 (bar_x, bar_y, int(bar_w * dmg / max_dmg), 8),
+                                 border_radius=3)
+            y += 55
+    else:
+        empty = font_small.render("Урона не нанесено", True, COLOR_TEXT_DIM)
+        screen.blit(empty, empty.get_rect(center=(WIDTH // 2, panel_y + panel_h // 2)))
+
+    sources = []
+    for rune, dmg in damage_stats.items():
+        if dmg > 0:
+            sources.append((rune, int(dmg), RUNE_COLORS[rune]))
+    for rkey, dmg in recipe_damage_stats.items():
+        if dmg > 0:
+            r = RECIPES[rkey]
+            sources.append((r["name"], int(dmg), r["color"]))
+    sources.sort(key=lambda x: x[1], reverse=True)
+
+    panel_w, panel_h = 460, 250
+    panel_x = WIDTH // 2 - panel_w // 2
+    panel_y = 290
+    pygame.draw.rect(screen, (25, 25, 40),
+                     (panel_x, panel_y, panel_w, panel_h), border_radius=10)
+    pygame.draw.rect(screen, (90, 90, 120),
+                     (panel_x, panel_y, panel_w, panel_h), 2, border_radius=10)
+
+    head = font_mid.render("Топ-3 башни по урону", True, (255, 220, 100))
+    screen.blit(head, head.get_rect(center=(WIDTH // 2, panel_y + 22)))
+
+    if not sources:
+        empty = font_small.render("Урона не нанесено", True, COLOR_TEXT_DIM)
+        screen.blit(empty, empty.get_rect(center=(WIDTH // 2, panel_y + 60)))
+    else:
+        top = sources[:3]
+        max_dmg = top[0][1] if top else 1
+        row_y = panel_y + 55
+        for i, (name, dmg, color) in enumerate(top):
+            screen.blit(font_small.render(f"{i + 1}. {name}", True, color),
+                        (panel_x + 25, row_y))
+            dmg_txt = f"{int(dmg):,}".replace(",", " ")
+            ds = font_small.render(dmg_txt, True, (255, 220, 100))
+            screen.blit(ds, ds.get_rect(topright=(panel_x + panel_w - 25, row_y)))
+            bar_x = panel_x + 25
+            bar_y = row_y + 18
+            bar_w = panel_w - 50
+            pygame.draw.rect(screen, (50, 50, 65), (bar_x, bar_y, bar_w, 10),
+                             border_radius=3)
+            if max_dmg > 0:
+                pygame.draw.rect(screen, color,
+                                 (bar_x, bar_y, int(bar_w * dmg / max_dmg), 10),
+                                 border_radius=3)
+            row_y += 45
+
+    tl = font_mid.render(f"Всего урона: {int(total_damage):,}".replace(",", " "),
+                         True, COLOR_TEXT)
+    screen.blit(tl, tl.get_rect(center=(WIDTH // 2, panel_y + panel_h + 25)))
+
 
     mx, my = pygame.mouse.get_pos()
     hovered = -1

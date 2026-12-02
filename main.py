@@ -46,7 +46,8 @@ from runes import (
 )
 
 from enemies import Enemy, set_pygame_draw_funcs
-from towers import Projectile, find_target
+from towers import (Projectile, find_target,
+                    apply_aura_slow, apply_aura_damage, fire_chain_lightning)
 from floating_text import FloatingText
 from logic import (
     is_path_valid,
@@ -1004,37 +1005,20 @@ def update_logic(gs=None):
             if recipe.get("effect") == "aura_slow":
                 cx_aura = FIELD_X + gx * CELL + CELL // 2
                 cy_aura = FIELD_Y + gy * CELL + CELL // 2
-                radius_px = rng * CELL
-                aura_factor = recipe.get("aura_slow_factor", 0.7)
-                for e in state["enemies"]:
-                    if not e.alive:
-                        continue
-                    d = math.hypot(e.x - cx_aura, e.y - cy_aura)
-                    if d <= radius_px:
-                        e.apply_aura_slow(aura_factor)
+                apply_aura_slow(cx_aura, cy_aura, rng * CELL,
+                                recipe.get("aura_slow_factor", 0.7),
+                                state["enemies"])
 
             # --- ОГНЕННАЯ АУРА (Огненный щит) ---
             if recipe.get("effect") == "aura_damage":
                 cx_aura = FIELD_X + gx * CELL + CELL // 2
                 cy_aura = FIELD_Y + gy * CELL + CELL // 2
-                radius_px = rng * CELL
-                dps = dmg                                  # ← теперь из dmg (с бонусами)
-                tick = dps / 60 * gs
-                for e in state["enemies"]:
-                    if not e.alive:
-                        continue
-                    d = math.hypot(e.x - cx_aura, e.y - cy_aura)
-                    if d <= radius_px:
-                        e.hp -= tick
-                        state["total_damage"] += tick
-                        state["recipe_damage_stats"][source_key] = (
-                            state["recipe_damage_stats"].get(source_key, 0) + tick
-                        )
-                        e.burning_timer = 3
-                        if e.hp <= 0:
-                            e.alive = False
+                apply_aura_damage(cx_aura, cy_aura, rng * CELL, dmg,
+                                  state["enemies"], aura_damage_callback,
+                                  source_key, gs)
                 # Башня не стреляет — пропускаем остаток цикла
                 continue
+
 
         else:
             continue
@@ -1056,51 +1040,15 @@ def update_logic(gs=None):
         if target:
             # --- Мьёльнир: мгновенная молния ---
             if source_type == "recipe" and RECIPES[source_key].get("effect") == "chain_lightning":
-                recipe = RECIPES[source_key]
-                chain_count = recipe.get("chain_count", 3)
-                falloff = recipe.get("chain_falloff", [1.0, 0.6, 0.3])
-                chain_range_px = recipe.get("chain_range", 1.5) * CELL
-
-                points = [(cx, cy)]
-                points.append((int(target.x), int(target.y)))
-
-                target.hp -= dmg
-                damage_callback(dmg, source_type, source_key, target)
-                if target.hp <= 0:
-                    target.alive = False
-
-                used = [target]
-                current = target
-
-                for i in range(1, chain_count):
-                    next_target = None
-                    next_dist = chain_range_px
-                    for e in state["enemies"]:
-                        if not e.alive or e in used:
-                            continue
-                        d = math.hypot(e.x - current.x, e.y - current.y)
-                        if d < next_dist:
-                            next_target = e
-                            next_dist = d
-
-                    if next_target is None:
-                        break
-
-                    chain_dmg = dmg * falloff[i]
-                    next_target.hp -= chain_dmg
-                    damage_callback(chain_dmg, source_type, source_key, next_target)
-
-                    if next_target.hp <= 0:
-                        next_target.alive = False
-
-                    points.append((int(next_target.x), int(next_target.y)))
-                    used.append(next_target)
-                    current = next_target
+                stats_r = state["recipe_stats"][source_key]
+                fire_chain_lightning(
+                    cx, cy, target, dmg, source_key,
+                    state["enemies"], damage_callback,
+                    state["lightning_effects"],
+                    falloff=stats_r.get("chain_falloff", [1.0, 0.6, 0.3]),
+                    chain_range_px=stats_r.get("chain_range", 1.5) * CELL,
+                )
                 sound.play("shot", pygame.time.get_ticks())
-                state["lightning_effects"].append({
-                    "points": points,
-                    "timer": 12,
-                })
                 state["tower_cooldowns"][(gx, gy)] = cd_max
                 continue
 
