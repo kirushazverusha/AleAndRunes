@@ -89,27 +89,26 @@ def random_level(wave_num, luck_bonus=0):
 # ---------- ГЕНЕРАЦИЯ РУКИ ----------
 def generate_hand(wave_num, extra_runes=0, luck_bonus=0):
     """
-    Создаёт случайные руны с уровнями.
-    extra_runes — сколько дополнительных рун (от апгрейда).
-    luck_bonus — бонус к шансу высокого уровня (от апгрейда).
-    Возвращает список словарей [{"type": "Уруз", "level": 1}, ...].
+    Создаёт руку: сначала гарантированно по одной руне каждого типа,
+    остальные слоты — случайные. Уровни — по шансам волны.
     """
-    # Список всех возможных типов рун
     rune_names = list(RUNE_COLORS.keys())
-
-    # Список для результата
     hand = []
 
-    # Базовое количество рун — 5, плюс бонус
-    total_runes = 5 + extra_runes
+    # Гарантия разнообразия: по одной руне каждого типа
+    for rtype in rune_names:
+        lvl = random_level(max(1, wave_num), luck_bonus)
+        hand.append({"type": rtype, "level": lvl})
 
-    # Генерируем нужное количество рун
-    for _ in range(total_runes):
-        rtype = random.choice(rune_names)                   # случайный тип
-        lvl = random_level(max(1, wave_num), luck_bonus)    # случайный уровень с бонусом
-        hand.append({"type": rtype, "level": lvl})          # добавляем в руку
+    # Дополнительные руны (от апгрейда) — случайные
+    for _ in range(max(0, (5 + extra_runes) - len(hand))):
+        rtype = random.choice(rune_names)
+        lvl = random_level(max(1, wave_num), luck_bonus)
+        hand.append({"type": rtype, "level": lvl})
 
+    random.shuffle(hand)   # перемешиваем порядок один раз, в самом конце
     return hand
+
 
 
 # ---------- ПОИСК РЕЦЕПТОВ ----------

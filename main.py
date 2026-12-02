@@ -61,9 +61,28 @@ import save
 import meta
 
 from sound import SoundManager
+from sprites_loader import get_rune_sprite, get_sprite
 
 
-set_pygame_draw_funcs(pygame.draw.circle, pygame.draw.rect)
+def get_enemy_sprite_fuzzy(etype, size):
+    """Спрайт врага по типу из ENEMY_TYPES (русские и латинские имена)."""
+    e = (etype or "").lower()
+    fname = None
+    if "boss" in e or "босс" in e or "hel" in e or "хель" in e:
+        fname = "boss.png"
+    elif "wolf" in e or "волк" in e:
+        fname = "wolf.png"
+    elif "draugr" in e or "драугр" in e:
+        fname = "draugr.png"
+    elif "troll" in e or "тролль" in e:
+        fname = "troll.png"
+    elif "dragon" in e or "дракон" in e:
+        fname = "dragon.png"
+    if not fname:
+        return None
+    return get_sprite(fname, size)
+
+
 
 
 # ============================================================
@@ -411,6 +430,36 @@ def splash_callback(x, y, radius_cells, damage, recipe_key, exclude):
                 state["recipe_damage_stats"].get(recipe_key, 0) + dealt
             )
             if e.hp <= 0: e.alive = False
+
+def aura_damage_callback(damage, *args):
+    """Урон огненной ауры: статистика + редкие всплывающие цифры.
+    Порядок аргументов из towers.py не известен точно, поэтому
+    разбираем их по типам: строка 'recipe'/'rune' — тип источника,
+    другая строка — ключ рецепта, объект с x/y — враг."""
+    if not isinstance(damage, (int, float)):
+        return
+    state["total_damage"] += damage
+
+    source_key = None
+    target = None
+    for a in args:
+        if isinstance(a, str):
+            if a in ("recipe", "rune"):
+                continue          # это тип источника, не ключ
+            source_key = a
+        elif hasattr(a, "x") and hasattr(a, "y"):
+            target = a
+
+    if source_key:
+        state["recipe_damage_stats"][source_key] = (
+            state["recipe_damage_stats"].get(source_key, 0) + damage
+        )
+
+    if target is not None and random.random() < 0.15:
+        state["floating_texts"].append(
+            FloatingText(target.x, target.y - 20,
+                         str(int(damage)), (255, 140, 60))
+        )
 
 
 # ============================================================
@@ -1107,6 +1156,7 @@ def update_logic(gs=None):
             extra = get_extra_runes(save_data)
             luck = get_rune_luck(save_data)
             state["hand_runes"] = generate_hand(state["wave_number"], extra, luck)
+            print("[Рука]", [(r["type"], r["level"]) for r in state["hand_runes"]])
             state["selected_rune_index"] = -1
             state["walls_placed"] = 0
             state["tower_placed"] = False
@@ -1122,52 +1172,46 @@ def draw_field():
     ui.draw_field_background(screen)
     ui.draw_checkpoints(screen)
 
-    # --- Таверна (красивая) ---
     tx = FIELD_X + TAVERN_X * CELL
     ty = FIELD_Y + TAVERN_Y * CELL
-    import math as _m
 
-    # Основа (стена)
-    pygame.draw.rect(screen, (100, 50, 15), (tx + 2, ty + 20, CELL - 4, CELL - 22))
-    # Крыша (треугольник)
-    roof_points = [
-        (tx + CELL // 2, ty + 3),
-        (tx + 2, ty + 20),
-        (tx + CELL - 2, ty + 20),
-    ]
-    pygame.draw.polygon(screen, (140, 60, 20), roof_points)
-    pygame.draw.polygon(screen, (80, 30, 10), roof_points, 2)
+    tavern_spr = get_sprite("tavern.png", (CELL, CELL))
+    if tavern_spr:
+        screen.blit(tavern_spr,
+                    tavern_spr.get_rect(center=(tx + CELL // 2, ty + CELL // 2)))
+    else:
+        import math as _m
+        # --- старая отрисовка (фолбэк) ---
+        pygame.draw.rect(screen, (100, 50, 15), (tx + 2, ty + 20, CELL - 4, CELL - 22))
+        roof_points = [
+            (tx + CELL // 2, ty + 3),
+            (tx + 2, ty + 20),
+            (tx + CELL - 2, ty + 20),
+        ]
+        pygame.draw.polygon(screen, (140, 60, 20), roof_points)
+        pygame.draw.polygon(screen, (80, 30, 10), roof_points, 2)
+        door_w = CELL // 5
+        door_h = CELL // 3
+        pygame.draw.rect(screen, (60, 30, 10),
+                         (tx + CELL // 2 - door_w // 2, ty + CELL - door_h - 5, door_w, door_h))
+        win_size = CELL // 6
+        pygame.draw.rect(screen, (255, 220, 150), (tx + 8, ty + 28, win_size, win_size))
+        chimney_x = tx + CELL - 15
+        chimney_y = ty + 8
+        pygame.draw.rect(screen, (80, 40, 15), (chimney_x, chimney_y, 6, 10))
+        t_smoke = pygame.time.get_ticks() / 300.0
+        for k in range(3):
+            smoke_y = chimney_y - 5 - k * 6 - int(3 * _m.sin(t_smoke + k))
+            pygame.draw.circle(screen, (120, 120, 130),
+                               (chimney_x + 3, smoke_y), 3 + k)
+        for side in (-1, 1):
+            fx = tx + CELL // 2 + side * (door_w // 2 + 5)
+            fy = ty + CELL - door_h - 3
+            t_flame = pygame.time.get_ticks() / 100.0 + side
+            flame_size = 3 + int(1 * _m.sin(t_flame))
+            pygame.draw.circle(screen, (255, 200, 80), (fx, fy), flame_size)
+            pygame.draw.circle(screen, (255, 140, 40), (fx, fy), flame_size - 1)
 
-    # Дверь
-    door_w = CELL // 5
-    door_h = CELL // 3
-    pygame.draw.rect(screen, (60, 30, 10),
-                     (tx + CELL // 2 - door_w // 2, ty + CELL - door_h - 5, door_w, door_h))
-
-    # Окно (светится)
-    win_size = CELL // 6
-    pygame.draw.rect(screen, (255, 220, 150),
-                     (tx + 8, ty + 28, win_size, win_size))
-
-    # Труба (дым)
-    chimney_x = tx + CELL - 15
-    chimney_y = ty + 8
-    pygame.draw.rect(screen, (80, 40, 15), (chimney_x, chimney_y, 6, 10))
-    t_smoke = pygame.time.get_ticks() / 300.0
-    for k in range(3):
-        smoke_y = chimney_y - 5 - k * 6 - int(3 * _m.sin(t_smoke + k))
-        smoke_size = 3 + k
-        pygame.draw.circle(screen, (120, 120, 130),
-                           (chimney_x + 3, smoke_y), smoke_size)
-
-    # Факелы
-    for side in (-1, 1):
-        fx = tx + CELL // 2 + side * (door_w // 2 + 5)
-        fy = ty + CELL - door_h - 3
-        t_flame = pygame.time.get_ticks() / 100.0 + side
-        flame_size = 3 + int(1 * _m.sin(t_flame))
-        pygame.draw.circle(screen, (255, 200, 80), (fx, fy), flame_size)
-        pygame.draw.circle(screen, (255, 140, 40), (fx, fy), flame_size - 1)
 
     # HP таверны сверху
     hp_ratio = state["tavern_hp"] / state["max_tavern_hp"]
@@ -1176,6 +1220,7 @@ def draw_field():
     hp_surf = get_font(14, bold=True).render(
         str(state["tavern_hp"]), True, hp_color)
     screen.blit(hp_surf, hp_surf.get_rect(center=(tx + CELL // 2, ty - 8)))
+
 
     # Спавн
     sx = FIELD_X + SPAWN_X * CELL + CELL // 2
@@ -1210,8 +1255,13 @@ def draw_field():
 
         if data["type"] == "tower":
             color = RUNE_COLORS[data["rune"]]
-            pygame.draw.circle(screen, color, (cx, cy), radius)
-            pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius, 2)
+            spr = get_rune_sprite(data["rune"], (CELL - 8, CELL - 8))
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(cx, cy)))
+            else:
+                pygame.draw.circle(screen, color, (cx, cy), radius)
+                pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius, 2)
+
             lvl = data.get("level", 1)
             lvl_s = font_lvl.render(str(lvl), True, (255, 255, 255))
             screen.blit(lvl_s, lvl_s.get_rect(center=(cx, cy)))
@@ -1260,8 +1310,13 @@ def draw_field():
                 pygame.draw.circle(screen, (*color, 150), (cx, cy), range_px, 2)
 
         else:
-            pygame.draw.circle(screen, COLOR_WALL, (cx, cy), radius)
-            pygame.draw.circle(screen, COLOR_WALL_BORDER, (cx, cy), radius, 2)
+            wall_spr = get_sprite("wall.png", (CELL, CELL))
+            if wall_spr:
+                screen.blit(wall_spr, wall_spr.get_rect(center=(cx, cy)))
+            else:
+                pygame.draw.circle(screen, COLOR_WALL, (cx, cy), radius)
+                pygame.draw.circle(screen, COLOR_WALL_BORDER, (cx, cy), radius, 2)
+
 
     # --- Превью радиуса из DEBUG ---
     if state.get("debug_open") and state.get("debug_selected") is not None:
@@ -1310,28 +1365,88 @@ def draw_field():
             screen.blit(temp, (0, 0))
 
     # Снег поверх поля
-    ui.draw_snow(screen)
+    #ui.draw_snow(screen)
 
-    # Враги
+    # Враги (спрайт вместо кружка, с фолбэком)
     for e in state["enemies"]:
-        e.draw(screen)
-    for ft in state["floating_texts"]:
-        ft.draw(screen)
+        try:
+            etype = ""
+            for attr in ("enemy_type", "etype", "type", "kind", "name"):
+                v = getattr(e, attr, None)
+                if isinstance(v, str) and v:
+                    etype = v
+                    break
+            if not etype:
+                for v in vars(e).values():
+                    if isinstance(v, str) and v:
+                        etype = v
+                        break
+
+            spr = get_enemy_sprite_fuzzy(etype, (CELL, CELL))
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(int(e.x), int(e.y))))
+            else:
+                # Заглушка для врагов без спрайта (draugr, troll, dragon)
+                ex, ey = int(e.x), int(e.y)
+                r = CELL // 2 - 6
+                pygame.draw.circle(screen, (170, 90, 110), (ex, ey), r)
+                pygame.draw.circle(screen, (230, 170, 190), (ex, ey), r, 2)
+
+            # Полоска HP — общая для спрайтов и заглушки
+            max_hp = getattr(e, "max_hp", None) or 1
+            hp = max(0, getattr(e, "hp", 0))
+            bar_w = CELL - 8
+            bx = int(e.x) - bar_w // 2
+            by = int(e.y) - CELL // 2 - 6
+            pygame.draw.rect(screen, (60, 60, 60), (bx, by, bar_w, 5))
+            pygame.draw.rect(screen, (200, 60, 60),
+                             (bx, by, int(bar_w * hp / max_hp), 5))
+
+            # Лёд: голубая подсветка при замедлении
+            slow_t = getattr(e, "slow_timer", 0)
+            slow_d = getattr(e, "slow_duration", 0)
+            if (isinstance(slow_t, (int, float)) and slow_t > 0) or \
+               (isinstance(slow_d, (int, float)) and slow_d > 0):
+                s = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+                pygame.draw.circle(s, (120, 180, 255, 110),
+                                   (CELL // 2, CELL // 2), CELL // 2 - 2)
+                screen.blit(s, (int(e.x) - CELL // 2, int(e.y) - CELL // 2))
+            # Яд: зелёная подсветка при отравлении
+            poi = getattr(e, "poison_timer", 0)
+            if isinstance(poi, (int, float)) and poi > 0:
+                s = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+                pygame.draw.circle(s, (120, 220, 120, 110),
+                                   (CELL // 2, CELL // 2), CELL // 2 - 2)
+                screen.blit(s, (int(e.x) - CELL // 2, int(e.y) - CELL // 2))
+        except Exception:
+            if not getattr(e, "_draw_err_shown", False):
+                import traceback
+                traceback.print_exc()
+                e._draw_err_shown = True
+            try:
+                pygame.draw.circle(screen, (255, 80, 80), (int(e.x), int(e.y)), 8)
+            except Exception:
+                pass
+
+    # Снаряды
     for p in state["projectiles"]:
         p.draw(screen, pygame.draw.circle)
 
-    # Молнии
+
+    # Молнии (цепная молния)
     for le in state["lightning_effects"]:
-        points = le["points"]
-        for i in range(len(points) - 1):
-            x1, y1 = points[i]
-            x2, y2 = points[i + 1]
-            mid_x = (x1 + x2) // 2 + random.randint(-15, 15)
-            mid_y = (y1 + y2) // 2 + random.randint(-15, 15)
-            pygame.draw.line(screen, (255, 255, 100), (x1, y1), (mid_x, mid_y), 3)
-            pygame.draw.line(screen, (255, 255, 100), (mid_x, mid_y), (x2, y2), 3)
-            pygame.draw.line(screen, (255, 255, 255), (x1, y1), (mid_x, mid_y), 1)
-            pygame.draw.line(screen, (255, 255, 255), (mid_x, mid_y), (x2, y2), 1)
+        pts = le.get("points") or le.get("segments") or []
+        color = le.get("color", (255, 230, 120))
+
+        if len(pts) >= 2:
+            pygame.draw.lines(screen, color, False,
+                              [(int(x), int(y)) for x, y in pts], 3)
+
+    # Всплывающие цифры урона
+    for ft in state["floating_texts"]:
+        ft.draw(screen)
+
+
 
     # Взрывы
     for s in state["splash_effects"][:]:
