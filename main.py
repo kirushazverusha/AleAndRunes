@@ -18,6 +18,7 @@ from game.config import (
     HAND_X, HAND_Y, HAND_W, HAND_H,
     UI_X, UI_Y, UI_W, UI_HEIGHT,
     STATS_X, STATS_Y, STATS_W, STATS_H,
+    SIDEBAR_X,
     DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H,
     TAVERN_X, TAVERN_Y,
     SPAWN_X, SPAWN_Y,
@@ -525,7 +526,7 @@ def handle_keydown(event):
         if state["info_panel_open"]:
             state["info_panel_open"] = False
             state["info_cell"] = None
-        elif state["choice_panel_open"]:
+        if state["choice_panel_open"]:
             close_choice_panel()
         elif state["game_mode"] == MODE_SETTINGS:
             if state.get("resolution_open"):
@@ -840,7 +841,28 @@ def handle_click(event):
             field_bottom = FIELD_Y + FIELD_H
 
             if state["info_panel_open"]:
-                if my > panel_y:
+                # --- Клик только по правому сайдбару ---
+                if SIDEBAR_X <= mx < SIDEBAR_X + STATS_W and my > STATS_Y + STATS_H:
+                    # Кнопки синей зоны
+                    for btn in ui.get_info_buttons():
+                        if event.button == 1 and btn["rect"].collidepoint((mx, my)):
+                            cell = state["info_cell"]
+                            data = state["placed_runes"].get(cell)
+                            if btn["action"] == "delete" and data:
+                                if data["type"] == "wall":
+                                    state["walls_placed"] = max(0, state["walls_placed"] - 1)
+                                else:
+                                    state["tower_placed"] = False
+                                del state["placed_runes"][cell]
+                                state["info_panel_open"] = False
+                                state["info_cell"] = None
+                                return None
+                            if btn["action"] == "target" and data and data["type"] == "tower":
+                                modes = ["Авто", "Ближайший", "Сильнейший"]
+                                cur = data.get("target_mode", "Авто")
+                                data["target_mode"] = modes[(modes.index(cur) + 1) % len(modes)]
+                                return None
+                    # Карточки «можно собрать»
                     info_cell = state["info_cell"]
                     rkey, cells = find_available_recipe(
                         state["placed_runes"],
@@ -860,8 +882,8 @@ def handle_click(event):
                                 state["info_panel_open"] = False
                                 state["info_cell"] = None
                                 return None
-                else:
-                    pass
+                    return None
+
 
             if mx < HAND_W:
                 for i in range(len(state["hand_runes"])):
@@ -1541,7 +1563,7 @@ while running:
             screen, state["placed_runes"], state["info_cell"], state["rune_stats"],
             available_recipes=available, rune_summary="",
         )
-    elif state["choice_panel_open"]:
+    if state["choice_panel_open"]:
         state["hovered_choice"] = ui.draw_tower_choice_panel(
             screen, state["choice_panel_recipes"], state["choice_panel_rune_summary"],
         )
