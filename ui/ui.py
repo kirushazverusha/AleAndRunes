@@ -1143,175 +1143,160 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
 
 
 # ============================================================
-#  ПАНЕЛЬ ИНФО
+#  ПАНЕЛЬ ИНФО (правый сайдбар, 4 зоны)
 # ============================================================
 def get_info_recipe_rects(num_recipes):
-    divider_x = UI_X + UI_W // 2
-    card_w = 120
-    card_h = 90
-    gap = 15
-    start_x = divider_x + 20
-    start_y = UI_Y + 40
-    rects = []
-    for i in range(num_recipes):
-        cx = start_x + i * (card_w + gap)
-        cy = start_y
-        rects.append(pygame.Rect(cx, cy, card_w, card_h))
-    return rects
+    """Карточки «можно собрать» — фиолетовая зона."""
+    py = STATS_Y + STATS_H
+    card_w = STATS_W - 40
+    card_h = 64
+    gap = 10
+    start_x = SIDEBAR_X + 20
+    start_y = py + 240
+    return [pygame.Rect(start_x, start_y + i * (card_h + gap), card_w, card_h)
+            for i in range(num_recipes)]
+
+
+def get_info_buttons():
+    """Кнопки синей зоны."""
+    px = SIDEBAR_X
+    py = STATS_Y + STATS_H
+    y = py + 130
+    h = 30
+    return [
+        {"rect": pygame.Rect(px + 20, y, STATS_W - 40, h),
+         "text": "Удалить объект", "action": "delete"},
+        {"rect": pygame.Rect(px + 20, y + h + 10, STATS_W - 40, h),
+         "text": "Цель", "action": "target"},
+    ]
 
 
 def draw_info_panel(screen, placed_runes, info_cell, level_stats,
                     available_recipes=None, rune_summary=""):
-    panel_y = UI_Y
-    pygame.draw.rect(screen, COLOR_UI_BG, (UI_X, panel_y, UI_W, UI_HEIGHT))
+    """Карточка объекта: красная — картинка+имя, зелёная — характеристики,
+    синяя — кнопки, фиолетовая — что можно собрать."""
+    px = SIDEBAR_X
+    py = STATS_Y + STATS_H
+    pw = STATS_W
+    pb = HEIGHT - 10
+    mx, my = pygame.mouse.get_pos()
 
-    divider_x = UI_X + UI_W // 2
-    pygame.draw.line(screen, (60, 60, 80),
-                     (divider_x, panel_y + 5),
-                     (divider_x, panel_y + UI_HEIGHT - 5), 2)
+    pygame.draw.rect(screen, COLOR_STATS_BG, (px, py, pw, pb - py))
 
-    if info_cell is None:
+    if info_cell is None or not placed_runes.get(info_cell):
+        h1 = font_small.render("Клик по руне или стене —", True, COLOR_TEXT_DIM)
+        h2 = font_small.render("карточка объекта здесь", True, COLOR_TEXT_DIM)
+        screen.blit(h1, (px + 20, py + 30))
+        screen.blit(h2, (px + 20, py + 52))
         return
-    data = placed_runes.get(info_cell)
-    if not data:
-        return
 
+    data = placed_runes[info_cell]
     obj_type = data["type"]
 
+    red = pygame.Rect(px + 15, py + 15, 100, 95)
+    green = pygame.Rect(red.right + 10, py + 15, pw - red.w - 40, 95)
+    blue = pygame.Rect(px + 15, red.bottom + 10, pw - 30, 100)
+    purple = pygame.Rect(px + 15, blue.bottom + 10, pw - 30,
+                         pb - 15 - (blue.bottom + 10))
+
+    for r, col in ((red, (170, 70, 70)), (green, (70, 160, 100)),
+                   (blue, (70, 120, 190)), (purple, (150, 90, 180))):
+        pygame.draw.rect(screen, (38, 42, 58), r, border_radius=6)
+        pygame.draw.rect(screen, col, r, 1, border_radius=6)
+
+    # ---------- Красная зона: спрайт + имя ----------
+    name_lines, spr, color = [], None, COLOR_TEXT
     if obj_type == "wall":
-        icon_x = UI_X + 60
-        icon_y = panel_y + UI_HEIGHT // 2
-        wall_spr = get_sprite("wall.png", (64, 64))
-        if wall_spr:
-            screen.blit(wall_spr, wall_spr.get_rect(center=(icon_x, icon_y)))
-        else:
-            pygame.draw.circle(screen, (110, 110, 120), (icon_x, icon_y), 35)
-            pygame.draw.circle(screen, (255, 255, 255), (icon_x, icon_y), 35, 2)
-        title = font_mid.render("Стена", True, COLOR_TEXT)
-        screen.blit(title, (UI_X + 130, panel_y + 30))
-        desc = font_small.render("Блокирует путь врагам", True, COLOR_TEXT_DIM)
-        screen.blit(desc, (UI_X + 130, panel_y + 55))
-        return
-
-    if obj_type == "tower":
-        rune = data["rune"]
-        level = data.get("level", 1)
-        stats = level_stats[rune][level]
-        dmg = stats.get("damage", 0)
-        rng = stats.get("range", 0)
-        attack_speed = stats.get("attack_speed", 0)
-        color = RUNE_COLORS[rune]
-        name_text = f"{rune} (ур. {level})"
-        effect_text = RUNE_EFFECTS.get(rune, "—")
-        inner_text = str(level)
-        dmg_label = "Урон"
+        spr = get_sprite("wall.png", (56, 56))
+        name_lines = ["Стена"]
+    elif obj_type == "tower":
+        spr = get_rune_sprite(data["rune"], (56, 56))
+        color = RUNE_COLORS[data["rune"]]
+        name_lines = [data["rune"], f"ур.{data.get('level', 1)}"]
     elif obj_type == "recipe_tower":
-        recipe_key = data["recipe"]
-        recipe = RECIPES[recipe_key]
-        dmg = recipe["damage"]
-        rng = recipe["range"]
-        attack_speed = recipe["attack_speed"]
+        recipe = RECIPES[data["recipe"]]
+        spr = get_rune_sprite(data["rune"], (56, 56)) if data.get("rune") else None
         color = recipe["color"]
-        name_text = recipe["name"]
-        # Описание эффекта — генерируется из данных рецепта
-        effect_text = get_effect_description(recipe)
-        inner_text = name_text[0].upper()
+        name_lines = [recipe["name"]]
 
-        # Для аура-башен урон = damage (он же урон/сек)
-        if recipe.get("effect") == "aura_damage":
-            dmg_label = "Урон/сек"
-        else:
-            dmg_label = "Урон"
-    else:
-        return
-
-    icon_x = UI_X + 60
-    icon_y = panel_y + UI_HEIGHT // 2
-    spr = get_rune_sprite(data["rune"], (70, 70)) if data.get("rune") else None
+    icon_cy = red.y + (38 if len(name_lines) > 1 else 45)
     if spr:
-        screen.blit(spr, spr.get_rect(center=(icon_x, icon_y)))
+        screen.blit(spr, spr.get_rect(center=(red.centerx, icon_cy)))
     else:
-        pygame.draw.circle(screen, color, (icon_x, icon_y), 35)
-        pygame.draw.circle(screen, (255, 255, 255), (icon_x, icon_y), 35, 3)
+        pygame.draw.circle(screen, color, (red.centerx, icon_cy), 26)
+        pygame.draw.circle(screen, (255, 255, 255), (red.centerx, icon_cy), 26, 2)
+    name_y = red.bottom - 16
+    for j, line in enumerate(name_lines):
+        s = font_small.render(line, True, color)
+        screen.blit(s, s.get_rect(center=(red.centerx,
+                                          name_y - (len(name_lines) - 1 - j) * 16)))
 
-    inner_surf = font_big.render(inner_text, True, (255, 255, 255))
-    screen.blit(inner_surf, inner_surf.get_rect(center=(icon_x, icon_y)))
+    # ---------- Зелёная зона: характеристики ----------
+    rows = []
+    if obj_type == "wall":
+        rows = ["Блокирует путь врагам"]
+    elif obj_type == "tower":
+        stats = level_stats[data["rune"]][data.get("level", 1)]
+        rows = [f"Уровень: {data.get('level', 1)}",
+                f"Урон: {stats.get('damage', 0)}",
+                f"Радиус: {stats.get('range', 0)}",
+                f"Скор. атаки: {stats.get('attack_speed', 0)}"]
+    elif obj_type == "recipe_tower":
+        recipe = RECIPES[data["recipe"]]
+        lbl = "Урон/сек" if recipe.get("effect") == "aura_damage" else "Урон"
+        rows = [f"{lbl}: {recipe['damage']}",
+                f"Радиус: {recipe['range']}",
+                f"Скор. атаки: {recipe['attack_speed']}"]
+    for i, txt in enumerate(rows):
+        s = font_small.render(txt, True, COLOR_TEXT)
+        screen.blit(s, (green.x + 10, green.y + 8 + i * 20))
 
-
-    stats_x = UI_X + 120
-    stats_y = panel_y + 10
-    line_h = 20
-
-    name_surf = font_mid.render(name_text, True, color)
-    screen.blit(name_surf, (stats_x, stats_y))
-
-    screen.blit(font_small.render(f"Урон: {int(dmg)}", True, COLOR_TEXT),
-                (stats_x, stats_y + line_h))
-    screen.blit(font_small.render(f"Радиус: {rng}", True, COLOR_TEXT),
-                (stats_x, stats_y + line_h * 2))
-
-    attack_time = 1.0 / attack_speed if attack_speed > 0 else 0
-
-    aura_by_level = {}
-    for (ogx, ogy), odata in placed_runes.items():
-        if odata["type"] == "tower" and odata["rune"] == "Альгиз":
-            olvl = odata.get("level", 1)
-            if olvl in aura_by_level:
-                continue
-            oaura = level_stats["Альгиз"][olvl].get("aura_attack_speed", 0)
-            dist = ((info_cell[0] - ogx) ** 2 + (info_cell[1] - ogy) ** 2) ** 0.5
-            if dist <= rng:
-                aura_by_level[olvl] = oaura
-    aura_bonus = sum(aura_by_level.values())
-
-    if aura_bonus > 0:
-        spd_text = f"Скорость: {attack_time:.2f} + {aura_bonus:.2f}"
-    else:
-        spd_text = f"Скорость: {attack_time:.2f}"
-
-    screen.blit(font_small.render(spd_text, True, COLOR_TEXT),
-                (stats_x, stats_y + line_h * 3))
-    screen.blit(font_small.render(effect_text, True, (255, 220, 100)),
-                (stats_x, stats_y + line_h * 4))
-
-    if not available_recipes:
-        return
- 
-    title_surf = font_mid.render("Доступные башни:", True, (255, 220, 100))
-    screen.blit(title_surf, (divider_x + 20, panel_y + 5))
-
-    card_w = 120
-    card_h = 90
-    gap = 15
-    start_x = divider_x + 20
-    start_y = panel_y + 35
-
-    for i, rkey in enumerate(available_recipes):
-        recipe = RECIPES[rkey]
-        cx = start_x + i * (card_w + gap)
-        cy = start_y
-        rect = pygame.Rect(cx, cy, card_w, card_h)
-        pygame.draw.rect(screen, COLOR_CARD_BG, rect, border_radius=8)
-        pygame.draw.rect(screen, recipe["color"], rect, 3, border_radius=8)
-
-        name = font_small.render(recipe["name"], True, (255, 220, 100))
-        screen.blit(name, name.get_rect(center=(cx + card_w // 2, cy + 20)))
-
-        dmg_text = font_small.render(f"Урон: {recipe['damage']}", True, COLOR_TEXT)
-        screen.blit(dmg_text, dmg_text.get_rect(center=(cx + card_w // 2, cy + 45)))
-
-        runes = recipe["rune_types"]
-        icon_x_start = cx + card_w // 2 - (len(runes) * 15) // 2
-        for j, rtype in enumerate(runes):
-            ix = icon_x_start + j * 15 + 7
-            iy = cy + 70
-            spr = get_rune_sprite(rtype, (14, 14))
-            if spr:
-                screen.blit(spr, spr.get_rect(center=(ix, iy)))
+    # ---------- Синяя зона: кнопки ----------
+    for btn in get_info_buttons():
+        rect, text = btn["rect"], btn["text"]
+        if btn["action"] == "target":
+            if obj_type == "tower":
+                enabled = True
+                text = f"Цель: {data.get('target_mode', 'Авто')}"
             else:
-                pygame.draw.circle(screen, RUNE_COLORS[rtype], (ix, iy), 6)
+                enabled = False
+                text = "Цель: недоступно"
+        else:
+            enabled = True
+        is_hover = enabled and rect.collidepoint((mx, my))
+        pygame.draw.rect(screen, COLOR_BTN_HOVER if is_hover else COLOR_BTN_BG,
+                         rect, border_radius=6)
+        pygame.draw.rect(screen,
+                         COLOR_BTN_BORDER if enabled else (80, 80, 90),
+                         rect, 2, border_radius=6)
+        s = font_btn.render(text, True,
+                            COLOR_BTN_TEXT if enabled else (110, 110, 120))
+        screen.blit(s, s.get_rect(center=rect.center))
 
-
+    # ---------- Фиолетовая зона: что можно собрать ----------
+    title = font_small.render("Можно собрать:", True, (255, 220, 100))
+    screen.blit(title, (purple.x + 10, purple.y + 6))
+    if not available_recipes:
+        hint = font_small.render("— пока ничего", True, COLOR_TEXT_DIM)
+        screen.blit(hint, (purple.x + 10, purple.y + 28))
+    else:
+        rects = get_info_recipe_rects(len(available_recipes))
+        for i, rkey in enumerate(available_recipes):
+            recipe = RECIPES[rkey]
+            rect = rects[i]
+            if rect.bottom > purple.bottom - 4:
+                break
+            is_hover = rect.collidepoint((mx, my))
+            pygame.draw.rect(screen, COLOR_CARD_HOVER if is_hover else COLOR_CARD_BG,
+                             rect, border_radius=8)
+            pygame.draw.rect(screen, recipe["color"], rect, 2, border_radius=8)
+            name = font_small.render(recipe["name"], True, (255, 220, 100))
+            screen.blit(name, (rect.x + 10, rect.y + 8))
+            es = font_small.render(get_effect_short_name(recipe), True, COLOR_TEXT)
+            screen.blit(es, (rect.x + 10, rect.y + 28))
+            lbl = "Урон/сек" if recipe.get("effect") == "aura_damage" else "Урон"
+            ds = font_small.render(f"{lbl}: {recipe['damage']}", True, COLOR_TEXT)
+            screen.blit(ds, (rect.x + 10, rect.y + 46))
 
 # ============================================================
 #  ЭКРАН НАСТРОЕК
