@@ -7,15 +7,15 @@ import pygame
 
 from game.config import (
     WIDTH, HEIGHT,
-    FIELD_SIZE, FIELD_X, FIELD_Y,
+    FIELD_W, FIELD_H, FIELD_X, FIELD_Y,
     FIELD_AREA_W, FIELD_AREA_H,
     HUD_TOP,
     SIDEBAR_X,
+    HAND_X, HAND_Y, HAND_W, HAND_H,
     UI_X, UI_Y, UI_W, UI_HEIGHT,
     STATS_X, STATS_Y, STATS_W, STATS_H,
-    MINIMAP_X, MINIMAP_Y, MINIMAP_W, MINIMAP_H, MINIMAP_SIZE, MINIMAP_CELL,
     DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H,
-    GRID_SIZE, CELL,
+    GRID_COLS, GRID_ROWS, CELL,
     COLOR_BG,
     COLOR_HUD_BG, COLOR_UI_BG, COLOR_STATS_BG, COLOR_TEXT, COLOR_TEXT_DIM,
     COLOR_BTN_BG, COLOR_BTN_HOVER, COLOR_BTN_BORDER, COLOR_BTN_TEXT,
@@ -180,54 +180,57 @@ def draw_stats_panel(screen, damage_stats, recipe_damage_stats, total_damage):
 # ============================================================
 def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
               tower_placed, wave_in_progress):
-    """Нижняя панель с рукой."""
-    panel_x = UI_X
-    panel_y = UI_Y
-    pygame.draw.rect(screen, COLOR_UI_BG, (panel_x, panel_y, UI_W, UI_HEIGHT))
+    """Вертикальная панель руки слева."""
+    pygame.draw.rect(screen, COLOR_UI_BG, (HAND_X, HAND_Y, HAND_W, HAND_H))
+    pygame.draw.line(screen, COLOR_GRID, (HAND_W - 1, HAND_Y),
+                     (HAND_W - 1, HAND_Y + HAND_H), 2)
 
-    title = font_mid.render("Рука (ЛКМ — выбрать руну):", True, COLOR_TEXT)
-    screen.blit(title, (panel_x + 10, panel_y + 8))
+    screen.blit(font_small.render("Рука", True, COLOR_TEXT), (HAND_X + 10, HAND_Y + 6))
+    screen.blit(font_small.render("ЛКМ — выбрать", True, COLOR_TEXT_DIM),
+                (HAND_X + 10, HAND_Y + 24))
 
     for i, rune in enumerate(hand_runes):
-        x = panel_x + 20 + i * 80
-        y = panel_y + 35
+        x = HAND_X + 45                    # центр слота по X
+        y = HAND_Y + 50 + i * 105          # верх слота
         color = RUNE_COLORS[rune["type"]]
 
         if i == selected_index:
             import math
             pulse = int(3 + 3 * math.sin(pygame.time.get_ticks() / 200))
             pygame.draw.rect(screen, (255, 255, 100),
-                             (x - 7 - pulse, y - 7 - pulse, 74 + pulse * 2, 74 + pulse * 2), 3)
-            pygame.draw.rect(screen, (255, 255, 255), (x - 5, y - 5, 70, 70), 3)
+                             (x - 33 - pulse, y - 7 - pulse,
+                              96 + pulse * 2, 96 + pulse * 2), 3)
+            pygame.draw.rect(screen, (255, 255, 255),
+                             (x - 31, y - 5, 92, 92), 3)
 
-        spr = get_rune_sprite(rune["type"], (56, 56))
+        spr = get_rune_sprite(rune["type"], (60, 60))
         if spr:
-            screen.blit(spr, spr.get_rect(center=(x + 30, y + 30)))
+            screen.blit(spr, spr.get_rect(center=(x, y + 38)))
         else:
-            pygame.draw.circle(screen, color, (x + 30, y + 30), 28)
-            pygame.draw.circle(screen, (255, 255, 255), (x + 30, y + 30), 28, 2)
-
+            pygame.draw.circle(screen, color, (x, y + 38), 28)
+            pygame.draw.circle(screen, (255, 255, 255), (x, y + 38), 28, 2)
 
         lvl_s = font_lvl.render(str(rune["level"]), True, (255, 255, 255))
-        screen.blit(lvl_s, lvl_s.get_rect(center=(x + 30, y + 30)))
+        screen.blit(lvl_s, lvl_s.get_rect(center=(x, y + 38)))
 
         name = font_small.render(f"{rune['type']} {rune['level']}", True, COLOR_TEXT)
-        screen.blit(name, name.get_rect(center=(x + 30, y + 75)))
+        screen.blit(name, name.get_rect(center=(x, y + 62)))
 
+    # Статус башни и стен — в самом низу панели
+    status_y = HAND_Y + HAND_H - 80
     tower_status = "1/1" if tower_placed else "0/1"
-    screen.blit(font_mid.render(f"Башня: {tower_status}", True, COLOR_TEXT),
-                (panel_x + UI_W - 180, panel_y + 40))
-    screen.blit(font_mid.render(f"Стены: {walls_placed}/{MAX_WALLS}", True, COLOR_TEXT),
-                (panel_x + UI_W - 180, panel_y + 65))
+    screen.blit(font_small.render(f"Башня: {tower_status}", True, COLOR_TEXT),
+                (HAND_X + 10, status_y))
+    screen.blit(font_small.render(f"Стены: {walls_placed}/{MAX_WALLS}", True, COLOR_TEXT),
+                (HAND_X + 10, status_y + 20))
 
     if wave_in_progress:
         hint = font_small.render("Волна идёт...", True, (255, 200, 100))
     elif tower_placed:
         hint = font_small.render("Жми «Старт»!", True, (150, 255, 150))
     else:
-        hint = font_small.render("ПКМ — стена. ЛКМ по стене/пустой — башня.", True, COLOR_TEXT)
-    screen.blit(hint, hint.get_rect(center=(panel_x + UI_W // 2, panel_y + UI_HEIGHT - 15)))
-
+        hint = font_small.render("ПКМ — стена", True, COLOR_TEXT)
+    screen.blit(hint, (HAND_X + 10, status_y + 40))
 
 # ============================================================
 #  ПАНЕЛЬ ВЫБОРА БАШНИ
@@ -724,15 +727,15 @@ def draw_field_background(screen):
     import random
 
     # --- Градиент (ночное небо → снежная земля) ---
-    for y in range(FIELD_SIZE):
+    for y in range(FIELD_H):
         # От тёмного синего сверху до чуть светлее снизу
-        ratio = y / FIELD_SIZE
+        ratio = y / FIELD_H
         r = int(20 + 15 * ratio)
         g = int(30 + 20 * ratio)
         b = int(50 + 25 * ratio)
         pygame.draw.line(screen, (r, g, b),
                          (FIELD_X, FIELD_Y + y),
-                         (FIELD_X + FIELD_SIZE, FIELD_Y + y))
+                         (FIELD_X + FIELD_W, FIELD_Y + y))
 
     # --- Северное сияние (волнистые зелёно-фиолетовые линии) ---
     t = pygame.time.get_ticks() / 1000.0
@@ -746,12 +749,12 @@ def draw_field_background(screen):
         alpha = 40 + 20 * wave
         # Рисуем волну
         points = []
-        for x in range(0, FIELD_SIZE + 10, 10):
+        for x in range(0, FIELD_W + 10, 10):
             wx = FIELD_X + x
             wy = FIELD_Y + 30 + offset + 15 * math.sin(x / 100 + t + wave)
             points.append((wx, wy))
         if len(points) > 1:
-            temp = pygame.Surface((FIELD_SIZE, FIELD_SIZE), pygame.SRCALPHA)
+            temp = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
             for i in range(len(points) - 1):
                 p1 = (points[i][0] - FIELD_X, points[i][1] - FIELD_Y)
                 p2 = (points[i + 1][0] - FIELD_X, points[i + 1][1] - FIELD_Y)
@@ -759,13 +762,13 @@ def draw_field_background(screen):
             screen.blit(temp, (FIELD_X, FIELD_Y))
 
     # --- Сетка (контрастная) ---
-    for i in range(GRID_SIZE + 1):
+    for i in range(GRID_COLS + 1):
         x = FIELD_X + i * CELL
         y = FIELD_Y + i * CELL
         pygame.draw.line(screen, (90, 100, 130),
-                         (x, FIELD_Y), (x, FIELD_Y + FIELD_SIZE), 1)
+                         (x, FIELD_Y), (x, FIELD_Y + FIELD_H), 1)
         pygame.draw.line(screen, (90, 100, 130),
-                         (FIELD_X, y), (FIELD_X + FIELD_SIZE, y), 1)
+                         (FIELD_X, y), (FIELD_X + FIELD_W, y), 1)
 
 
 def draw_snow(screen):
@@ -778,11 +781,11 @@ def draw_snow(screen):
     # Фиксированные снежинки (seed)
     preview_rng = random.Random(123)   # локальный генератор — глобальный не трогаем
     for _ in range(50):
-        sx = random.randint(FIELD_X, FIELD_X + FIELD_SIZE)
-        base_y = random.randint(0, FIELD_SIZE)
+        sx = random.randint(FIELD_X, FIELD_X + FIELD_W)
+        base_y = random.randint(0, FIELD_H)
         speed = random.uniform(20, 60)
         # Снежинка падает сверху вниз, зацикливается
-        sy = FIELD_Y + int((base_y + t * speed) % FIELD_SIZE)
+        sy = FIELD_Y + int((base_y + t * speed) % FIELD_H)
         # Размер от 1 до 2
         size = random.choice([1, 1, 2])
         pygame.draw.circle(screen, (200, 200, 220), (sx, sy), size)
@@ -813,81 +816,12 @@ def draw_messages(screen, wave_message, wave_message_timer, error_message, error
     """Сообщения."""
     if wave_message_timer > 0:
         msg = font_big.render(wave_message, True, (255, 220, 100))
-        screen.blit(msg, msg.get_rect(center=(FIELD_X + FIELD_SIZE // 2, FIELD_Y + 50)))
+        screen.blit(msg, msg.get_rect(center=(FIELD_X + FIELD_W // 2, FIELD_Y + 50)))
     if error_message_timer > 0:
         err = font_big.render(error_message, True, COLOR_ERROR)
-        screen.blit(err, err.get_rect(center=(FIELD_X + FIELD_SIZE // 2, FIELD_Y + FIELD_SIZE // 2)))
+        screen.blit(err, err.get_rect(center=(FIELD_X + FIELD_W // 2, FIELD_Y + FIELD_H // 2)))
 
 
-# ============================================================
-#  МИНИ-КАРТА (справа снизу, 250×180)
-# ============================================================
-def draw_minimap(screen, placed_runes, enemies, checkpoints):
-    """Мини-карта в правой нижней колонке."""
-    # Отрисовываем в квадрате 180×180, центрированном в 250×180
-    mm_size = MINIMAP_SIZE                                  # 180
-    mm_x = MINIMAP_X + (MINIMAP_W - mm_size) // 2           # центр по X
-    mm_y = MINIMAP_Y + (MINIMAP_H - mm_size) // 2           # центр по Y
-    mm_cell = mm_size / GRID_SIZE
-
-    bg_rect = pygame.Rect(mm_x, mm_y, mm_size, mm_size)
-    pygame.draw.rect(screen, (20, 20, 30), bg_rect)
-    pygame.draw.rect(screen, (80, 80, 100), bg_rect, 2)
-
-    # Сетка
-    for i in range(GRID_SIZE + 1):
-        x = mm_x + i * mm_cell
-        pygame.draw.line(screen, (50, 50, 70),
-                         (x, mm_y), (x, mm_y + mm_size))
-        y = mm_y + i * mm_cell
-        pygame.draw.line(screen, (50, 50, 70),
-                         (mm_x, y), (mm_x + mm_size, y))
-
-  
-    # --- Портал (вихрь) ---
-    sx = FIELD_X + SPAWN_X * CELL + CELL // 2
-    sy = FIELD_Y + SPAWN_Y * CELL + CELL // 2
-    import math as _m
-    t_portal = pygame.time.get_ticks() / 200.0
-    # Пульсирующий портал
-    for k in range(3):
-        radius = CELL // 3 + int(2 * _m.sin(t_portal + k * 1.5))
-        alpha = 100 - k * 30
-        color = (200 - k * 30, 50 + k * 20, 50 + k * 10)
-        temp = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
-        pygame.draw.circle(temp, (*color, alpha), (CELL // 2, CELL // 2), radius)
-        screen.blit(temp, (sx - CELL // 2, sy - CELL // 2))
-    # Ядро
-    pygame.draw.circle(screen, (255, 200, 100), (sx, sy), CELL // 10)
-
-    # Чекпоинты
-    for i, (cx, cy) in enumerate(checkpoints):
-        if i == 0 or i == len(checkpoints) - 1:
-            continue
-        px = mm_x + cx * mm_cell + mm_cell / 2
-        py = mm_y + cy * mm_cell + mm_cell / 2
-        pygame.draw.rect(screen, (40, 90, 90), (px - 3, py - 3, 6, 6))
-
-    # Руны и стены
-    for (gx, gy), data in placed_runes.items():
-        px = mm_x + gx * mm_cell + mm_cell / 2
-        py = mm_y + gy * mm_cell + mm_cell / 2
-        if data["type"] == "tower":
-            color = RUNE_COLORS[data["rune"]]
-            pygame.draw.circle(screen, color, (int(px), int(py)), 2)
-        elif data["type"] == "recipe_tower":
-            color = RECIPES[data["recipe"]]["color"]
-            pygame.draw.circle(screen, color, (int(px), int(py)), 3)
-        else:
-            pygame.draw.circle(screen, (110, 110, 120), (int(px), int(py)), 2)
-
-    # Враги
-    for e in enemies:
-        gx = (e.x - FIELD_X) / CELL
-        gy = (e.y - FIELD_Y) / CELL
-        px = mm_x + gx * mm_cell
-        py = mm_y + gy * mm_cell
-        pygame.draw.circle(screen, (230, 90, 90), (int(px), int(py)), 2)
 
 
 # ============================================================

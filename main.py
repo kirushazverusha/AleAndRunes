@@ -12,12 +12,12 @@ from game import config
 
 from game.config import (
     WIDTH, HEIGHT,
-    GRID_SIZE, CELL,
-    FIELD_SIZE, FIELD_X, FIELD_Y,
+    GRID_COLS, GRID_ROWS, CELL,
+    FIELD_W, FIELD_H, FIELD_X, FIELD_Y,
     HUD_TOP,
+    HAND_X, HAND_Y, HAND_W, HAND_H,
     UI_X, UI_Y, UI_W, UI_HEIGHT,
     STATS_X, STATS_Y, STATS_W, STATS_H,
-    MINIMAP_X, MINIMAP_Y, MINIMAP_W, MINIMAP_H, MINIMAP_SIZE, MINIMAP_CELL,
     DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H,
     TAVERN_X, TAVERN_Y,
     SPAWN_X, SPAWN_Y,
@@ -611,7 +611,8 @@ def handle_click(event):
             return None
 
         if event.button == 1 and state["debug_selected"] is not None:
-            if FIELD_Y <= my < FIELD_Y + FIELD_SIZE and mx < FIELD_X + FIELD_SIZE:
+            if FIELD_Y <= my < FIELD_Y + FIELD_H and FIELD_X <= mx < FIELD_X + FIELD_W:
+
                 gx = (mx - FIELD_X) // CELL
                 gy = (my - FIELD_Y) // CELL
                 sel = state["debug_selected"]
@@ -742,7 +743,7 @@ def handle_click(event):
                         return None
                 return None
 
-            if FIELD_Y <= my < panel_y and mx < FIELD_X + FIELD_SIZE:
+            if FIELD_Y <= my < panel_y and mx < FIELD_X + FIELD_W:
                 gx = (mx - FIELD_X) // CELL
                 gy = (my - FIELD_Y) // CELL
                 rkey, cells = find_available_recipe(
@@ -836,7 +837,7 @@ def handle_click(event):
         if event.button == 1:
             panel_y = UI_Y
             field_top = FIELD_Y
-            field_bottom = FIELD_Y + FIELD_SIZE
+            field_bottom = FIELD_Y + FIELD_H
 
             if state["info_panel_open"]:
                 if my > panel_y:
@@ -862,11 +863,11 @@ def handle_click(event):
                 else:
                     pass
 
-            if my > panel_y:
+            if mx < HAND_W:
                 for i in range(len(state["hand_runes"])):
-                    x = UI_X + 20 + i * 80
-                    y = panel_y + 35
-                    if x <= mx <= x + 60 and y <= my <= y + 60:
+                    cx = HAND_X + 45
+                    y = HAND_Y + 50 + i * 105
+                    if cx - 30 <= mx <= cx + 30 and y <= my <= y + 90:
                         if state["selected_rune_index"] == i:
                             state["selected_rune_index"] = -1
                         else:
@@ -874,7 +875,7 @@ def handle_click(event):
                         break
                 return None
 
-            if field_top <= my < field_bottom and mx < FIELD_X + FIELD_SIZE:
+            if field_top <= my < field_bottom and mx < FIELD_X + FIELD_W:
                 gx = (mx - FIELD_X) // CELL
                 gy = (my - FIELD_Y) // CELL
 
@@ -924,7 +925,8 @@ def handle_click(event):
 
         # ПКМ — стена
         if event.button == 3:
-            if FIELD_Y <= my < FIELD_Y + FIELD_SIZE and mx < FIELD_X + FIELD_SIZE:
+            if FIELD_Y <= my < FIELD_Y + FIELD_H and FIELD_X <= mx < FIELD_X + FIELD_W:
+
                 if state["walls_placed"] < state["max_walls"]:
                     gx = (mx - FIELD_X) // CELL
                     gy = (my - FIELD_Y) // CELL
@@ -1300,7 +1302,8 @@ def draw_field():
     # --- Превью радиуса из DEBUG ---
     if state.get("debug_open") and state.get("debug_selected") is not None:
         mx, my = pygame.mouse.get_pos()
-        if FIELD_Y <= my < FIELD_Y + FIELD_SIZE and mx < FIELD_X + FIELD_SIZE:
+        if FIELD_Y <= my < FIELD_Y + FIELD_H and FIELD_X <= mx < FIELD_X + FIELD_W:
+
             gx = (mx - FIELD_X) // CELL
             gy = (my - FIELD_Y) // CELL
             cx = FIELD_X + gx * CELL + CELL // 2
@@ -1328,7 +1331,8 @@ def draw_field():
         and not state["choice_panel_open"]
         and not state["info_panel_open"]):
         mx, my = pygame.mouse.get_pos()
-        if FIELD_Y <= my < FIELD_Y + FIELD_SIZE and mx < FIELD_X + FIELD_SIZE:
+        if FIELD_Y <= my < FIELD_Y + FIELD_H and FIELD_X <= mx < FIELD_X + FIELD_W:
+
             gx = (mx - FIELD_X) // CELL
             gy = (my - FIELD_Y) // CELL
             rune = state["hand_runes"][state["selected_rune_index"]]
@@ -1553,10 +1557,6 @@ while running:
         state["recipe_damage_stats"], state["total_damage"],
     )
 
-    if state["game_mode"] in (MODE_PLAYING, MODE_RECIPES):
-        ui.draw_minimap(
-            screen, state["placed_runes"], state["enemies"], CHECKPOINTS,
-        )
 
     hud_state = {
         "wave_number": state["wave_number"],
