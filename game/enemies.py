@@ -9,7 +9,7 @@ import pygame
 from collections import deque
 
 from game.config import (
-    GRID_SIZE, CELL, HUD_TOP, FIELD_X, FIELD_Y,
+    GRID_COLS, GRID_ROWS, CELL, HUD_TOP, FIELD_X, FIELD_Y,
     SPAWN_X, SPAWN_Y, TAVERN_X, TAVERN_Y,
     ENEMY_TYPES, COLOR_HP_BG, COLOR_HP_FG,
     CHECKPOINTS,
@@ -85,8 +85,11 @@ class Enemy:
         """Возвращает текущую клетку врага (по позиции)."""
         gx = int((self.x - FIELD_X) // CELL)
         gy = int((self.y - FIELD_Y) // CELL)
-        gx = max(0, min(GRID_SIZE - 1, gx))
-        gy = max(0, min(GRID_SIZE - 1, gy))
+        # Стало (учитываем прямоугольную сетку)
+        from game.config import GRID_COLS, GRID_ROWS
+        gx = max(0, min(GRID_COLS - 1, gx))
+        gy = max(0, min(GRID_ROWS - 1, gy))
+
         return (gx, gy)
 
     def find_path(self, placed_runes):
@@ -121,7 +124,7 @@ class Enemy:
                            (1, 1), (1, -1), (-1, 1), (-1, -1)]:
                 nx, ny = cx + dx, cy + dy
 
-                if not (0 <= nx < GRID_SIZE and 0 <= ny < GRID_SIZE):
+                if not (0 <= nx < GRID_COLS and 0 <= ny < GRID_ROWS):
                     continue
                 if (nx, ny) in visited:
                     continue

@@ -6,7 +6,7 @@
 import random
 from collections import deque
 from game.config import (
-    GRID_SIZE, CELL, SPAWN_X, SPAWN_Y, TAVERN_X, TAVERN_Y,
+    GRID_COLS, GRID_ROWS, CELL, SPAWN_X, SPAWN_Y, TAVERN_X, TAVERN_Y,
     RECIPES,
     CHECKPOINTS,
     WAVES,                              # <-- ДОБАВИЛИ (таблица волн)
@@ -35,7 +35,7 @@ def _bfs_path_exists(start, goal, placed_runes, extra_block=None):
         for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1),
                        (1, 1), (1, -1), (-1, 1), (-1, -1)]:
             nx, ny = cx + dx, cy + dy
-            if not (0 <= nx < GRID_SIZE and 0 <= ny < GRID_SIZE):
+            if not (0 <= nx < GRID_COLS and 0 <= ny < GRID_ROWS):
                 continue
             if (nx, ny) in visited:
                 continue

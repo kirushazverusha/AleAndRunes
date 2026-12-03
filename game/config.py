@@ -22,26 +22,37 @@ HUD_TOP = 50        # высота верхнего HUD
 SIDEBAR_W = 300                             # ширина колонки
 SIDEBAR_X = WIDTH - SIDEBAR_W               # 1620
 
-# ---------- РУКА (до ПОЛЯ — от неё считается FIELD_AREA_H) ----------
-UI_X = 0                                    # от левого края до сайдбара
-UI_W = SIDEBAR_X                            # 1620
-UI_HEIGHT = 150
-UI_Y = HEIGHT - UI_HEIGHT                   # 930
+# ---------- РУКА (вертикальная панель слева) ----------
+HAND_X = 0
+HAND_Y = HUD_TOP
+HAND_W = 140
+HAND_H = HEIGHT - HUD_TOP
+
+# ---------- НИЖНЯЯ ПОЛОСА (всплывающие панели выбора башни) ----------
+UI_X = HAND_W
+UI_W = SIDEBAR_X - HAND_W          # 1480
+UI_HEIGHT = 50
+UI_Y = HEIGHT - UI_HEIGHT          # 1030
 
 # ---------- ПОЛЕ ----------
-GRID_SIZE = 12                              # сетка 12×12
-CELL = 70                                   # размер клетки
-FIELD_SIZE = GRID_SIZE * CELL               # 840
+# ---------- ПОЛЕ (прямоугольная сетка 17x12) ----------
+GRID_COLS = 19          # клеток по горизонтали
+GRID_ROWS = 13          # клеток по вертикали
+CELL = 77               # размер клетки, px
+FIELD_W = GRID_COLS * CELL   # ширина поля, 1445 px
+FIELD_H = GRID_ROWS * CELL   # высота поля, 1020 px
+CELL = 77                                   # размер клетки (было 70)
+# (FIELD_SIZE больше не используется: FIELD_W/FIELD_H выше)
 
-# Область под поле — вся ширина слева от сайдбара, между HUD и рукой
-FIELD_AREA_X = 0
+# Область под поле — между рукой и сайдбаром, от HUD до низа экрана
+FIELD_AREA_X = HAND_W
 FIELD_AREA_Y = HUD_TOP
-FIELD_AREA_W = SIDEBAR_X                    # 1620
-FIELD_AREA_H = HEIGHT - HUD_TOP - UI_HEIGHT # 880
+FIELD_AREA_W = SIDEBAR_X - HAND_W           # 1480
+FIELD_AREA_H = HEIGHT - HUD_TOP             # 1030
 
 # Поле центрируем в области
-FIELD_X = FIELD_AREA_X + (FIELD_AREA_W - FIELD_SIZE) // 2   # 390
-FIELD_Y = FIELD_AREA_Y + (FIELD_AREA_H - FIELD_SIZE) // 2   # 70
+FIELD_X = 157
+FIELD_Y = 55
 
 # ---------- СТАТИСТИКА (сайдбар, верх) ----------
 STATS_X = SIDEBAR_X + 10                    # 1630
@@ -49,16 +60,9 @@ STATS_Y = HUD_TOP + 10                      # 60
 STATS_W = SIDEBAR_W - 20                    # 280
 STATS_H = 560                               # до y=620
 
-# ---------- МИНИ-КАРТА (сайдбар, под статистикой) ----------
-MINIMAP_X = STATS_X                         # 1630
-MINIMAP_Y = STATS_Y + STATS_H + 20          # 640
-MINIMAP_W = STATS_W                         # 280
-MINIMAP_H = HEIGHT - MINIMAP_Y - 20         # 420
-MINIMAP_SIZE = 280                          # квадрат 280×280 (было 180)
-MINIMAP_CELL = MINIMAP_SIZE / GRID_SIZE     # ~23
 
 # ---------- DEBUG (полупрозрачный оверлей слева сверху) ----------
-DEBUG_X = 10
+DEBUG_X = 150
 DEBUG_Y = HUD_TOP + 10                      # 60
 DEBUG_W = 300
 DEBUG_H = 560
@@ -69,7 +73,7 @@ FPS = 60
 
 # Отладка
 if DEBUG:
-    print(f"[CONFIG] CELL = {CELL}, поле = {FIELD_SIZE}")
+    print(f"[CONFIG] CELL = {CELL}, поле = {FIELD_W}x{FIELD_H}")
     print(f"[CONFIG] FIELD_X = {FIELD_X}, FIELD_Y = {FIELD_Y}")
     print(f"[CONFIG] STATS_X = {STATS_X}, DEBUG_X = {DEBUG_X}")
 
@@ -115,18 +119,18 @@ RUNE_COLORS = {
 }
 
 # ---------- ПОЗИЦИИ ----------
-TAVERN_X, TAVERN_Y = GRID_SIZE - 1, GRID_SIZE - 1
-SPAWN_X, SPAWN_Y = 0, 0
+TAVERN_X, TAVERN_Y = GRID_COLS - 1, GRID_ROWS - 1
+SPAWN_X, SPAWN_Y = 2, 0
 
 # ---------- ЧЕКПОИНТЫ ----------
 CHECKPOINTS = [
-    (0, 0),
-    (0, 5),
-    (10, 5),
-    (10, 1),
-    (5, 1),
-    (5, 11),
-    (11, 11),
+    (2, 2),     # 1 — левый край, середина
+    (2, 6),    # 2 — правый край, середина
+    (16, 6),    # 3 — правый край, выше
+    (16, 2),     # 4 — центр, верхняя треть
+    (9, 2),    # 5 — центр, низ
+    (9, 10),    # 5 — центр, низ
+    (18, 12),    # таверна — не рисуется    
 ]
 
 # ---------- РУНЫ ----------
