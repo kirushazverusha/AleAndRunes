@@ -485,27 +485,23 @@ def start_new_run():
     luck = get_rune_luck(save_data)
     state["hand_runes"] = generate_hand(1, extra, luck)
     state["game_mode"] = MODE_PLAYING
+
 def can_build_recipe(rkey, placed_runes):
-    """True, если все руны рецепта стоят на поле (с учётом количества)."""
-    field = {}
-    for d in placed_runes.values():
-        if d.get("type") == "tower":
-            field[d["rune"]] = field.get(d["rune"], 0) + 1
-    needed = {}
-    for rt in RECIPES[rkey]["rune_types"]:
-        needed[rt] = needed.get(rt, 0) + 1
-    return all(field.get(rt, 0) >= cnt for rt, cnt in needed.items())
+    """True, если все руны рецепта стоят на поле: правильного типа,
+    правильного уровня и в нужном количестве."""
+    return bool(get_recipe_cells(rkey, placed_runes))
 def get_available_recipes(cell, placed_runes):
-    """Рецепты для клетки cell: руна клетки входит в рецепт,
-    а все компоненты рецепта стоят на поле."""
+    """Рецепты для клетки cell: руна клетки подходит рецепту по типу И уровню,
+    остальные компоненты есть на поле."""
     data = placed_runes.get(cell)
     if not data or data.get("type") != "tower":
         return []
     out = []
     for rkey in RECIPES:
-        if data["rune"] in RECIPES[rkey]["rune_types"] \
-                and can_build_recipe(rkey, placed_runes):
-            out.append(rkey)
+        if data["rune"] in RECIPES[rkey]["rune_types"]:
+            cells = get_recipe_cells(rkey, placed_runes, selected_cell=cell)
+            if cells:
+                out.append(rkey)
     return out
 
 
@@ -899,9 +895,13 @@ def handle_click(event):
                         rects = ui.get_info_recipe_rects(len(available))
                         for i, rect in enumerate(rects):
                             if rect.collidepoint(mx, my):
-                                cells = get_all_recipe_cells(available[i],
-                                                             state["placed_runes"])
+                                cells = get_recipe_cells(available[i],
+                                                         state["placed_runes"],
+                                                         selected_cell=info_cell)
+                                if not cells:
+                                    return None
                                 create_recipe_tower(available[i], cells,
+
                                                     state["placed_runes"],
                                                     state["tower_cooldowns"],
                                                     selected_cell=info_cell)
@@ -1012,6 +1012,27 @@ def pick_target(cx, cy, range_px, enemies, mode="Авто"):
     if mode == "Сильнейший":
         return max(in_range, key=lambda e: getattr(e, "hp", 0))
     return find_target(cx, cy, range_px, in_range)
+def get_aura_bonus(cell, placed_runes):
+    """Суммарный бонус скорости от Альгизов, чья аура накрывает клетку cell.
+    Радиус ауры — собственный радиус Альгиза, один бонус на уровень."""
+    data = placed_runes.get(cell)
+    if not data or data.get("type") != "tower" or data["rune"] == "Альгиз":
+        return 0.0
+    gx, gy = cell
+    bonus = 0.0
+    seen_levels = set()
+    for (ogx, ogy), odata in placed_runes.items():
+        if odata.get("type") != "tower" or odata["rune"] != "Альгиз":
+            continue
+        olvl = odata.get("level", 1)
+        if olvl in seen_levels:
+            continue
+        ostats = state["rune_stats"]["Альгиз"][olvl]
+        aura_r = ostats.get("range", 0)
+        if math.hypot(gx - ogx, gy - ogy) <= aura_r:
+            seen_levels.add(olvl)
+            bonus += ostats.get("aura_attack_speed", 0)
+    return bonus
 
 def update_logic(gs=None):
     if gs is None:
@@ -1075,18 +1096,9 @@ def update_logic(gs=None):
             source_type = "rune"
             source_key = rune_type
 
-            aura_by_level = {}
-            for (ogx, ogy), odata in state["placed_runes"].items():
-                if odata["type"] == "tower" and odata["rune"] == "Альгиз":
-                    olvl = odata.get("level", 1)
-                    if olvl in aura_by_level:
-                        continue
-                    oaura = state["rune_stats"]["Альгиз"][olvl].get("aura_attack_speed", 0)
-                    dist = ((gx - ogx) ** 2 + (gy - ogy) ** 2) ** 0.5
-                    if dist <= rng:
-                        aura_by_level[olvl] = oaura
-            aura_bonus = sum(aura_by_level.values())
+            aura_bonus = get_aura_bonus((gx, gy), state["placed_runes"])
             attack_speed = attack_speed * (1 + aura_bonus)
+
 
         elif data["type"] == "recipe_tower":
             recipe = state["recipe_stats"][data["recipe"]]   # ← берём из копии
@@ -1680,7 +1692,10 @@ while running:
         ui.draw_info_panel(
             screen, state["placed_runes"], state["info_cell"], state["rune_stats"],
             available_recipes=available, rune_summary="",
+            aura_bonus=get_aura_bonus(state["info_cell"], state["placed_runes"]),
+            recipe_stats=state["recipe_stats"],
         )
+
     if state["choice_panel_open"]:
         state["hovered_choice"] = ui.draw_tower_choice_panel(
             screen, state["choice_panel_recipes"], state["choice_panel_rune_summary"],
