@@ -821,8 +821,128 @@ def draw_messages(screen, wave_message, wave_message_timer, error_message, error
         err = font_big.render(error_message, True, COLOR_ERROR)
         screen.blit(err, err.get_rect(center=(FIELD_X + FIELD_W // 2, FIELD_Y + FIELD_H // 2)))
 
+# ============================================================
+#  UX: курсор-рука, тултипы, превью радиуса, вспышка, лог волн
+# ============================================================
+def set_hand_cursor(enabled):
+    """Курсор-рука над интерактивными элементами."""
+    try:
+        pygame.mouse.set_cursor(
+            pygame.SYSTEM_CURSOR_HAND if enabled else pygame.SYSTEM_CURSOR_ARROW)
+    except Exception:
+        pass
 
 
+def any_hover(mx, my, rect_lists):
+    """True, если мышь хотя бы над одним прямоугольником из списков."""
+    for rects in rect_lists:
+        for r in rects:
+            if r.collidepoint((mx, my)):
+                return True
+    return False
+
+
+def draw_tower_tooltip(screen, data, level_stats, mx, my):
+    """Тултип над башней/стеной на поле."""
+    lines, color = [], COLOR_TEXT
+    if data["type"] == "wall":
+        lines = ["Стена", "Блокирует путь врагам"]
+    elif data["type"] == "tower":
+        stats = level_stats[data["rune"]][data.get("level", 1)]
+        color = RUNE_COLORS[data["rune"]]
+        lines = [f"{data['rune']} ур.{data.get('level', 1)}",
+                 f"Урон: {stats.get('damage', 0)}",
+                 f"Радиус: {stats.get('range', 0)}",
+                 f"Скор. атаки: {stats.get('attack_speed', 0)}"]
+    elif data["type"] == "recipe_tower":
+        recipe = RECIPES[data["recipe"]]
+        color = recipe["color"]
+        lbl = "Урон/сек" if recipe.get("effect") == "aura_damage" else "Урон"
+        lines = [recipe["name"],
+                 f"{lbl}: {recipe['damage']}",
+                 f"Радиус: {recipe['range']}",
+                 f"Эффект: {get_effect_short_name(recipe)}"]
+    if not lines:
+        return
+
+    padding, line_h, width = 8, 18, 200
+    height = len(lines) * line_h + padding * 2
+    tx, ty = mx + 15, my + 15
+    if tx + width > FIELD_X + FIELD_W:
+        tx = mx - width - 15
+    if ty + height > FIELD_Y + FIELD_H:
+        ty = my - height - 15
+
+    bg = pygame.Surface((width, height), pygame.SRCALPHA)
+    bg.fill((15, 15, 25, 230))
+    screen.blit(bg, (tx, ty))
+    pygame.draw.rect(screen, color, (tx, ty, width, height), 1, border_radius=5)
+    for i, line in enumerate(lines):
+        s = font_small.render(line, True, color if i == 0 else COLOR_TEXT)
+        screen.blit(s, (tx + padding, ty + padding + i * line_h))
+
+
+def draw_range_preview(screen, cell, data, level_stats):
+    """Пульсирующий круг радиуса при наведении на башню."""
+    rng = 0
+    if data["type"] == "tower":
+        rng = level_stats[data["rune"]][data.get("level", 1)].get("range", 0)
+    elif data["type"] == "recipe_tower":
+        rng = RECIPES[data["recipe"]]["range"]
+    if rng <= 0:
+        return
+    cx = FIELD_X + (cell[0] + 0.5) * CELL
+    cy = FIELD_Y + (cell[1] + 0.5) * CELL
+    radius = int(rng * CELL)
+    pulse = pygame.time.get_ticks() % 800 / 800.0
+    alpha = int(70 - 30 * pulse)
+    overlay = pygame.Surface((radius * 2 + 4, radius * 2 + 4), pygame.SRCALPHA)
+    pygame.draw.circle(overlay, (255, 255, 255, alpha),
+                       (radius + 2, radius + 2), radius, 2)
+    pygame.draw.circle(overlay, (255, 255, 255, 12),
+                       (radius + 2, radius + 2), radius)
+    screen.blit(overlay, (cx - radius - 2, cy - radius - 2))
+
+
+def draw_tavern_flash(screen, intensity):
+    """Вспышка при ударе по таверне: intensity 0..1."""
+    if intensity <= 0:
+        return
+    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    overlay.fill((255, 60, 40, int(90 * intensity)))
+    screen.blit(overlay, (0, 0))
+    tx = FIELD_X + (TAVERN_X + 0.5) * CELL
+    ty = FIELD_Y + (TAVERN_Y + 0.5) * CELL
+    pygame.draw.circle(screen, (255, 90, 60),
+                       (int(tx), int(ty)), int(CELL * (0.6 + 0.5 * (1 - intensity))), 3)
+
+
+def draw_wave_log(screen, entries):
+    """Итоги последних волн — слева сверху поля."""
+    if not entries:
+        return
+    y = FIELD_Y + 8
+    for line in entries[-4:]:
+        s = font_small.render(line, True, (200, 210, 230))
+        bg = pygame.Surface((s.get_width() + 10, 20), pygame.SRCALPHA)
+        bg.fill((10, 12, 22, 140))
+        screen.blit(bg, (FIELD_X + 6, y - 3))
+        screen.blit(s, (FIELD_X + 11, y))
+        y += 22
+
+
+def draw_next_wave_banner(screen, text):
+    """«Далее: 8 драугров, 4 волка» — под HUD, над рукой."""
+    if not text:
+        return
+    s = font_small.render(f"Далее: {text}", True, (255, 220, 100))
+    bg = pygame.Surface((s.get_width() + 16, 24), pygame.SRCALPHA)
+    bg.fill((15, 18, 30, 180))
+    bx = HAND_X + (HAND_W - bg.get_width()) // 2
+    if bx < 2:
+        bx = 2
+    screen.blit(bg, (bx, HUD_TOP + 10))
+    screen.blit(s, (bx + 8, HUD_TOP + 13))
 
 # ============================================================
 #  DEBUG-ПАНЕЛЬ (справа, поверх поля по кнопке D)
@@ -1142,161 +1262,312 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
     return hovered
 
 
+
+
+
 # ============================================================
-#  ПАНЕЛЬ ИНФО (правый сайдбар, 4 зоны)
+#  ПАНЕЛЬ ИНФО (карточка объекта): шапка, статы+эффект,
+#  «можно собрать» (иконка+название), кнопки внизу 48x48
 # ============================================================
+INFO_HEADER_H = 68      # высота шапки
+INFO_BTN_SIZE = 48      # размер кнопок внизу
+INFO_ROW_H = 30         # высота строки «можно собрать»
+INFO_MAX_RECIPES = 3    # сколько строк сборки показываем максимум
+
+
+def _wrap_small(text, width):
+    """Перенос текста по словам под ширину width (font_small)."""
+    lines, cur = [], ""
+    for word in text.split():
+        test = (cur + " " + word).strip()
+        if font_small.size(test)[0] <= width:
+            cur = test
+        else:
+            if cur:
+                lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _effect_text(obj_type, data, level_stats):
+    """(заголовок, описание) эффекта объекта — для зелёной зоны."""
+    if obj_type == "wall":
+        return "Стена", "Блокирует путь врагам"
+    if obj_type == "tower":
+        st = level_stats[data["rune"]][data.get("level", 1)]
+        if "slow_factor" in st:
+            return "Замедление", f"Скорость врага падает до ×{st['slow_factor']}"
+        if "poison_dps" in st:
+            return "Яд", f"{st['poison_dps']} урона в секунду после попадания"
+        if "aura_attack_speed" in st:
+            return "Аура скорости", (f"+{int(st['aura_attack_speed'] * 100)}% "
+                                     f"к скорости соседних башен")
+        return "Урон", "Бьёт одиночные цели"
+    # recipe_tower
+    r = RECIPES[data["recipe"]]
+    eff = r.get("effect")
+    if eff == "aura_damage":
+        return "Огненная аура", f"{r['damage']} урона в секунду вокруг башни"
+    if eff == "chain_lightning":
+        return "Цепная молния", (f"Удар бьёт до {r.get('chain_count', 3)} врагов, "
+                                 f"урон гаснет по цепочке")
+    if eff == "aura_slow":
+        return "Замедление", (f"Аура: ×{r.get('aura_slow_factor', 0.7)} вокруг башни; "
+                              f"снаряд: ×{r.get('projectile_slow_factor', 0.6)}")
+    if eff == "poison":
+        return "Яд", f"{r.get('poison_dps', 9)} урона/сек, {r.get('poison_duration', 200)} кадров"
+    if eff == "stun":
+        return "Оглушение", f"Враг замирает на {r.get('stun_duration', 60)} кадров"
+    if eff == "slow":
+        return "Замедление", (f"×{r.get('slow_factor', 0.6)} на "
+                              f"{r.get('slow_duration', 90)} кадров")
+    return "Эффект", ""
+
+
+
 def get_info_recipe_rects(num_recipes):
-    """Карточки «можно собрать» — фиолетовая зона."""
-    py = STATS_Y + STATS_H
-    card_w = STATS_W - 40
-    card_h = 64
-    gap = 10
-    start_x = SIDEBAR_X + 20
-    start_y = py + 240
-    return [pygame.Rect(start_x, start_y + i * (card_h + gap), card_w, card_h)
-            for i in range(num_recipes)]
+    """Прямоугольники строк «можно собрать» (иконка + название)."""
+    n = min(num_recipes, INFO_MAX_RECIPES)
+    pb = HEIGHT - 10
+    # низ: кнопки (60) → строки сборки → заголовок «Можно собрать:»
+    y0 = pb - INFO_BTN_SIZE - 12 - 8 - n * INFO_ROW_H - 26
+    return [pygame.Rect(SIDEBAR_X + 12, y0 + 26 + i * INFO_ROW_H,
+                        STATS_W - 24, INFO_ROW_H - 2)
+            for i in range(n)]
+
+
+TARGET_MODES = ["Авто", "Ближайший", "Сильнейший"]
+
+
+def draw_target_icon(screen, center, mode, color):
+    """Своя картинка на каждый режим прицеливания."""
+    cx, cy = center
+    if mode == "Ближайший":
+        # мишень из колец — «ближайший»
+        pygame.draw.circle(screen, color, (cx, cy), 13, 3)
+        pygame.draw.circle(screen, color, (cx, cy), 7, 2)
+        pygame.draw.circle(screen, color, (cx, cy), 2)
+    elif mode == "Сильнейший":
+        # гантель — «сильнейший»
+        pygame.draw.line(screen, color, (cx - 12, cy - 10), (cx - 12, cy + 10), 4)
+        pygame.draw.line(screen, color, (cx + 12, cy - 10), (cx + 12, cy + 10), 4)
+        pygame.draw.line(screen, color, (cx - 12, cy), (cx + 12, cy), 4)
+    else:
+        # прицел — «авто»
+        pygame.draw.circle(screen, color, (cx, cy), 13, 3)
+        pygame.draw.circle(screen, color, (cx, cy), 3)
+        for d0, d1 in ((-20, -8), (8, 20)):
+            pygame.draw.line(screen, color, (cx + d0, cy), (cx + d1, cy), 3)
+            pygame.draw.line(screen, color, (cx, cy + d0), (cx, cy + d1), 3)
 
 
 def get_info_buttons():
-    """Кнопки синей зоны."""
-    px = SIDEBAR_X
-    py = STATS_Y + STATS_H
-    y = py + 130
-    h = 30
+    """Кнопки внизу панели: удалить и цель."""
+    px = STATS_X
+    pb = HEIGHT - 10
+    y = pb - INFO_BTN_SIZE - 12
     return [
-        {"rect": pygame.Rect(px + 20, y, STATS_W - 40, h),
+        {"rect": pygame.Rect(px + 16, y, INFO_BTN_SIZE, INFO_BTN_SIZE),
          "text": "Удалить объект", "action": "delete"},
-        {"rect": pygame.Rect(px + 20, y + h + 10, STATS_W - 40, h),
+        {"rect": pygame.Rect(px + 16 + INFO_BTN_SIZE + 6, y,
+                             INFO_BTN_SIZE, INFO_BTN_SIZE),
          "text": "Цель", "action": "target"},
     ]
 
 
+def get_info_recipe_rects(num_recipes):
+    """Строки «можно собрать»; зона всегда рассчитана на 3 строки."""
+    n = min(num_recipes, INFO_MAX_RECIPES)
+    pb = HEIGHT - 10
+    y0 = pb - INFO_BTN_SIZE - 12 - 8 - 3 * INFO_ROW_H - 26
+    return [pygame.Rect(STATS_X + 12, y0 + 26 + i * INFO_ROW_H,
+                        STATS_W - 24, INFO_ROW_H - 2)
+            for i in range(n)]
+
+
 def draw_info_panel(screen, placed_runes, info_cell, level_stats,
                     available_recipes=None, rune_summary=""):
-    """Карточка объекта: красная — картинка+имя, зелёная — характеристики,
-    синяя — кнопки, фиолетовая — что можно собрать."""
-    px = SIDEBAR_X
-    py = STATS_Y + STATS_H
+    """Карточка объекта. available_recipes — список ключей рецептов."""
+    px = STATS_X
+    py = STATS_Y + STATS_H + 8    # зазор: панели не сливаются в одно поле
     pw = STATS_W
     pb = HEIGHT - 10
     mx, my = pygame.mouse.get_pos()
 
     pygame.draw.rect(screen, COLOR_STATS_BG, (px, py, pw, pb - py))
+    pygame.draw.line(screen, (60, 60, 80), (px, py), (px, pb))
 
     if info_cell is None or not placed_runes.get(info_cell):
         h1 = font_small.render("Клик по руне или стене —", True, COLOR_TEXT_DIM)
         h2 = font_small.render("карточка объекта здесь", True, COLOR_TEXT_DIM)
-        screen.blit(h1, (px + 20, py + 30))
-        screen.blit(h2, (px + 20, py + 52))
+        screen.blit(h1, (px + 16, py + 20))
+        screen.blit(h2, (px + 16, py + 40))
         return
 
     data = placed_runes[info_cell]
     obj_type = data["type"]
 
-    red = pygame.Rect(px + 15, py + 15, 100, 95)
-    green = pygame.Rect(red.right + 10, py + 15, pw - red.w - 40, 95)
-    blue = pygame.Rect(px + 15, red.bottom + 10, pw - 30, 100)
-    purple = pygame.Rect(px + 15, blue.bottom + 10, pw - 30,
-                         pb - 15 - (blue.bottom + 10))
-
-    for r, col in ((red, (170, 70, 70)), (green, (70, 160, 100)),
-                   (blue, (70, 120, 190)), (purple, (150, 90, 180))):
-        pygame.draw.rect(screen, (38, 42, 58), r, border_radius=6)
-        pygame.draw.rect(screen, col, r, 1, border_radius=6)
-
-    # ---------- Красная зона: спрайт + имя ----------
-    name_lines, spr, color = [], None, COLOR_TEXT
+    # ---------- Шапка: иконка слева, имя справа ----------
+    icon_rect = pygame.Rect(px + 14, py + 12, 44, 44)
+    name_main, name_sub, color = "", "", COLOR_TEXT
+    spr = None
     if obj_type == "wall":
-        spr = get_sprite("wall.png", (56, 56))
-        name_lines = ["Стена"]
+        spr = get_sprite("wall.png", (40, 40))
+        name_main, color = "Стена", COLOR_TEXT
     elif obj_type == "tower":
-        spr = get_rune_sprite(data["rune"], (56, 56))
+        spr = get_rune_sprite(data["rune"], (40, 40))
+        name_main = data["rune"]
+        name_sub = f"ур.{data.get('level', 1)}"
         color = RUNE_COLORS[data["rune"]]
-        name_lines = [data["rune"], f"ур.{data.get('level', 1)}"]
-    elif obj_type == "recipe_tower":
+    else:  # recipe_tower
         recipe = RECIPES[data["recipe"]]
-        spr = get_rune_sprite(data["rune"], (56, 56)) if data.get("rune") else None
-        color = recipe["color"]
-        name_lines = [recipe["name"]]
+        spr = get_rune_sprite(data["rune"], (40, 40)) if data.get("rune") else None
+        name_main, color = recipe["name"], recipe["color"]
 
-    icon_cy = red.y + (38 if len(name_lines) > 1 else 45)
     if spr:
-        screen.blit(spr, spr.get_rect(center=(red.centerx, icon_cy)))
+        screen.blit(spr, spr.get_rect(center=icon_rect.center))
     else:
-        pygame.draw.circle(screen, color, (red.centerx, icon_cy), 26)
-        pygame.draw.circle(screen, (255, 255, 255), (red.centerx, icon_cy), 26, 2)
-    name_y = red.bottom - 16
-    for j, line in enumerate(name_lines):
-        s = font_small.render(line, True, color)
-        screen.blit(s, s.get_rect(center=(red.centerx,
-                                          name_y - (len(name_lines) - 1 - j) * 16)))
+        pygame.draw.circle(screen, color, icon_rect.center, 21)
+        pygame.draw.circle(screen, (255, 255, 255), icon_rect.center, 21, 2)
 
-    # ---------- Зелёная зона: характеристики ----------
-    rows = []
-    if obj_type == "wall":
-        rows = ["Блокирует путь врагам"]
-    elif obj_type == "tower":
-        stats = level_stats[data["rune"]][data.get("level", 1)]
-        rows = [f"Уровень: {data.get('level', 1)}",
-                f"Урон: {stats.get('damage', 0)}",
-                f"Радиус: {stats.get('range', 0)}",
-                f"Скор. атаки: {stats.get('attack_speed', 0)}"]
+    screen.blit(font_card.render(name_main, True, color),
+                (icon_rect.right + 10, py + 14))
+    if name_sub:
+        screen.blit(font_small.render(name_sub, True, COLOR_TEXT_DIM),
+                    (icon_rect.right + 10, py + 38))
+
+    # ---------- Характеристики + эффект ----------
+    sy = py + INFO_HEADER_H
+    pygame.draw.line(screen, (60, 60, 80), (px, py), (px + pw, py))
+
+    ry = sy + 14
+    stats = []
+    if obj_type == "tower":
+        st = level_stats[data["rune"]][data.get("level", 1)]
+        if "damage" in st:
+            stats.append(("Урон", st["damage"]))
+        stats.append(("Радиус", st.get("range", 0)))
+        if "attack_speed" in st:
+            stats.append(("Скор. атаки", st["attack_speed"]))
     elif obj_type == "recipe_tower":
-        recipe = RECIPES[data["recipe"]]
-        lbl = "Урон/сек" if recipe.get("effect") == "aura_damage" else "Урон"
-        rows = [f"{lbl}: {recipe['damage']}",
-                f"Радиус: {recipe['range']}",
-                f"Скор. атаки: {recipe['attack_speed']}"]
-    for i, txt in enumerate(rows):
-        s = font_small.render(txt, True, COLOR_TEXT)
-        screen.blit(s, (green.x + 10, green.y + 8 + i * 20))
+        r = RECIPES[data["recipe"]]
+        lbl = "Урон/сек" if r.get("effect") == "aura_damage" else "Урон"
+        stats = [(lbl, r["damage"]), ("Радиус", r["range"]),
+                 ("Скор. атаки", r.get("attack_speed", 0))]
 
-    # ---------- Синяя зона: кнопки ----------
+    for label, val in stats:
+        screen.blit(font_small.render(label, True, COLOR_TEXT_DIM), (px + 16, ry))
+        sv = font_small.render(str(val), True, COLOR_TEXT)
+        screen.blit(sv, (px + pw - 16 - sv.get_width(), ry))
+        ry += 24
+
+    ry += 8
+    pygame.draw.line(screen, (60, 60, 80), (px + 14, ry), (px + pw - 14, ry))
+    ry += 10
+    eff_title, eff_desc = _effect_text(obj_type, data, level_stats)
+    screen.blit(font_small.render(eff_title, True, color), (px + 16, ry))
+    ry += 22
+    for line in _wrap_small(eff_desc, pw - 32):
+        screen.blit(font_small.render(line, True, COLOR_TEXT), (px + 16, ry))
+        ry += 18
+
+    # ---------- «Можно собрать»: линия-разделитель, зона на 3 строки ----------
+    recipes = list(available_recipes or [])[:INFO_MAX_RECIPES]
+    rect_list = get_info_recipe_rects(len(recipes))
+    zone_top = rect_list[0].top - 26 if rect_list else \
+        (pb - INFO_BTN_SIZE - 12 - 8 - 3 * INFO_ROW_H - 26)
+
+    pygame.draw.line(screen, (60, 60, 80), (px + 14, zone_top),
+                     (px + pw - 14, zone_top))
+    screen.blit(font_small.render("Можно собрать:", True, COLOR_TEXT_DIM),
+                (px + 16, zone_top + 5))
+
+    if not recipes:
+        screen.blit(font_small.render("— пока ничего", True, COLOR_TEXT_DIM),
+                    (px + 16, zone_top + 32))
+
+    for i, rkey in enumerate(recipes):
+        r = RECIPES[rkey]
+        rect = rect_list[i]
+        hover = rect.collidepoint((mx, my))
+        if hover:
+            pygame.draw.rect(screen, (55, 55, 75), rect, border_radius=5)
+        cy = rect.centery
+        pygame.draw.circle(screen, r["color"], (px + 26, cy), 11)
+        pygame.draw.circle(screen, (255, 255, 255), (px + 26, cy), 11, 1)
+        nm = font_small.render(r["name"], True, COLOR_TEXT)
+        screen.blit(nm, (px + 44, cy - nm.get_height() // 2))
+        if hover:
+            tip_lines = [r["name"],
+                         f"Урон: {r['damage']}   Радиус: {r['range']}",
+                         f"Эффект: {_effect_text('recipe_tower', {'recipe': rkey}, level_stats)[0]}"]
+            th = len(tip_lines) * 18 + 12
+            tw = max(font_small.size(t)[0] for t in tip_lines) + 14
+            tx = min(px + pw - tw - 4, mx + 12)
+            ty = my - th - 8 if my - th - 8 > py else my + 12
+            tbg = pygame.Surface((tw, th), pygame.SRCALPHA)
+            tbg.fill((15, 15, 25, 235))
+            screen.blit(tbg, (tx, ty))
+            pygame.draw.rect(screen, r["color"], (tx, ty, tw, th), 1, border_radius=5)
+            for k, t in enumerate(tip_lines):
+                ts = font_small.render(t, True,
+                                       r["color"] if k == 0 else COLOR_TEXT)
+                screen.blit(ts, (tx + 7, ty + 6 + k * 18))
+
+    # ---------- Кнопки внизу: удалить, цель, слоты на будущее ----------
     for btn in get_info_buttons():
-        rect, text = btn["rect"], btn["text"]
+        rect = btn["rect"]
+        enabled = True
         if btn["action"] == "target":
-            if obj_type == "tower":
-                enabled = True
-                text = f"Цель: {data.get('target_mode', 'Авто')}"
-            else:
-                enabled = False
-                text = "Цель: недоступно"
+            enabled = obj_type in ("tower", "recipe_tower")
+        hover = enabled and rect.collidepoint((mx, my))
+        pygame.draw.rect(screen, COLOR_BTN_HOVER if hover else COLOR_BTN_BG,
+                         rect, border_radius=8)
+        pygame.draw.rect(screen, COLOR_BTN_BORDER if enabled else (80, 80, 90),
+                         rect, 1, border_radius=8)
+        cx, cy = rect.center
+        if not enabled:
+            icol = (110, 110, 120)
+        elif btn["action"] == "delete":
+            icol = (230, 90, 90)
         else:
-            enabled = True
-        is_hover = enabled and rect.collidepoint((mx, my))
-        pygame.draw.rect(screen, COLOR_BTN_HOVER if is_hover else COLOR_BTN_BG,
-                         rect, border_radius=6)
-        pygame.draw.rect(screen,
-                         COLOR_BTN_BORDER if enabled else (80, 80, 90),
-                         rect, 2, border_radius=6)
-        s = font_btn.render(text, True,
-                            COLOR_BTN_TEXT if enabled else (110, 110, 120))
-        screen.blit(s, s.get_rect(center=rect.center))
+            icol = (120, 200, 255)
+        if btn["action"] == "delete":
+            pygame.draw.line(screen, icol, (cx - 12, cy - 12), (cx + 12, cy + 12), 4)
+            pygame.draw.line(screen, icol, (cx - 12, cy + 12), (cx + 12, cy - 12), 4)
+        else:
+            draw_target_icon(screen, (cx, cy), data.get("target_mode", "Авто"), icol)
+        if hover:
+            tip = btn["text"]
+            if btn["action"] == "target" and enabled:
+                tip = f"Цель: {data.get('target_mode', 'Авто')} (клик — сменить)"
+            ts = font_small.render(tip, True, COLOR_TEXT)
+            tw = ts.get_width() + 12
+            tx = min(px + pw - tw - 4, rect.left)
+            ty = rect.top - 28
+            tbg = pygame.Surface((tw, 24), pygame.SRCALPHA)
+            tbg.fill((15, 15, 25, 235))
+            screen.blit(tbg, (tx, ty))
+            screen.blit(ts, (tx + 6, ty + 4))
 
-    # ---------- Фиолетовая зона: что можно собрать ----------
-    title = font_small.render("Можно собрать:", True, (255, 220, 100))
-    screen.blit(title, (purple.x + 10, purple.y + 6))
-    if not available_recipes:
-        hint = font_small.render("— пока ничего", True, COLOR_TEXT_DIM)
-        screen.blit(hint, (purple.x + 10, purple.y + 28))
-    else:
-        rects = get_info_recipe_rects(len(available_recipes))
-        for i, rkey in enumerate(available_recipes):
-            recipe = RECIPES[rkey]
-            rect = rects[i]
-            if rect.bottom > purple.bottom - 4:
-                break
-            is_hover = rect.collidepoint((mx, my))
-            pygame.draw.rect(screen, COLOR_CARD_HOVER if is_hover else COLOR_CARD_BG,
-                             rect, border_radius=8)
-            pygame.draw.rect(screen, recipe["color"], rect, 2, border_radius=8)
-            name = font_small.render(recipe["name"], True, (255, 220, 100))
-            screen.blit(name, (rect.x + 10, rect.y + 8))
-            es = font_small.render(get_effect_short_name(recipe), True, COLOR_TEXT)
-            screen.blit(es, (rect.x + 10, rect.y + 28))
-            lbl = "Урон/сек" if recipe.get("effect") == "aura_damage" else "Урон"
-            ds = font_small.render(f"{lbl}: {recipe['damage']}", True, COLOR_TEXT)
-            screen.blit(ds, (rect.x + 10, rect.y + 46))
+    # три пунктирных слота под будущие кнопки (поменьше, чтобы влезали)
+    slot_x = px + 16 + 2 * (INFO_BTN_SIZE + 6)
+    slot_y = pb - INFO_BTN_SIZE - 12 + 4
+    for i in range(3):
+        r = pygame.Rect(slot_x + i * 46, slot_y, 40, INFO_BTN_SIZE - 8)
+        step = 8
+        for x in range(r.left, r.right - 4, step):
+            pygame.draw.line(screen, (70, 70, 90), (x, r.top),
+                             (min(x + 4, r.right), r.top), 2)
+            pygame.draw.line(screen, (70, 70, 90), (x, r.bottom),
+                             (min(x + 4, r.right), r.bottom), 2)
+        for y2 in range(r.top, r.bottom - 4, step):
+            pygame.draw.line(screen, (70, 70, 90), (r.left, y2),
+                             (r.left, min(y2 + 4, r.bottom)), 2)
+            pygame.draw.line(screen, (70, 70, 90), (r.right, y2),
+                             (r.right, min(y2 + 4, r.bottom)), 2)
 
 # ============================================================
 #  ЭКРАН НАСТРОЕК

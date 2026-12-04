@@ -1,6 +1,6 @@
 # ============================================================
 #  MAIN.PY — точка входа игры Ale & Runes
-#  Версия 0.25.3 — DPI-awareness, дельта-время (плавность), tick_busy_loop
+#  Версия 0.25.4 —рецепты по составу поля, инфо-панель под статистикой
 # ============================================================
 
 import pygame
@@ -34,7 +34,7 @@ from game.config import (
     COLOR_BG, COLOR_TAVERN, COLOR_TAVERN_ROOF,
     COLOR_SPAWN, COLOR_WALL, COLOR_WALL_BORDER,
     COLOR_HIGHLIGHT, COLOR_TEXT,
-    CHECKPOINTS,
+    CHECKPOINTS,WAVES,
     UPGRADES,
     get_font,
 )
@@ -44,7 +44,9 @@ from game.runes import (
     random_level,
     get_recipe_cells,
     find_available_recipe,
+    get_all_recipe_cells,
 )
+
 
 from game.enemies import Enemy, set_pygame_draw_funcs
 from game.towers import (Projectile, find_target,
@@ -221,7 +223,7 @@ def _logical_mouse_pos():
     return window_to_logical(_orig_mouse_pos())
 pygame.mouse.get_pos = _logical_mouse_pos
 
-pygame.display.set_caption("Ale & Runes — 0.25.3")
+pygame.display.set_caption("Ale & Runes — 0.25.4")
 
 clock = pygame.time.Clock()
 ui.init_ui()
@@ -263,6 +265,10 @@ def make_initial_state():
         "wave_in_progress": False,
         "error_message": "",
         "error_message_timer": 0,
+        "tavern_flash": 0.0,
+        "wave_log": [],
+        "wave_total": 0,
+        "wave_tavern_damage": 0,
         "game_speed": 1.0,
         "speed_level_index": 0,
         "game_mode": MODE_PLAYING,
@@ -450,6 +456,8 @@ def start_wave():
     state["wave_number"] += 1
     state["spawn_queue"] = build_wave_queue(state["wave_number"])
     state["enemies_to_spawn"] = len(state["spawn_queue"])
+    state["wave_total"] = len(state["spawn_queue"])
+    state["wave_tavern_damage"] = 0
     state["spawn_timer"] = 0
     state["wave_message"] = f"Волна {state['wave_number']} / {MAX_WAVES}"
     state["wave_message_timer"] = 120
@@ -477,6 +485,28 @@ def start_new_run():
     luck = get_rune_luck(save_data)
     state["hand_runes"] = generate_hand(1, extra, luck)
     state["game_mode"] = MODE_PLAYING
+def can_build_recipe(rkey, placed_runes):
+    """True, если все руны рецепта стоят на поле (с учётом количества)."""
+    field = {}
+    for d in placed_runes.values():
+        if d.get("type") == "tower":
+            field[d["rune"]] = field.get(d["rune"], 0) + 1
+    needed = {}
+    for rt in RECIPES[rkey]["rune_types"]:
+        needed[rt] = needed.get(rt, 0) + 1
+    return all(field.get(rt, 0) >= cnt for rt, cnt in needed.items())
+def get_available_recipes(cell, placed_runes):
+    """Рецепты для клетки cell: руна клетки входит в рецепт,
+    а все компоненты рецепта стоят на поле."""
+    data = placed_runes.get(cell)
+    if not data or data.get("type") != "tower":
+        return []
+    out = []
+    for rkey in RECIPES:
+        if data["rune"] in RECIPES[rkey]["rune_types"] \
+                and can_build_recipe(rkey, placed_runes):
+            out.append(rkey)
+    return out
 
 
 # ============================================================
@@ -842,7 +872,7 @@ def handle_click(event):
 
             if state["info_panel_open"]:
                 # --- Клик только по правому сайдбару ---
-                if SIDEBAR_X <= mx < SIDEBAR_X + STATS_W and my > STATS_Y + STATS_H:
+                if STATS_X <= mx < STATS_X + STATS_W and my > STATS_Y + STATS_H:
                     # Кнопки синей зоны
                     for btn in ui.get_info_buttons():
                         if event.button == 1 and btn["rect"].collidepoint((mx, my)):
@@ -857,28 +887,25 @@ def handle_click(event):
                                 state["info_panel_open"] = False
                                 state["info_cell"] = None
                                 return None
-                            if btn["action"] == "target" and data and data["type"] == "tower":
+                            if btn["action"] == "target" and data and data["type"] in ("tower", "recipe_tower"):
                                 modes = ["Авто", "Ближайший", "Сильнейший"]
                                 cur = data.get("target_mode", "Авто")
                                 data["target_mode"] = modes[(modes.index(cur) + 1) % len(modes)]
                                 return None
                     # Карточки «можно собрать»
                     info_cell = state["info_cell"]
-                    rkey, cells = find_available_recipe(
-                        state["placed_runes"],
-                        selected_cell=info_cell,
-                    )
-                    available = []
-                    if rkey and info_cell in cells:
-                        available = [rkey]
+                    available = get_available_recipes(info_cell, state["placed_runes"])
                     if available:
                         rects = ui.get_info_recipe_rects(len(available))
                         for i, rect in enumerate(rects):
                             if rect.collidepoint(mx, my):
+                                cells = get_all_recipe_cells(available[i],
+                                                             state["placed_runes"])
                                 create_recipe_tower(available[i], cells,
                                                     state["placed_runes"],
                                                     state["tower_cooldowns"],
                                                     selected_cell=info_cell)
+
                                 state["info_panel_open"] = False
                                 state["info_cell"] = None
                                 return None
@@ -972,6 +999,20 @@ def handle_click(event):
 # ============================================================
 #  ЛОГИКА
 # ============================================================
+def pick_target(cx, cy, range_px, enemies, mode="Авто"):
+    """Выбор цели с учётом режима башни.
+    Авто — как раньше (find_target); Ближайший — мин. дистанция;
+    Сильнейший — максимум HP в радиусе."""
+    in_range = [e for e in enemies
+                if e.alive and math.hypot(e.x - cx, e.y - cy) <= range_px]
+    if not in_range:
+        return None
+    if mode == "Ближайший":
+        return min(in_range, key=lambda e: math.hypot(e.x - cx, e.y - cy))
+    if mode == "Сильнейший":
+        return max(in_range, key=lambda e: getattr(e, "hp", 0))
+    return find_target(cx, cy, range_px, in_range)
+
 def update_logic(gs=None):
     if gs is None:
         gs = state["game_speed"]
@@ -1015,7 +1056,10 @@ def update_logic(gs=None):
         if not reached:
             state["tavern_hp"] = max(0, state["tavern_hp"] - 10)
             sound.play("tavern_hit", pygame.time.get_ticks())   # враг дошёл до таверны
+            state["tavern_flash"] = 1.0                          # вспышка экрана
+            state["wave_tavern_damage"] += 10
             state["enemies"].remove(e)
+
 
     for (gx, gy), data in list(state["placed_runes"].items()):
         if data["type"] == "tower":
@@ -1087,7 +1131,8 @@ def update_logic(gs=None):
 
         cx = FIELD_X + gx * CELL + CELL // 2
         cy = FIELD_Y + gy * CELL + CELL // 2
-        target = find_target(cx, cy, rng * CELL, state["enemies"])
+        target = pick_target(cx, cy, rng * CELL, state["enemies"],
+                             data.get("target_mode", "Авто"))
 
         if target:
             # --- Мьёльнир: мгновенная молния ---
@@ -1137,6 +1182,8 @@ def update_logic(gs=None):
         state["wave_message_timer"] -= 1
     if state["error_message_timer"] > 0:
         state["error_message_timer"] -= 1
+        state["tavern_flash"] = max(0.0, state.get("tavern_flash", 0.0) - 0.05)
+
 
     if state["tavern_hp"] <= 0:
         meta.reward_after_run(state, save_data, won=False)
@@ -1152,6 +1199,14 @@ def update_logic(gs=None):
         elif not state["wave_rewarded"]:
             state["wave_rewarded"] = True
             sound.play("coin", pygame.time.get_ticks())   # «дзынь» за зачищенную волну
+                        # --- Итог волны в лог ---
+            breached = state["wave_tavern_damage"] // 10
+            killed = state["wave_total"] - breached
+            entry = f"Волна {state['wave_number']}: убито {killed}/{state['wave_total']}"
+            if breached:
+                entry += f", урон по таверне {state['wave_tavern_damage']}"
+            state["wave_log"].append(entry)
+            state["wave_log"] = state["wave_log"][-4:]
             if state["tavern_regen"] > 0:
                 state["tavern_hp"] = min(state["max_tavern_hp"],
                                          state["tavern_hp"] + state["tavern_regen"])
@@ -1165,6 +1220,59 @@ def update_logic(gs=None):
             state["tower_placed"] = False
             show_cards()
 
+# ============================================================
+#  ПОМОЩНИКИ UX
+# ============================================================
+def build_next_wave_text():
+    """Состав следующей волны: «драугр ×8, волк ×4» или «БОСС: …»."""
+    next_num = state["wave_number"] + 1
+    if next_num > MAX_WAVES or next_num not in WAVES:
+        return ""
+    parts = []
+    boss = None
+    for etype, cnt in WAVES[next_num].items():
+        if etype in ("hel", "dragon", "jotun"):
+            boss = etype
+        else:
+            info = ENEMY_TYPES.get(etype, {})
+            parts.append(f"{info.get('name', etype)} ×{cnt}")
+    if boss:
+        parts.append(f"БОСС: {ENEMY_TYPES.get(boss, {}).get('name', boss)}")
+    return ", ".join(parts)
+
+
+def _hand_slot_rects():
+    """Прямоугольники слотов руки (совпадают с отрисовкой в ui.draw_hand)."""
+    return [pygame.Rect(HAND_X + 45 - 33, HAND_Y + 50 + i * 105 - 7, 66, 92)
+            for i in range(len(state["hand_runes"]))]
+
+
+def any_hover_interactive():
+    """True — курсор над интерактивным элементом (для руки)."""
+    mxh, myh = pygame.mouse.get_pos()
+    mode = state["game_mode"]
+    checks = []
+    if mode in (MODE_PLAYING, MODE_RECIPES):
+        checks.append([b["rect"] for b in ui.get_hud_buttons()])
+        checks.append(_hand_slot_rects())
+        if FIELD_X <= mxh < FIELD_X + FIELD_W and FIELD_Y <= myh < FIELD_Y + FIELD_H:
+            gxh = (mxh - FIELD_X) // CELL
+            gyh = (myh - FIELD_Y) // CELL
+            if (gxh, gyh) in state["placed_runes"]:
+                return True
+    if state.get("info_panel_open"):
+        checks.append([b["rect"] for b in ui.get_info_buttons()])
+        icell = state.get("info_cell")
+        if icell and get_available_recipes(icell, state["placed_runes"]):
+            checks.append(ui.get_info_recipe_rects(1))
+
+    if state.get("choice_panel_open"):
+        checks.append(ui.get_recipe_choice_rects(len(state["choice_panel_recipes"])))
+    if mode == MODE_PAUSE:
+        checks.append([b["rect"] for b in ui.get_menu_buttons()])
+    if mode in (MODE_WIN, MODE_LOSE):
+        checks.append([b["rect"] for b in ui.get_end_buttons()])
+    return ui.any_hover(mxh, myh, checks)
 
 # ============================================================
 #  ОТРИСОВКА ПОЛЯ
@@ -1230,11 +1338,12 @@ def draw_field():
     sy = FIELD_Y + SPAWN_Y * CELL + CELL // 2
     pygame.draw.circle(screen, COLOR_SPAWN, (sx, sy), CELL // 5)
 
-    from game.runes import get_all_recipe_cells
-    rkey, cells_to_highlight = find_available_recipe(state["placed_runes"])
-    if rkey:
-        cells_to_highlight = get_all_recipe_cells(rkey, state["placed_runes"])
-    highlight_set = set(cells_to_highlight) if rkey else set()
+    highlight_set = set()
+    for rkey in RECIPES:
+        if can_build_recipe(rkey, state["placed_runes"]):
+            highlight_set.update(get_all_recipe_cells(rkey, state["placed_runes"]))
+
+
     selected_cell = state.get("choice_panel_selected")
     info_cell = state.get("info_cell") if state.get("info_panel_open") else None
     pulse = int(3 + 3 * math.sin(pygame.time.get_ticks() / 200))
@@ -1543,6 +1652,21 @@ while running:
     screen.fill(COLOR_BG)
     draw_field()
 
+    # --- Тултип и превью радиуса при наведении на башню ---
+
+    if (state["game_mode"] in (MODE_PLAYING, MODE_RECIPES)
+            and not state["choice_panel_open"]
+            and state["selected_rune_index"] < 0):
+        mxh, myh = pygame.mouse.get_pos()
+        if FIELD_X <= mxh < FIELD_X + FIELD_W and FIELD_Y <= myh < FIELD_Y + FIELD_H:
+            gxh = (mxh - FIELD_X) // CELL
+            gyh = (myh - FIELD_Y) // CELL
+            hdata = state["placed_runes"].get((gxh, gyh))
+            if hdata:
+                ui.draw_range_preview(screen, (gxh, gyh), hdata, state["rune_stats"])
+                ui.draw_tower_tooltip(screen, hdata, state["rune_stats"], mxh, myh)
+
+
     if state["debug_open"]:
         hovered, items = ui.draw_debug_panel(
             screen, state["debug_scroll"], state["debug_selected"]
@@ -1551,14 +1675,8 @@ while running:
         state["debug_items"] = items
 
     if state["info_panel_open"]:
-        info_cell = state["info_cell"]
-        rkey, cells = find_available_recipe(
-            state["placed_runes"],
-            selected_cell=info_cell,
-        )
-        available = []
-        if rkey and info_cell in cells:
-            available = [rkey]
+        available = get_available_recipes(state["info_cell"], state["placed_runes"])
+
         ui.draw_info_panel(
             screen, state["placed_runes"], state["info_cell"], state["rune_stats"],
             available_recipes=available, rune_summary="",
@@ -1573,6 +1691,8 @@ while running:
             state["walls_placed"], state["max_walls"],
             state["tower_placed"], state["wave_in_progress"],
         )
+    if state["game_mode"] in (MODE_PLAYING, MODE_RECIPES) and not state["wave_in_progress"]:
+        ui.draw_next_wave_banner(screen, build_next_wave_text())
 
     ui.draw_stats_panel(
         screen, state["damage_stats"],
@@ -1601,14 +1721,18 @@ while running:
 
     if mode == MODE_PREPARE:
         state["hovered_prepare"] = ui.draw_prepare_screen(screen, save_data["silver"])
+        ui.set_hand_cursor(state["hovered_prepare"] >= 0)
         end_frame()
         continue
+
     if mode == MODE_SHOP:
         state["hovered_shop"] = ui.draw_shop_screen(
             screen, save_data, state["shop_upgrades"], save.get_upgrade_price
         )
+        ui.set_hand_cursor(state["hovered_shop"] >= 0)
         end_frame()
         continue
+
     if mode == MODE_SETTINGS:
         fs = save_data["settings"]["fullscreen"]
         state["hovered_settings"] = ui.draw_settings_screen(
@@ -1619,6 +1743,7 @@ while running:
             res_idx=save_data["settings"].get("resolution", 1),
             resolution_name=RESOLUTIONS[save_data["settings"].get("resolution", 1)][0],
         )
+        ui.set_hand_cursor(state["hovered_settings"] >= 0)
         end_frame()
         continue
 
@@ -1642,7 +1767,7 @@ while running:
             state["tavern_hp"], state["max_tavern_hp"],
             state["damage_stats"], state["recipe_damage_stats"], state["total_damage"],
         )
-
+    ui.set_hand_cursor(any_hover_interactive())
     end_frame()
 
 pygame.quit()
