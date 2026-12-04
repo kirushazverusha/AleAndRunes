@@ -1388,7 +1388,8 @@ def get_info_recipe_rects(num_recipes):
 
 
 def draw_info_panel(screen, placed_runes, info_cell, level_stats,
-                    available_recipes=None, rune_summary=""):
+                    available_recipes=None, rune_summary="",
+                    aura_bonus=0.0, recipe_stats=None):
     """Карточка объекта. available_recipes — список ключей рецептов."""
     px = STATS_X
     py = STATS_Y + STATS_H + 8    # зазор: панели не сливаются в одно поле
@@ -1443,25 +1444,47 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
     pygame.draw.line(screen, (60, 60, 80), (px, py), (px + pw, py))
 
     ry = sy + 14
-    stats = []
+    BUFF_COLOR = (255, 220, 100)   # жёлтый — карты, мета, аура
+    stats = [] 
     if obj_type == "tower":
         st = level_stats[data["rune"]][data.get("level", 1)]
+        base = RUNE_STATS[data["rune"]][data.get("level", 1)]
+        stats = []
         if "damage" in st:
-            stats.append(("Урон", st["damage"]))
-        stats.append(("Радиус", st.get("range", 0)))
+            stats.append(("Урон", st["damage"], base.get("damage", 0), "add"))
+        stats.append(("Радиус", st.get("range", 0), base.get("range", 0), "add"))
         if "attack_speed" in st:
-            stats.append(("Скор. атаки", st["attack_speed"]))
+            stats.append(("Скор. атаки", st["attack_speed"],
+                          base.get("attack_speed", 0), "pct"))
     elif obj_type == "recipe_tower":
-        r = RECIPES[data["recipe"]]
-        lbl = "Урон/сек" if r.get("effect") == "aura_damage" else "Урон"
-        stats = [(lbl, r["damage"]), ("Радиус", r["range"]),
-                 ("Скор. атаки", r.get("attack_speed", 0))]
+        rs = (recipe_stats or {}).get(data["recipe"], RECIPES[data["recipe"]])
+        base_r = RECIPES[data["recipe"]]
+        lbl = "Урон/сек" if rs.get("effect") == "aura_damage" else "Урон"
+        stats = [(lbl, rs["damage"], base_r["damage"], "add"),
+                 ("Радиус", rs["range"], base_r["range"], "add"),
+                 ("Скор. атаки", rs.get("attack_speed", 0),
+                  base_r.get("attack_speed", 0), "pct")]
 
-    for label, val in stats:
+    for label, val, base_val, kind in stats:
         screen.blit(font_small.render(label, True, COLOR_TEXT_DIM), (px + 16, ry))
         sv = font_small.render(str(val), True, COLOR_TEXT)
         screen.blit(sv, (px + pw - 16 - sv.get_width(), ry))
+        if abs(val - base_val) > 1e-9:
+            if kind == "pct" and base_val:
+                delta_txt = f"{(val / base_val - 1) * 100:+.0f}%"
+            else:
+                delta_txt = f"{val - base_val:+g}"
+            bs = font_small.render(delta_txt, True, BUFF_COLOR)
+            screen.blit(bs, (px + pw - 22 - sv.get_width() - bs.get_width(), ry))
         ry += 24
+
+    if obj_type == "tower" and aura_bonus > 0:
+        ab = font_small.render(
+            f"+{int(round(aura_bonus * 100))}% скор. атаки (аура)",
+            True, (150, 230, 120))
+        screen.blit(ab, (px + 16, ry))
+        ry += 20
+
 
     ry += 8
     pygame.draw.line(screen, (60, 60, 80), (px + 14, ry), (px + pw - 14, ry))
