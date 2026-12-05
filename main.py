@@ -34,11 +34,11 @@ from game.config import (
     COLOR_BG, COLOR_TAVERN, COLOR_TAVERN_ROOF,
     COLOR_SPAWN, COLOR_WALL, COLOR_WALL_BORDER,
     COLOR_HIGHLIGHT, COLOR_TEXT,
-    CHECKPOINTS,WAVES,
+    CHECKPOINTS, WAVES,
     UPGRADES,
     get_font,
 )
-
+from game.waves.waves_setup import BOSS_TYPES, WAVE_CONFIG
 from game.runes import (
     generate_hand,
     random_level,
@@ -1042,7 +1042,7 @@ def update_logic(gs=None):
         state["spawn_timer"] -= gs
         if state["spawn_timer"] <= 0:
             etype = state["spawn_queue"].pop(0)
-            state["enemies"].append(Enemy(etype, state["placed_runes"]))
+            state["enemies"].append(Enemy(etype, state["placed_runes"], state["wave_number"]))
             state["enemies_to_spawn"] -= 1
             state["spawn_timer"] = SPAWN_INTERVAL
 
@@ -1236,21 +1236,25 @@ def update_logic(gs=None):
 #  ПОМОЩНИКИ UX
 # ============================================================
 def build_next_wave_text():
-    """Состав следующей волны: «драугр ×8, волк ×4» или «БОСС: …»."""
+    """Состав следующей волны из game/waves/waves_setup.py."""
     next_num = state["wave_number"] + 1
-    if next_num > MAX_WAVES or next_num not in WAVES:
+    if next_num > MAX_WAVES or next_num not in WAVE_CONFIG:
         return ""
+    
+    wave_data = WAVE_CONFIG[next_num]
+    items = wave_data if isinstance(wave_data, list) else list(wave_data.items())
+
     parts = []
-    boss = None
-    for etype, cnt in WAVES[next_num].items():
-        if etype in ("hel", "dragon", "jotun"):
-            boss = etype
+    bosses = []
+    for etype, cnt in items:
+        info = ENEMY_TYPES.get(etype, {})
+        name = info.get("name", etype)
+        if etype in BOSS_TYPES:
+            bosses.append(f"БОСС: {name}" + (f" ×{cnt}" if cnt > 1 else ""))
         else:
-            info = ENEMY_TYPES.get(etype, {})
-            parts.append(f"{info.get('name', etype)} ×{cnt}")
-    if boss:
-        parts.append(f"БОСС: {ENEMY_TYPES.get(boss, {}).get('name', boss)}")
-    return ", ".join(parts)
+            parts.append(f"{name} ×{cnt}")
+            
+    return ", ".join(bosses + parts)
 
 
 def _hand_slot_rects():
