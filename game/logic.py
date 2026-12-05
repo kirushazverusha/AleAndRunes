@@ -96,22 +96,38 @@ def build_wave_queue(wave_num):
 
         # --- Собираем очередь из счётчиков ---
         queue = []
-        boss_first = None                        # босс (если есть)
+        boss_last = None                         # босс (если есть)
 
         for enemy_type, count in wave_data.items():
             # Если это босс — запоминаем отдельно
             if enemy_type in ("hel", "dragon", "jotun"):
-                boss_first = enemy_type
+                boss_last = enemy_type
             else:
                 # Добавляем count врагов этого типа
                 queue.extend([enemy_type] * count)
 
-        # --- Перемешиваем (кроме босса) ---
-        random.shuffle(queue)
+        # Особые волны идут фазами: игрок успевает понять угрозу и ответить
+        # подходящей сборкой, а не получает полностью случайную кашу.
+        phase_order = {
+            4: ["wolf", "seer", "troll"],
+            5: ["draugr", "seer", "troll"],
+            6: ["wolf", "seer", "troll"],
+            7: ["draugr", "wolf", "seer", "troll"],
+            8: ["wolf", "troll", "seer", "draugr"],
+            9: ["seer", "draugr", "wolf", "troll"],
+            10: ["draugr", "wolf", "seer", "troll"],
+        }.get(wave_num)
+        if phase_order:
+            ordered = []
+            for enemy_type in phase_order:
+                ordered.extend([enemy_type] * wave_data.get(enemy_type, 0))
+            queue = ordered
+        else:
+            random.shuffle(queue)
 
-        # --- Если есть босс — ставим первым ---
-        if boss_first is not None:
-            queue.insert(0, boss_first)
+        # --- Если есть босс — ставим после основной группы ---
+        if boss_last is not None:
+            queue.append(boss_last)
 
         return queue
 

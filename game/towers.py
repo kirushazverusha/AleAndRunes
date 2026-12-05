@@ -4,6 +4,7 @@
 # ============================================================
 
 import math
+import pygame
 from game.config import CELL, RECIPES
 
 
@@ -58,8 +59,17 @@ class Projectile:
 
         if dist < step:
             # Попадание!
-            self.target.hp = max(0, self.target.hp - self.damage)
-            damage_callback(self.damage, self.source_type, self.source_key, self.target)
+            impact_damage = self.damage
+            recipe = RECIPES.get(self.source_key, {}) if self.source_type == "recipe" else {}
+            if recipe.get("effect") == "execute":
+                threshold = recipe.get("execute_threshold", 0.35)
+                if self.target.hp <= self.target.max_hp * threshold:
+                    impact_damage *= recipe.get("execute_multiplier", 2.0)
+            dealt = self.target.take_damage(impact_damage, "projectile")
+            if dealt <= 0:
+                self.alive = False
+                return False
+            damage_callback(dealt, self.source_type, self.source_key, self.target)
 
             if self.source_type == "rune":
                 if self.slow_factor is not None:
@@ -82,7 +92,7 @@ class Projectile:
                     radius = recipe.get("splash_radius", 1.5)           # радиус
                     splash_callback(
                         self.target.x, self.target.y,
-                        radius, self.damage,
+                        radius, impact_damage,
                         self.source_key, self.target
                     )
 
@@ -113,6 +123,12 @@ class Projectile:
                 elif effect == "stun":
                     self.target.apply_stun(recipe.get("stun_duration", 60))
 
+                elif effect == "mark":
+                    self.target.apply_mark(
+                        recipe.get("mark_duration", 180),
+                        recipe.get("mark_damage_factor", 1.2),
+                    )
+
             # Цель умерла?
             if self.target.hp <= 0:
                 self.target.alive = False
@@ -126,7 +142,52 @@ class Projectile:
 
     def draw(self, surface, draw_circle_func):
         """Рисует снаряд — цветной кружок."""
-        draw_circle_func(surface, self.color, (int(self.x), int(self.y)), 5)
+        x, y = int(self.x), int(self.y)
+        dx = self.target.x - self.x
+        dy = self.target.y - self.y
+        distance = math.hypot(dx, dy) or 1
+        ux, uy = dx / distance, dy / distance
+        tail = (int(x - ux * 13), int(y - uy * 13))
+        key = str(self.source_key).lower()
+
+        if key in ("уруз", "uruz"):
+            pygame.draw.line(surface, (150, 45, 40), tail, (x, y), 4)
+            pygame.draw.polygon(surface, (255, 118, 72),
+                                [(x + int(ux * 7), y + int(uy * 7)),
+                                 (x - int(uy * 5), y + int(ux * 5)),
+                                 (x - int(ux * 7), y - int(uy * 7)),
+                                 (x + int(uy * 5), y - int(ux * 5))])
+            pygame.draw.circle(surface, (255, 220, 130), (x, y), 2)
+        elif key in ("иса", "isa", "fimbulwinter", "ice_hammer"):
+            pygame.draw.line(surface, (76, 158, 238), tail, (x, y), 3)
+            pygame.draw.polygon(surface, (164, 232, 255),
+                                [(x, y - 7), (x + 5, y), (x, y + 7), (x - 5, y)])
+            pygame.draw.line(surface, (245, 255, 255), (x, y - 5), (x, y + 4), 2)
+        elif key in ("эйваз", "eihwaz", "jormungandr"):
+            pygame.draw.line(surface, (43, 132, 70), tail, (x, y), 3)
+            pygame.draw.polygon(surface, (120, 230, 111),
+                                [(x, y - 6), (x + 5, y + 2), (x, y + 7), (x - 5, y + 2)])
+            pygame.draw.circle(surface, (220, 255, 150), (x, y - 1), 2)
+        elif key in ("совело", "sowilo", "mjoelnir", "squall"):
+            pygame.draw.line(surface, (208, 146, 44), tail, (x, y), 3)
+            pygame.draw.line(surface, (255, 248, 150), (x - 6, y), (x + 6, y), 2)
+            pygame.draw.line(surface, (255, 248, 150), (x, y - 6), (x, y + 6), 2)
+            pygame.draw.circle(surface, (255, 255, 220), (x, y), 3)
+        elif key == "stonebreaker":
+            pygame.draw.line(surface, (106, 71, 48), tail, (x, y), 5)
+            pygame.draw.rect(surface, (151, 100, 64), (x - 5, y - 5, 10, 10))
+            pygame.draw.rect(surface, (238, 186, 109), (x - 3, y - 3, 6, 6))
+        elif key == "fenrir_hunt":
+            pygame.draw.line(surface, (144, 48, 62), tail, (x, y), 3)
+            pygame.draw.polygon(surface, (242, 122, 116),
+                                [(x + 7, y), (x - 2, y - 5), (x - 5, y), (x - 2, y + 5)])
+        elif key == "rune_mark":
+            pygame.draw.line(surface, (125, 62, 177), tail, (x, y), 3)
+            pygame.draw.circle(surface, (229, 151, 255), (x, y), 6, 2)
+            pygame.draw.circle(surface, (255, 225, 255), (x, y), 2)
+        else:
+            pygame.draw.line(surface, self.color, tail, (x, y), 3)
+            draw_circle_func(surface, self.color, (x, y), 5)
 
 
 def find_target(x, y, range_px, enemies):
@@ -193,8 +254,8 @@ def apply_aura_damage(tower_x, tower_y, radius_px, dps, enemies,
         if not e.alive:
             continue
         if math.hypot(e.x - tower_x, e.y - tower_y) <= radius_px:
-            e.hp = max(0, e.hp - dmg)
-            damage_callback(dmg, "recipe", source_key, e)
+            dealt = e.take_damage(dmg, "aura")
+            damage_callback(dealt, "recipe", source_key, e)
             if e.hp <= 0:
                 e.alive = False
             hit.append(e)
@@ -225,8 +286,8 @@ def fire_chain_lightning(tower_x, tower_y, first_target, damage, source_key,
 
     # Первая цель получает полный урон
     if first_target.alive:
-        first_target.hp = max(0, first_target.hp - damage)
-        damage_callback(damage, "recipe", source_key, first_target)
+        dealt = first_target.take_damage(damage, "chain")
+        damage_callback(dealt, "recipe", source_key, first_target)
         if first_target.hp <= 0:
             first_target.alive = False
     if lightning_list is not None:
@@ -247,8 +308,8 @@ def fire_chain_lightning(tower_x, tower_y, first_target, damage, source_key,
         if nxt is None:
             break
         dmg = int(dmg * decay)
-        nxt.hp = max(0, nxt.hp - dmg)
-        damage_callback(dmg, "recipe", source_key, nxt)
+        dealt = nxt.take_damage(dmg, "chain")
+        damage_callback(dealt, "recipe", source_key, nxt)
         if nxt.hp <= 0:
             nxt.alive = False
         hit.append(nxt)
@@ -293,8 +354,8 @@ def apply_aura_damage(tower_x, tower_y, radius_px, dps, enemies,
         if not e.alive:
             continue
         if math.hypot(e.x - tower_x, e.y - tower_y) <= radius_px:
-            e.hp -= tick
-            damage_callback(tick, "recipe", source_key, e)
+            dealt = e.take_damage(tick, "aura")
+            damage_callback(dealt, "recipe", source_key, e)
             e.burning_timer = 3
             if e.hp <= 0:
                 e.alive = False
@@ -317,8 +378,8 @@ def fire_chain_lightning(tower_x, tower_y, first_target, damage, source_key,
     points = [(tower_x, tower_y), (int(first_target.x), int(first_target.y))]
 
     def _hit(enemy, dmg_amount):
-        enemy.hp = max(0, enemy.hp - dmg_amount)
-        damage_callback(dmg_amount, "recipe", source_key, enemy)
+        dealt = enemy.take_damage(dmg_amount, "recipe")
+        damage_callback(dealt, "recipe", source_key, enemy)
         if enemy.hp <= 0:
             enemy.alive = False
 
@@ -344,5 +405,9 @@ def fire_chain_lightning(tower_x, tower_y, first_target, damage, source_key,
         current = next_target
 
     if lightning_list is not None:
-        lightning_list.append({"points": points, "timer": 12})
+        lightning_list.append({
+            "points": points,
+            "timer": 12,
+            "color": (255, 224, 96),
+        })
     return points

@@ -22,6 +22,7 @@ from game.config import (
     DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H,
     TAVERN_X, TAVERN_Y,
     SPAWN_X, SPAWN_Y,
+    WAVE_SPAWN_INTERVALS,
     MAX_WAVES, SPAWN_INTERVAL,
     SPEED_LEVELS,
     RUNE_STATS,
@@ -64,7 +65,9 @@ from game import save
 from game import meta
 
 from game.sound import SoundManager
-from game.sprites_loader import get_rune_sprite, get_sprite, get_enemy_sprite
+from game.sprites_loader import (
+    get_rune_sprite, get_sprite, get_enemy_sprite, get_tower_sprite,
+)
 
 
 # ============================================================
@@ -259,6 +262,7 @@ def make_initial_state():
         "enemies_to_spawn": 0,
         "spawn_queue": [],
         "spawn_timer": 0,
+        "spawn_interval": SPAWN_INTERVAL,
         "wave_message": "",
         "wave_message_timer": 0,
         "wave_rewarded": False,
@@ -287,6 +291,7 @@ def make_initial_state():
         "choice_panel_rune_summary": "",
         "hovered_choice": -1,
         "meta_bonuses": {},
+        "card_bonuses": {},
         "shop_upgrades": list(UPGRADES.keys()),
         "hovered_shop": -1,
         "hovered_prepare": -1,
@@ -313,55 +318,77 @@ state["game_mode"] = MODE_PREPARE
 # ============================================================
 #  КАРТОЧКИ БОНУСОВ
 # ============================================================
-def apply_damage_boost(st, amount=5):
+def _card_delta(st, key, requested, cap):
+    bonuses = st.setdefault("card_bonuses", {})
+    current = bonuses.get(key, 0)
+    delta = max(0, min(requested, cap - current))
+    bonuses[key] = current + delta
+    return delta
+
+
+def apply_damage_boost(st, amount=3):
+    delta = _card_delta(st, "damage_percent", amount, 15)
     # Усиливаем руны
     for rune_type in st["rune_stats"]:
         for lvl in st["rune_stats"][rune_type]:
             stats = st["rune_stats"][rune_type][lvl]
             if "damage" in stats:
-                stats["damage"] += amount
+                stats["damage"] = max(1, int(stats["damage"] * (1 + delta / 100)))
     # Усиливаем рецепты (они в state["recipe_stats"])
     if "recipe_stats" in st:
         for rkey in st["recipe_stats"]:
             if "damage" in st["recipe_stats"][rkey]:
-                st["recipe_stats"][rkey]["damage"] += amount
+                st["recipe_stats"][rkey]["damage"] = max(
+                    1, int(st["recipe_stats"][rkey]["damage"] * (1 + delta / 100))
+                )
 
-def apply_range_boost(st, amount=0.5):
+def apply_range_boost(st, amount=0.2):
+    delta = _card_delta(st, "range", amount, 0.6)
     for rune_type in st["rune_stats"]:
         for lvl in st["rune_stats"][rune_type]:
             stats = st["rune_stats"][rune_type][lvl]
             if "range" in stats:
-                stats["range"] += amount
+                stats["range"] += delta
+    for recipe in st.get("recipe_stats", {}).values():
+        if "range" in recipe:
+            recipe["range"] += delta
 
 
-def apply_speed_boost(st, amount=10):
+def apply_speed_boost(st, amount=4):
+    delta = _card_delta(st, "speed_percent", amount, 20)
+    multiplier = 1 + delta / 100
     for rune_type in st["rune_stats"]:
         for lvl in st["rune_stats"][rune_type]:
             stats = st["rune_stats"][rune_type][lvl]
             if "attack_speed" in stats:
-                stats["attack_speed"] *= (1 + amount / 100)
+                stats["attack_speed"] *= multiplier
+    for recipe in st.get("recipe_stats", {}).values():
+        if "attack_speed" in recipe:
+            recipe["attack_speed"] *= multiplier
 
 
-def apply_tavern_heal(st, amount=25):
+def apply_tavern_heal(st, amount=15):
     st["tavern_hp"] = min(st["max_tavern_hp"], st["tavern_hp"] + amount)
 
 
-def apply_tavern_regen(st, amount=5):
-    st["tavern_regen"] += amount
+def apply_tavern_regen(st, amount=2):
+    delta = _card_delta(st, "tavern_regen", amount, 6)
+    st["tavern_regen"] += delta
 
 
-def apply_max_hp(st, amount=20):
-    st["max_tavern_hp"] = min(999, st["max_tavern_hp"] + amount)
-    st["tavern_hp"] += amount
+def apply_max_hp(st, amount=10):
+    delta = _card_delta(st, "max_hp", amount, 30)
+    st["max_tavern_hp"] = min(999, st["max_tavern_hp"] + delta)
+    st["tavern_hp"] += delta
 
 
 CARDS_POOL = [
-    ("Ярость Уруза",    "+5 урона всем башням",             apply_damage_boost,  "permanent", 5),
-    ("Взор Хеймдалля",  "+0.5 к радиусу башен",             apply_range_boost,   "permanent", 0.5),
-    ("Скорость Совело", "+10% к скорости атаки башен",      apply_speed_boost,   "permanent", 10),
-    ("Милость Фрейи",   "+25 HP таверны",                   apply_tavern_heal,   "instant",   25),
-    ("Стойкость Асов",  "+5 HP регена после каждой волны",  apply_tavern_regen,  "permanent", 5),
-    ("Щит Валгаллы",    "+20 к макс. HP таверны",           apply_max_hp,        "permanent", 20),
+    ("Ярость Уруза",    "+3% урона всем башням (лимит +15%)", apply_damage_boost,  "permanent", 3),
+    ("Взор Хеймдалля",  "+0.2 к радиусу башен (лимит +0.6)", apply_range_boost,   "permanent", 0.2),
+    ("Скорость Совело", "+4% к скорости атаки (лимит +20%)", apply_speed_boost,   "permanent", 4),
+    ("Милость Фрейи",   "+15 HP таверны",                   apply_tavern_heal,   "instant",   15),
+    ("Стойкость Асов",  "+2 HP регена после волны (лимит +6)", apply_tavern_regen,  "permanent", 2),
+    ("Щит Валгаллы",    "+10 к макс. HP таверны (лимит +30)", apply_max_hp,        "permanent", 10),
 ]
 
 
@@ -409,8 +436,7 @@ def splash_callback(x, y, radius_cells, damage, recipe_key, exclude):
         if not e.alive or e is exclude: continue
         d = math.hypot(e.x - x, e.y - y)
         if d <= radius_px:
-            dealt = damage * 0.5
-            e.hp = max(0, e.hp - dealt)
+            dealt = e.take_damage(damage * 0.5, "splash")
             state["total_damage"] += dealt
             state["recipe_damage_stats"][recipe_key] = (
                 state["recipe_damage_stats"].get(recipe_key, 0) + dealt
@@ -459,6 +485,9 @@ def start_wave():
     state["wave_total"] = len(state["spawn_queue"])
     state["wave_tavern_damage"] = 0
     state["spawn_timer"] = 0
+    state["spawn_interval"] = WAVE_SPAWN_INTERVALS.get(
+        state["wave_number"], SPAWN_INTERVAL
+    )
     state["wave_message"] = f"Волна {state['wave_number']} / {MAX_WAVES}"
     state["wave_message_timer"] = 120
     state["wave_rewarded"] = False
@@ -934,7 +963,15 @@ def handle_click(event):
                 cell_data = state["placed_runes"].get((gx, gy))
 
                 # --- Если в руке выбрана руна — ставим её ТОЛЬКО на стену ---
-                if 0 <= state["selected_rune_index"] < len(state["hand_runes"]) and not state["tower_placed"]:
+                placed_towers = sum(
+                    1 for placed in state["placed_runes"].values()
+                    if placed.get("type") in ("tower", "recipe_tower")
+                )
+                can_place_starting_tower = (
+                    state["wave_number"] == 0 and placed_towers < 2
+                )
+                if (0 <= state["selected_rune_index"] < len(state["hand_runes"])
+                        and (not state["tower_placed"] or can_place_starting_tower)):
                     # На стену
                     if cell_data is not None and cell_data["type"] == "wall":
                         rune = state["hand_runes"][state["selected_rune_index"]]
@@ -945,7 +982,7 @@ def handle_click(event):
                         }
                         state["tower_cooldowns"][(gx, gy)] = 0
                         state["tower_placed"] = True
-                        state["hand_runes"] = []
+                        state["hand_runes"].pop(state["selected_rune_index"])
                         state["selected_rune_index"] = -1
                         return None
                     # На башню — открываем инфо
@@ -1042,9 +1079,11 @@ def update_logic(gs=None):
         state["spawn_timer"] -= gs
         if state["spawn_timer"] <= 0:
             etype = state["spawn_queue"].pop(0)
-            state["enemies"].append(Enemy(etype, state["placed_runes"]))
+            state["enemies"].append(Enemy(
+                etype, state["placed_runes"], state["wave_number"]
+            ))
             state["enemies_to_spawn"] -= 1
-            state["spawn_timer"] = SPAWN_INTERVAL
+            state["spawn_timer"] = state.get("spawn_interval", SPAWN_INTERVAL)
 
     for e in state["enemies"][:]:
         if not e.alive or e.hp <= 0:
@@ -1054,18 +1093,18 @@ def update_logic(gs=None):
             continue
         poison_tick = e.get_poison_tick(gs)
         if poison_tick > 0:
-            e.hp -= poison_tick
-            state["total_damage"] += poison_tick
+            dealt_poison = e.take_damage(poison_tick, "poison")
+            state["total_damage"] += dealt_poison
             # Начисляем в правильный счётчик — руна или рецепт
             if e.poison_source_type == "recipe" and e.poison_source_key:
                 k = e.poison_source_key
                 state["recipe_damage_stats"][k] = (
-                    state["recipe_damage_stats"].get(k, 0) + poison_tick
+                    state["recipe_damage_stats"].get(k, 0) + dealt_poison
                 )
             else:
-                state["damage_stats"]["Эйваз"] += poison_tick
+                state["damage_stats"]["Эйваз"] += dealt_poison
             if int(e.poison_timer) % 30 == 0:
-                text = str(int(poison_tick * 30))
+                text = str(int(dealt_poison * 30))
                 state["floating_texts"].append(
                     FloatingText(e.x, e.y - 20, text, (120, 220, 120), duration=40)
                 )
@@ -1131,6 +1170,20 @@ def update_logic(gs=None):
         else:
             continue
 
+        # Проклятие провидца снижает скорость атаки башни рядом с ним.
+        tower_cx = FIELD_X + gx * CELL + CELL // 2
+        tower_cy = FIELD_Y + gy * CELL + CELL // 2
+        if any(
+            e.alive and "hex" in getattr(e, "abilities", set())
+            and math.hypot(e.x - tower_cx, e.y - tower_cy) <= 2 * CELL
+            for e in state["enemies"]
+        ):
+            attack_speed *= min(
+                e.hex_attack_factor for e in state["enemies"]
+                if e.alive and "hex" in getattr(e, "abilities", set())
+                and math.hypot(e.x - tower_cx, e.y - tower_cy) <= 2 * CELL
+            )
+
         # --- Защита: башни без стрельбы ---
         if attack_speed <= 0:
             continue
@@ -1141,8 +1194,8 @@ def update_logic(gs=None):
             state["tower_cooldowns"][(gx, gy)] = cd - gs
             continue
 
-        cx = FIELD_X + gx * CELL + CELL // 2
-        cy = FIELD_Y + gy * CELL + CELL // 2
+        cx = tower_cx
+        cy = tower_cy
         target = pick_target(cx, cy, rng * CELL, state["enemies"],
                              data.get("target_mode", "Авто"))
 
@@ -1379,7 +1432,7 @@ def draw_field():
 
         if data["type"] == "tower":
             color = RUNE_COLORS[data["rune"]]
-            spr = get_rune_sprite(data["rune"], (CELL - 8, CELL - 8))
+            spr = get_tower_sprite(data["rune"], (CELL - 8, CELL - 8))
             if spr:
                 screen.blit(spr, spr.get_rect(center=(cx, cy)))
             else:
@@ -1388,7 +1441,9 @@ def draw_field():
 
             lvl = data.get("level", 1)
             lvl_s = font_lvl.render(str(lvl), True, (255, 255, 255))
-            screen.blit(lvl_s, lvl_s.get_rect(center=(cx, cy)))
+            badge_center = (cx + radius - 8, cy + radius - 8)
+            pygame.draw.circle(screen, (28, 24, 34), badge_center, 10)
+            screen.blit(lvl_s, lvl_s.get_rect(center=badge_center))
 
             if state["info_panel_open"] and state["info_cell"] == (gx, gy):
                 stats = state["rune_stats"][data["rune"]][lvl]
@@ -1399,11 +1454,10 @@ def draw_field():
         elif data["type"] == "recipe_tower":
             recipe = RECIPES[data["recipe"]]
             color = recipe["color"]
-            pygame.draw.circle(screen, color, (cx, cy), radius + 2)
-            pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius + 2, 3)
-            letter = recipe["name"][0].upper()
-            ls = font_lvl.render(letter, True, (255, 255, 255))
-            screen.blit(ls, ls.get_rect(center=(cx, cy)))
+            spr = get_tower_sprite(data["recipe"], (CELL - 8, CELL - 8))
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(cx, cy)))
+            pygame.draw.circle(screen, color, (cx, cy), radius + 2, 2)
 
             # --- АУРА ФИМБУЛВИНТЕРА (постоянный круг) ---
             if recipe.get("effect") == "aura_slow":
@@ -1508,22 +1562,33 @@ def draw_field():
                         etype = v
                         break
 
-            spr = get_enemy_sprite(etype, (CELL, CELL))
+            ex, ey = int(e.x), int(e.y)
+            visual_size = max(48, min(82, int(getattr(e, "radius", 14) * 3.5)))
+            spr = get_enemy_sprite(etype, (visual_size, visual_size))
+            pygame.draw.ellipse(screen, (24, 25, 34),
+                                (ex - visual_size // 3, ey + visual_size // 3,
+                                 visual_size * 2 // 3, max(4, visual_size // 8)))
             if spr:
-                screen.blit(spr, spr.get_rect(center=(int(e.x), int(e.y))))
+                screen.blit(spr, spr.get_rect(center=(ex, ey)))
             else:
                 # Заглушка для врагов без спрайта (draugr, troll, dragon)
-                ex, ey = int(e.x), int(e.y)
                 r = CELL // 2 - 6
                 pygame.draw.circle(screen, (170, 90, 110), (ex, ey), r)
                 pygame.draw.circle(screen, (230, 170, 190), (ex, ey), r, 2)
 
+            if getattr(e, "hit_flash_timer", 0) > 0:
+                flash = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
+                pygame.draw.circle(flash, (255, 255, 255, 105),
+                                   (visual_size // 2, visual_size // 2),
+                                   max(8, visual_size // 3))
+                screen.blit(flash, (ex - visual_size // 2, ey - visual_size // 2))
+
             # Полоска HP — общая для спрайтов и заглушки
             max_hp = getattr(e, "max_hp", None) or 1
             hp = max(0, getattr(e, "hp", 0))
-            bar_w = CELL - 8
+            bar_w = max(32, visual_size - 4)
             bx = int(e.x) - bar_w // 2
-            by = int(e.y) - CELL // 2 - 6
+            by = int(e.y) - visual_size // 2 - 8
             pygame.draw.rect(screen, (60, 60, 60), (bx, by, bar_w, 5))
             pygame.draw.rect(screen, (200, 60, 60),
                              (bx, by, int(bar_w * hp / max_hp), 5))
@@ -1533,17 +1598,26 @@ def draw_field():
             slow_d = getattr(e, "slow_duration", 0)
             if (isinstance(slow_t, (int, float)) and slow_t > 0) or \
                (isinstance(slow_d, (int, float)) and slow_d > 0):
-                s = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+                s = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
                 pygame.draw.circle(s, (120, 180, 255, 110),
-                                   (CELL // 2, CELL // 2), CELL // 2 - 2)
-                screen.blit(s, (int(e.x) - CELL // 2, int(e.y) - CELL // 2))
+                                   (visual_size // 2, visual_size // 2), visual_size // 2 - 2)
+                screen.blit(s, (ex - visual_size // 2, ey - visual_size // 2))
             # Яд: зелёная подсветка при отравлении
             poi = getattr(e, "poison_timer", 0)
             if isinstance(poi, (int, float)) and poi > 0:
-                s = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+                s = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
                 pygame.draw.circle(s, (120, 220, 120, 110),
-                                   (CELL // 2, CELL // 2), CELL // 2 - 2)
-                screen.blit(s, (int(e.x) - CELL // 2, int(e.y) - CELL // 2))
+                                   (visual_size // 2, visual_size // 2), visual_size // 2 - 2)
+                screen.blit(s, (ex - visual_size // 2, ey - visual_size // 2))
+            if getattr(e, "mark_timer", 0) > 0:
+                pygame.draw.circle(screen, (255, 190, 80),
+                                   (ex, ey - visual_size // 2 + 2), 4)
+            if "hex" in getattr(e, "abilities", set()):
+                pygame.draw.circle(screen, (180, 90, 255),
+                                   (ex, ey + visual_size // 2 - 2), 4)
+            if getattr(e, "enraged", False):
+                pygame.draw.circle(screen, (255, 90, 60),
+                                   (ex, ey - visual_size // 2 + 2), 4)
         except Exception:
             if not getattr(e, "_draw_err_shown", False):
                 import traceback
@@ -1565,8 +1639,10 @@ def draw_field():
         color = le.get("color", (255, 230, 120))
 
         if len(pts) >= 2:
+            points = [(int(x), int(y)) for x, y in pts]
+            pygame.draw.lines(screen, (80, 66, 120), False, points, 7)
             pygame.draw.lines(screen, color, False,
-                              [(int(x), int(y)) for x, y in pts], 3)
+                              points, 3)
 
     # Всплывающие цифры урона
     for ft in state["floating_texts"]:
@@ -1701,10 +1777,15 @@ while running:
             screen, state["choice_panel_recipes"], state["choice_panel_rune_summary"],
         )
     else:
+        placed_tower_count = sum(
+            1 for placed in state["placed_runes"].values()
+            if placed.get("type") in ("tower", "recipe_tower")
+        )
         ui.draw_hand(
             screen, state["hand_runes"], state["selected_rune_index"],
             state["walls_placed"], state["max_walls"],
             state["tower_placed"], state["wave_in_progress"],
+            state["wave_number"], placed_tower_count,
         )
     if state["game_mode"] in (MODE_PLAYING, MODE_RECIPES) and not state["wave_in_progress"]:
         ui.draw_next_wave_banner(screen, build_next_wave_text())
