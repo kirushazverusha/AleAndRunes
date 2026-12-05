@@ -65,7 +65,9 @@ from game import save
 from game import meta
 
 from game.sound import SoundManager
-from game.sprites_loader import get_rune_sprite, get_sprite, get_enemy_sprite
+from game.sprites_loader import (
+    get_rune_sprite, get_sprite, get_enemy_sprite, get_tower_sprite,
+)
 
 
 # ============================================================
@@ -1430,7 +1432,7 @@ def draw_field():
 
         if data["type"] == "tower":
             color = RUNE_COLORS[data["rune"]]
-            spr = get_rune_sprite(data["rune"], (CELL - 8, CELL - 8))
+            spr = get_tower_sprite(data["rune"], (CELL - 8, CELL - 8))
             if spr:
                 screen.blit(spr, spr.get_rect(center=(cx, cy)))
             else:
@@ -1439,7 +1441,9 @@ def draw_field():
 
             lvl = data.get("level", 1)
             lvl_s = font_lvl.render(str(lvl), True, (255, 255, 255))
-            screen.blit(lvl_s, lvl_s.get_rect(center=(cx, cy)))
+            badge_center = (cx + radius - 8, cy + radius - 8)
+            pygame.draw.circle(screen, (28, 24, 34), badge_center, 10)
+            screen.blit(lvl_s, lvl_s.get_rect(center=badge_center))
 
             if state["info_panel_open"] and state["info_cell"] == (gx, gy):
                 stats = state["rune_stats"][data["rune"]][lvl]
@@ -1450,11 +1454,10 @@ def draw_field():
         elif data["type"] == "recipe_tower":
             recipe = RECIPES[data["recipe"]]
             color = recipe["color"]
-            pygame.draw.circle(screen, color, (cx, cy), radius + 2)
-            pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius + 2, 3)
-            letter = recipe["name"][0].upper()
-            ls = font_lvl.render(letter, True, (255, 255, 255))
-            screen.blit(ls, ls.get_rect(center=(cx, cy)))
+            spr = get_tower_sprite(data["recipe"], (CELL - 8, CELL - 8))
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(cx, cy)))
+            pygame.draw.circle(screen, color, (cx, cy), radius + 2, 2)
 
             # --- АУРА ФИМБУЛВИНТЕРА (постоянный круг) ---
             if recipe.get("effect") == "aura_slow":
@@ -1636,8 +1639,10 @@ def draw_field():
         color = le.get("color", (255, 230, 120))
 
         if len(pts) >= 2:
+            points = [(int(x), int(y)) for x, y in pts]
+            pygame.draw.lines(screen, (80, 66, 120), False, points, 7)
             pygame.draw.lines(screen, color, False,
-                              [(int(x), int(y)) for x, y in pts], 3)
+                              points, 3)
 
     # Всплывающие цифры урона
     for ft in state["floating_texts"]:

@@ -187,6 +187,101 @@ def _draw_enemy_pixel_art(kind, size):
     return _scale_pixel_art(surface, size)
 
 
+def _draw_tower_pixel_art(kind, size):
+    """Пиксельный силуэт башни: форма подсказывает её тип ещё до атаки."""
+    surface = pygame.Surface((32, 32), pygame.SRCALPHA)
+    pygame.draw.ellipse(surface, (8, 10, 18, 150), (4, 26, 24, 4))
+    pygame.draw.rect(surface, (45, 37, 45, 255), (6, 22, 20, 6))
+    pygame.draw.rect(surface, (104, 83, 75, 255), (8, 25, 16, 3))
+
+    if kind == "uruz":
+        pygame.draw.polygon(surface, (104, 43, 42, 255), [(10, 23), (11, 10), (16, 5), (21, 10), (22, 23)])
+        pygame.draw.polygon(surface, (224, 75, 65, 255), [(13, 20), (13, 11), (16, 8), (19, 11), (19, 20)])
+        pygame.draw.line(surface, (255, 170, 100, 255), (13, 16), (19, 16), 1)
+        pygame.draw.line(surface, (255, 170, 100, 255), (16, 12), (16, 20), 1)
+        pygame.draw.rect(surface, (255, 220, 130, 255), (15, 7, 2, 2))
+    elif kind == "isa":
+        pygame.draw.polygon(surface, (37, 77, 120, 255), [(8, 23), (12, 9), (16, 3), (20, 9), (24, 23)])
+        pygame.draw.polygon(surface, (115, 205, 255, 255), [(12, 21), (15, 8), (16, 5), (18, 10), (20, 21)])
+        pygame.draw.line(surface, (225, 250, 255, 255), (16, 5), (16, 20), 1)
+        pygame.draw.rect(surface, (145, 230, 255, 255), (10, 14, 2, 2))
+        pygame.draw.rect(surface, (145, 230, 255, 255), (20, 12, 2, 2))
+    elif kind == "eihwaz":
+        pygame.draw.rect(surface, (48, 80, 52, 255), (10, 9, 12, 16))
+        pygame.draw.polygon(surface, (95, 155, 83, 255), [(12, 8), (16, 4), (20, 8), (19, 22), (13, 22)])
+        pygame.draw.line(surface, (187, 230, 112, 255), (16, 7), (16, 21), 2)
+        pygame.draw.line(surface, (187, 230, 112, 255), (12, 17), (20, 13), 1)
+        pygame.draw.rect(surface, (46, 99, 52, 255), (7, 20, 5, 3))
+        pygame.draw.rect(surface, (46, 99, 52, 255), (20, 20, 5, 3))
+    elif kind == "sowilo":
+        pygame.draw.rect(surface, (102, 74, 30, 255), (12, 14, 8, 10))
+        pygame.draw.polygon(surface, (255, 197, 54, 255), [(16, 3), (19, 10), (26, 11), (20, 15), (22, 22), (16, 17), (10, 22), (12, 15), (6, 11), (13, 10)])
+        pygame.draw.rect(surface, (255, 245, 160, 255), (15, 9, 3, 10))
+        pygame.draw.rect(surface, (255, 245, 160, 255), (11, 13, 11, 2))
+    elif kind == "algiz":
+        pygame.draw.rect(surface, (61, 35, 91, 255), (11, 10, 21, 14))
+        pygame.draw.polygon(surface, (174, 89, 226, 255), [(16, 5), (16, 23), (9, 13), (11, 11), (16, 16), (21, 11), (23, 13)])
+        pygame.draw.rect(surface, (238, 191, 255, 255), (15, 8, 2, 4))
+        pygame.draw.circle(surface, (112, 54, 170, 255), (16, 17), 3, 1)
+    elif kind in ("stonebreaker", "ice_hammer"):
+        accent = (220, 150, 90, 255) if kind == "stonebreaker" else (150, 200, 255, 255)
+        pygame.draw.rect(surface, (82, 73, 71, 255), (8, 10, 16, 14))
+        pygame.draw.polygon(surface, accent, [(10, 11), (16, 5), (22, 11), (20, 20), (12, 20)])
+        pygame.draw.rect(surface, (54, 43, 43, 255), (20, 7, 3, 15))
+        pygame.draw.rect(surface, accent, (21, 5, 8, 5))
+        pygame.draw.line(surface, (255, 230, 170, 255), (13, 12), (19, 18), 1)
+    elif kind == "fenrir_hunt":
+        pygame.draw.polygon(surface, (91, 38, 51, 255), [(8, 23), (10, 11), (16, 6), (22, 11), (24, 23)])
+        pygame.draw.polygon(surface, (220, 120, 120, 255), [(12, 20), (13, 12), (16, 9), (19, 12), (20, 20)])
+        pygame.draw.polygon(surface, (245, 188, 130, 255), [(16, 8), (18, 12), (22, 13), (18, 15), (16, 20), (14, 15), (10, 13), (14, 12)])
+        pygame.draw.rect(surface, (255, 225, 180, 255), (19, 10, 2, 2))
+    elif kind == "rune_mark":
+        pygame.draw.polygon(surface, (60, 39, 78, 255), [(8, 24), (10, 10), (16, 5), (22, 10), (24, 24)])
+        pygame.draw.polygon(surface, (190, 110, 230, 255), [(16, 8), (19, 14), (23, 16), (18, 18), (16, 24), (14, 18), (9, 16), (14, 14)])
+        pygame.draw.circle(surface, (255, 210, 255, 255), (16, 16), 3, 1)
+        pygame.draw.rect(surface, (255, 210, 255, 255), (15, 15, 2, 2))
+    else:
+        pygame.draw.polygon(surface, (90, 75, 100, 255), [(9, 24), (11, 10), (16, 5), (21, 10), (23, 24)])
+        pygame.draw.circle(surface, (220, 190, 120, 255), (16, 15), 4)
+
+    return _scale_pixel_art(surface, size)
+
+
+def get_tower_sprite(tower_key, size=None):
+    """Возвращает уникальную башню для руны или рецепта."""
+    key_text = (tower_key or "").lower()
+    kinds = {
+        "uruz": "uruz",
+        "иса": "isa", "isa": "isa",
+        "эйваз": "eihwaz", "eihwaz": "eihwaz",
+        "совело": "sowilo", "sowilo": "sowilo",
+        "альгиз": "algiz", "algiz": "algiz",
+        "stonebreaker": "stonebreaker", "ice_hammer": "ice_hammer",
+        "fenrir_hunt": "fenrir_hunt", "rune_mark": "rune_mark",
+        "mjoelnir": "sowilo", "squall": "sowilo",
+        "fimbulwinter": "isa", "jormungandr": "eihwaz",
+        "gridrvel": "algiz", "plasma": "rune_mark",
+        "fire_shield": "stonebreaker",
+    }
+    rune_file = next(
+        (filename for name, filename in RUNE_SPRITE_FILES.items()
+         if name.lower() == key_text),
+        None,
+    )
+    rune_kind = {
+        "uruz.png": "uruz",
+        "isa.png": "isa",
+        "eihwaz.png": "eihwaz",
+        "sovelo.png": "sowilo",
+        "algiz.png": "algiz",
+    }.get(rune_file)
+    kind = rune_kind or kinds.get(key_text, "recipe")
+    cache_key = ("tower", kind, tuple(size) if size else None)
+    if cache_key not in _cache:
+        _cache[cache_key] = _draw_tower_pixel_art(kind, size or (56, 56))
+    return _cache[cache_key]
+
+
 def get_enemy_sprite(etype, size=None):
     """Спрайт врага по типу (русское или латинское имя из ENEMY_TYPES).
 
