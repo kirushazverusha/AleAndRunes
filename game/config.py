@@ -174,10 +174,12 @@ RUNE_STATS = {
 
 
 WAVE_LEVEL_CHANCES = {
-    (1, 3):   [(1, 95), (2, 5)],
-    (4, 6):   [(1, 60), (2, 30), (3, 10)],
-    (7, 9):   [(1, 20), (2, 50), (3, 25), (4, 5)],
-    (10, 99): [(2, 20), (3, 40), (4, 30), (5, 10)],
+    (1, 1):   [(1, 100)],
+    (2, 3):   [(1, 98), (2, 2)],
+    (4, 5):   [(1, 85), (2, 14), (3, 1)],
+    (6, 7):   [(1, 65), (2, 28), (3, 7)],
+    (8, 9):   [(1, 35), (2, 45), (3, 17), (4, 3)],
+    (10, 99): [(2, 25), (3, 45), (4, 25), (5, 5)],
 }
 
 # ---------- ШРИФТЫ С ФОЛБЭКОМ ----------
@@ -306,6 +308,41 @@ RECIPES = {
         "effect": "stun",
         "stun_duration": 30,
     },
+    "stonebreaker": {
+        "name": "Камнелом",
+        "rune_types": ["Уруз", "Уруз", "Уруз"],
+        "rune_level": 1,
+        "damage": 32,
+        "range": 2.0,
+        "attack_speed": 0.85,
+        "color": (220, 150, 90),
+        "effect": "splash",
+        "splash_radius": 1.0,
+    },
+    "fenrir_hunt": {
+        "name": "Охота Фенрира",
+        "rune_types": ["Уруз", "Уруз", "Эйваз"],
+        "rune_level": 1,
+        "damage": 42,
+        "range": 2.2,
+        "attack_speed": 1.0,
+        "color": (220, 120, 120),
+        "effect": "execute",
+        "execute_threshold": 0.35,
+        "execute_multiplier": 2.0,
+    },
+    "rune_mark": {
+        "name": "Метка Норн",
+        "rune_types": ["Иса", "Эйваз", "Альгиз"],
+        "rune_level": 1,
+        "damage": 24,
+        "range": 2.3,
+        "attack_speed": 1.1,
+        "color": (190, 110, 230),
+        "effect": "mark",
+        "mark_duration": 180,
+        "mark_damage_factor": 1.2,
+    },
         "fire_shield": {
         "name": "Огненный щит",
         "rune_types": ["Уруз", "Эйваз", "Альгиз"],
@@ -321,6 +358,9 @@ RECIPES = {
 # ---------- ВОЛНЫ ----------
 MAX_WAVES = 10
 SPAWN_INTERVAL = 60
+WAVE_SPAWN_INTERVALS = {2: 36, 4: 48, 6: 42, 10: 48}
+ENEMY_HP_PER_WAVE = 0.04
+ENEMY_SPEED_PER_WAVE = 0.015
 SPEED_LEVELS = [1.0, 2.0, 3.0, 5.0]
 
 # ---------- РЕЖИМЫ ----------
@@ -435,6 +475,8 @@ EFFECT_NAMES = {
     "slow":            "Замедление",
     "splash":          "Урон по площади",
     "aura_damage":     "Огненная аура",
+    "execute":         "Добивание",
+    "mark":            "Руническая метка",
 }
 
 # Генераторы полных описаний — берут значения из самого рецепта
@@ -466,6 +508,14 @@ EFFECT_DESCRIPTIONS = {
     "aura_damage": lambda r: (
         f"Огненная аура: {r.get('damage', 10)} урона/сек "
         f"в радиусе {r.get('range', 2.8)} клеток"
+    ),
+    "execute": lambda r: (
+        f"Урон ×{r.get('execute_multiplier', 2.0)} по врагам ниже "
+        f"{r.get('execute_threshold', 0.35) * 100:.0f}% HP"
+    ),
+    "mark": lambda r: (
+        f"Метка: цель получает +{(r.get('mark_damage_factor', 1.2) - 1) * 100:.0f}% урона "
+        f"на {r.get('mark_duration', 180) / 60:.1f} сек"
     ),
 }
 

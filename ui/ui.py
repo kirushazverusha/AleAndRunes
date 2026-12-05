@@ -179,7 +179,7 @@ def draw_stats_panel(screen, damage_stats, recipe_damage_stats, total_damage):
 #  РУКА (слева снизу)
 # ============================================================
 def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
-              tower_placed, wave_in_progress):
+              tower_placed, wave_in_progress, wave_number=0, tower_count=0):
     """Вертикальная панель руки слева."""
     pygame.draw.rect(screen, COLOR_UI_BG, (HAND_X, HAND_Y, HAND_W, HAND_H))
     pygame.draw.line(screen, COLOR_GRID, (HAND_W - 1, HAND_Y),
@@ -218,14 +218,24 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
 
     # Статус башни и стен — в самом низу панели
     status_y = HAND_Y + HAND_H - 80
-    tower_status = "1/1" if tower_placed else "0/1"
-    screen.blit(font_small.render(f"Башня: {tower_status}", True, COLOR_TEXT),
+    if wave_number == 0:
+        tower_status = f"{min(tower_count, 2)}/2"
+        tower_label = "Башни до старта:"
+    else:
+        tower_status = "1/1" if tower_placed else "0/1"
+        tower_label = "Новая башня:"
+    screen.blit(font_small.render(f"{tower_label} {tower_status}", True, COLOR_TEXT),
                 (HAND_X + 10, status_y))
     screen.blit(font_small.render(f"Стены: {walls_placed}/{MAX_WALLS}", True, COLOR_TEXT),
                 (HAND_X + 10, status_y + 20))
 
     if wave_in_progress:
         hint = font_small.render("Волна идёт...", True, (255, 200, 100))
+    elif wave_number == 0:
+        hint = font_small.render(
+            f"Поставьте башни: {min(tower_count, 2)}/2",
+            True, (150, 255, 150) if tower_count >= 2 else COLOR_TEXT_DIM
+        )
     elif tower_placed:
         hint = font_small.render("Жми «Старт»!", True, (150, 255, 150))
     else:

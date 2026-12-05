@@ -88,6 +88,28 @@ def get_enemy_sprite(etype, size=None):
     Нет файла или типа — None: рисующий код рисует старый кружок (фолбэк).
     """
     e = (etype or "").lower()
+    if "seer" in e or "провидец" in e:
+        key = ("generated_seer", tuple(size) if size else None)
+        if key not in _cache:
+            target_size = size or (16, 16)
+            surface = pygame.Surface(target_size, pygame.SRCALPHA)
+            px = max(1, target_size[0] // 16)
+
+            def block(x, y, w, h, color):
+                pygame.draw.rect(surface, color,
+                                 (x * px, y * px, w * px, h * px))
+
+            # Пиксельный силуэт в той же ограниченной палитре, что и враги.
+            block(4, 1, 8, 2, (55, 35, 85, 255))
+            block(2, 3, 12, 9, (75, 45, 115, 255))
+            block(3, 4, 10, 8, (110, 65, 155, 255))
+            block(4, 6, 8, 4, (35, 25, 55, 255))
+            block(5, 7, 2, 1, (220, 180, 255, 255))
+            block(9, 7, 2, 1, (220, 180, 255, 255))
+            block(4, 11, 3, 2, (55, 35, 85, 255))
+            block(9, 11, 3, 2, (55, 35, 85, 255))
+            _cache[key] = surface
+        return _cache[key]
     fname = ENEMY_SPRITE_FILES.get(e)
     if not fname:  # мягкий поиск: "босс Хель", "jotun dragon" и т. п.
         if any(w in e for w in ("boss", "босс", "hel", "хель")):

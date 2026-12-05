@@ -1,0 +1,12 @@
+{
+  "1": {"draugr": 5},
+  "2": {"wolf": 8},
+  "3": {"draugr": 8, "wolf": 5},
+  "4": {"wolf": 9, "troll": 2, "seer": 5},
+  "5": {"draugr": 9, "troll": 3, "seer": 5},
+  "6": {"wolf": 12, "troll": 4, "seer": 6},
+  "7": {"draugr": 12, "wolf": 8, "troll": 4, "seer": 6},
+  "8": {"draugr": 8, "wolf": 14, "troll": 8, "seer": 5},
+  "9": {"draugr": 14, "wolf": 12, "troll": 9, "seer": 7},
+  "10": {"draugr": 14, "wolf": 12, "troll": 10, "seer": 9, "hel": 1}
+}
