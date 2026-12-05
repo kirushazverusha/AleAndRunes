@@ -1559,22 +1559,33 @@ def draw_field():
                         etype = v
                         break
 
-            spr = get_enemy_sprite(etype, (CELL, CELL))
+            ex, ey = int(e.x), int(e.y)
+            visual_size = max(48, min(82, int(getattr(e, "radius", 14) * 3.5)))
+            spr = get_enemy_sprite(etype, (visual_size, visual_size))
+            pygame.draw.ellipse(screen, (24, 25, 34),
+                                (ex - visual_size // 3, ey + visual_size // 3,
+                                 visual_size * 2 // 3, max(4, visual_size // 8)))
             if spr:
-                screen.blit(spr, spr.get_rect(center=(int(e.x), int(e.y))))
+                screen.blit(spr, spr.get_rect(center=(ex, ey)))
             else:
                 # Заглушка для врагов без спрайта (draugr, troll, dragon)
-                ex, ey = int(e.x), int(e.y)
                 r = CELL // 2 - 6
                 pygame.draw.circle(screen, (170, 90, 110), (ex, ey), r)
                 pygame.draw.circle(screen, (230, 170, 190), (ex, ey), r, 2)
 
+            if getattr(e, "hit_flash_timer", 0) > 0:
+                flash = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
+                pygame.draw.circle(flash, (255, 255, 255, 105),
+                                   (visual_size // 2, visual_size // 2),
+                                   max(8, visual_size // 3))
+                screen.blit(flash, (ex - visual_size // 2, ey - visual_size // 2))
+
             # Полоска HP — общая для спрайтов и заглушки
             max_hp = getattr(e, "max_hp", None) or 1
             hp = max(0, getattr(e, "hp", 0))
-            bar_w = CELL - 8
+            bar_w = max(32, visual_size - 4)
             bx = int(e.x) - bar_w // 2
-            by = int(e.y) - CELL // 2 - 6
+            by = int(e.y) - visual_size // 2 - 8
             pygame.draw.rect(screen, (60, 60, 60), (bx, by, bar_w, 5))
             pygame.draw.rect(screen, (200, 60, 60),
                              (bx, by, int(bar_w * hp / max_hp), 5))
@@ -1584,26 +1595,26 @@ def draw_field():
             slow_d = getattr(e, "slow_duration", 0)
             if (isinstance(slow_t, (int, float)) and slow_t > 0) or \
                (isinstance(slow_d, (int, float)) and slow_d > 0):
-                s = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+                s = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
                 pygame.draw.circle(s, (120, 180, 255, 110),
-                                   (CELL // 2, CELL // 2), CELL // 2 - 2)
-                screen.blit(s, (int(e.x) - CELL // 2, int(e.y) - CELL // 2))
+                                   (visual_size // 2, visual_size // 2), visual_size // 2 - 2)
+                screen.blit(s, (ex - visual_size // 2, ey - visual_size // 2))
             # Яд: зелёная подсветка при отравлении
             poi = getattr(e, "poison_timer", 0)
             if isinstance(poi, (int, float)) and poi > 0:
-                s = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+                s = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
                 pygame.draw.circle(s, (120, 220, 120, 110),
-                                   (CELL // 2, CELL // 2), CELL // 2 - 2)
-                screen.blit(s, (int(e.x) - CELL // 2, int(e.y) - CELL // 2))
+                                   (visual_size // 2, visual_size // 2), visual_size // 2 - 2)
+                screen.blit(s, (ex - visual_size // 2, ey - visual_size // 2))
             if getattr(e, "mark_timer", 0) > 0:
                 pygame.draw.circle(screen, (255, 190, 80),
-                                   (int(e.x), int(e.y) - CELL // 2 + 2), 4)
+                                   (ex, ey - visual_size // 2 + 2), 4)
             if "hex" in getattr(e, "abilities", set()):
                 pygame.draw.circle(screen, (180, 90, 255),
-                                   (int(e.x), int(e.y) + CELL // 2 - 2), 4)
+                                   (ex, ey + visual_size // 2 - 2), 4)
             if getattr(e, "enraged", False):
                 pygame.draw.circle(screen, (255, 90, 60),
-                                   (int(e.x), int(e.y) - CELL // 2 + 2), 4)
+                                   (ex, ey - visual_size // 2 + 2), 4)
         except Exception:
             if not getattr(e, "_draw_err_shown", False):
                 import traceback

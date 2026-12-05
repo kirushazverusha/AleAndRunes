@@ -82,12 +82,136 @@ ENEMY_SPRITE_FILES = {
 }
 
 
+def _scale_pixel_art(surface, size):
+    """Масштабирует маленький спрайт без сглаживания."""
+    return pygame.transform.scale(surface, size) if size else surface
+
+
+def _draw_enemy_pixel_art(kind, size):
+    """Процедурные силуэты врагов в общей пиксельной стилистике."""
+    surface = pygame.Surface((32, 32), pygame.SRCALPHA)
+    pygame.draw.ellipse(surface, (8, 10, 18, 130), (5, 25, 22, 5))
+
+    if kind == "wolf":
+        fur, dark = (74, 91, 116, 255), (31, 42, 62, 255)
+        pygame.draw.polygon(surface, dark, [(4, 17), (8, 11), (16, 10), (23, 14), (28, 17), (22, 23), (10, 23)])
+        pygame.draw.polygon(surface, fur, [(7, 14), (13, 11), (22, 14), (25, 18), (19, 22), (9, 21)])
+        pygame.draw.polygon(surface, dark, [(19, 11), (22, 6), (25, 13), (28, 15), (22, 17)])
+        pygame.draw.polygon(surface, dark, [(10, 12), (9, 6), (14, 11), (15, 15)])
+        pygame.draw.polygon(surface, (137, 159, 181, 255), [(22, 16), (30, 18), (22, 20)])
+        pygame.draw.rect(surface, (197, 229, 255, 255), (22, 15, 2, 2))
+        pygame.draw.rect(surface, dark, (10, 21, 3, 6))
+        pygame.draw.rect(surface, dark, (19, 21, 3, 6))
+        pygame.draw.line(surface, dark, (7, 14), (2, 10), 2)
+        pygame.draw.rect(surface, (28, 31, 45, 255), (27, 18, 3, 2))
+        pygame.draw.rect(surface, (175, 199, 222, 255), (11, 16, 2, 1))
+        pygame.draw.rect(surface, (175, 199, 222, 255), (16, 18, 2, 1))
+        pygame.draw.line(surface, (102, 122, 145, 255), (12, 12), (16, 15), 1)
+
+    elif kind == "draugr":
+        bone, shadow, rust = (128, 145, 151, 255), (58, 72, 81, 255), (119, 49, 48, 255)
+        pygame.draw.rect(surface, shadow, (9, 12, 14, 13))
+        pygame.draw.polygon(surface, bone, [(10, 10), (12, 6), (21, 6), (24, 11), (22, 16), (11, 16)])
+        pygame.draw.rect(surface, (39, 49, 59, 255), (12, 10, 3, 3))
+        pygame.draw.rect(surface, (39, 49, 59, 255), (19, 10, 3, 3))
+        pygame.draw.rect(surface, rust, (15, 17, 3, 5))
+        pygame.draw.rect(surface, bone, (6, 14, 4, 10))
+        pygame.draw.rect(surface, bone, (23, 14, 4, 10))
+        pygame.draw.rect(surface, shadow, (11, 24, 4, 4))
+        pygame.draw.rect(surface, shadow, (19, 24, 4, 4))
+        pygame.draw.line(surface, (186, 202, 202, 255), (10, 6), (22, 6), 2)
+        pygame.draw.line(surface, (176, 191, 194, 255), (12, 18), (21, 18), 1)
+        pygame.draw.line(surface, (176, 191, 194, 255), (13, 20), (20, 20), 1)
+        pygame.draw.rect(surface, (83, 46, 45, 255), (9, 22, 14, 2))
+        pygame.draw.line(surface, (35, 44, 53, 255), (24, 17), (28, 25), 1)
+
+    elif kind == "troll":
+        skin, dark, stone = (82, 125, 79, 255), (39, 66, 52, 255), (118, 130, 116, 255)
+        pygame.draw.rect(surface, dark, (8, 12, 16, 14))
+        pygame.draw.polygon(surface, skin, [(9, 13), (12, 8), (21, 8), (25, 13), (24, 23), (8, 23)])
+        pygame.draw.rect(surface, stone, (11, 12, 4, 5))
+        pygame.draw.rect(surface, stone, (20, 17, 4, 5))
+        pygame.draw.rect(surface, dark, (10, 23, 5, 6))
+        pygame.draw.rect(surface, dark, (19, 23, 5, 6))
+        pygame.draw.rect(surface, skin, (4, 14, 5, 11))
+        pygame.draw.rect(surface, skin, (24, 14, 5, 11))
+        pygame.draw.rect(surface, (216, 227, 181, 255), (13, 10, 2, 3))
+        pygame.draw.rect(surface, (216, 227, 181, 255), (19, 10, 2, 3))
+        pygame.draw.polygon(surface, (91, 63, 39, 255), [(26, 19), (29, 17), (31, 19), (29, 21), (31, 27), (28, 28)])
+        pygame.draw.line(surface, (48, 82, 57, 255), (13, 15), (16, 20), 1)
+        pygame.draw.line(surface, (48, 82, 57, 255), (21, 14), (18, 18), 1)
+        pygame.draw.rect(surface, (111, 76, 43, 255), (9, 22, 15, 2))
+        pygame.draw.rect(surface, (181, 126, 67, 255), (28, 20, 2, 2))
+
+    elif kind == "seer":
+        pygame.draw.polygon(surface, (31, 22, 51, 255), [(8, 27), (11, 11), (16, 7), (22, 11), (25, 27)])
+        pygame.draw.polygon(surface, (84, 49, 128, 255), [(10, 26), (12, 13), (20, 13), (23, 26)])
+        pygame.draw.polygon(surface, (48, 29, 75, 255), [(9, 13), (16, 5), (24, 13), (20, 17), (12, 17)])
+        pygame.draw.rect(surface, (221, 175, 255, 255), (15, 12, 3, 2))
+        pygame.draw.rect(surface, (147, 91, 214, 255), (13, 22, 2, 4))
+        pygame.draw.rect(surface, (147, 91, 214, 255), (20, 22, 2, 4))
+        pygame.draw.circle(surface, (178, 98, 255, 100), (16, 28), 5, 1)
+        pygame.draw.line(surface, (185, 140, 230, 255), (25, 10), (27, 28), 1)
+        pygame.draw.rect(surface, (221, 175, 255, 255), (26, 8, 2, 2))
+        pygame.draw.line(surface, (119, 70, 177, 255), (13, 19), (20, 19), 1)
+
+    elif kind == "hel":
+        pygame.draw.polygon(surface, (45, 28, 65, 255), [(5, 27), (7, 10), (12, 5), (20, 5), (26, 11), (27, 27)])
+        pygame.draw.polygon(surface, (183, 190, 185, 255), [(8, 12), (12, 7), (16, 8), (16, 25), (9, 27)])
+        pygame.draw.polygon(surface, (133, 65, 174, 255), [(16, 8), (21, 8), (25, 13), (25, 27), (16, 25)])
+        pygame.draw.rect(surface, (28, 22, 37, 255), (11, 12, 5, 5))
+        pygame.draw.rect(surface, (255, 224, 120, 255), (12, 13, 2, 2))
+        pygame.draw.rect(surface, (76, 35, 91, 255), (17, 13, 5, 4))
+        pygame.draw.polygon(surface, (205, 164, 232, 255), [(10, 5), (13, 1), (16, 5), (19, 1), (22, 6)])
+        pygame.draw.circle(surface, (176, 76, 230, 120), (16, 16), 14, 1)
+        pygame.draw.line(surface, (224, 232, 220, 255), (10, 18), (14, 23), 1)
+        pygame.draw.line(surface, (98, 42, 128, 255), (18, 18), (22, 24), 1)
+        pygame.draw.rect(surface, (255, 224, 120, 255), (20, 16, 2, 1))
+
+    elif kind == "dragon":
+        pygame.draw.polygon(surface, (67, 25, 38, 255), [(4, 20), (10, 12), (16, 13), (21, 8), (27, 10), (24, 16), (30, 20), (23, 23), (12, 24)])
+        pygame.draw.polygon(surface, (142, 49, 54, 255), [(8, 19), (12, 14), (20, 13), (24, 17), (21, 21), (12, 22)])
+        pygame.draw.polygon(surface, (67, 25, 38, 255), [(13, 14), (7, 5), (15, 10), (18, 14)])
+        pygame.draw.polygon(surface, (67, 25, 38, 255), [(18, 13), (24, 5), (24, 14), (21, 17)])
+        pygame.draw.rect(surface, (224, 144, 67, 255), (24, 14, 2, 2))
+        pygame.draw.rect(surface, (67, 25, 38, 255), (12, 21, 3, 6))
+        pygame.draw.rect(surface, (67, 25, 38, 255), (20, 21, 3, 6))
+        pygame.draw.line(surface, (205, 100, 79, 255), (13, 16), (20, 18), 1)
+        pygame.draw.line(surface, (205, 100, 79, 255), (15, 19), (21, 20), 1)
+        pygame.draw.line(surface, (121, 38, 50, 255), (8, 12), (12, 14), 1)
+
+    else:
+        pygame.draw.circle(surface, (170, 90, 110, 255), (16, 16), 9)
+        pygame.draw.circle(surface, (230, 170, 190, 255), (16, 16), 9, 2)
+
+    return _scale_pixel_art(surface, size)
+
+
 def get_enemy_sprite(etype, size=None):
     """Спрайт врага по типу (русское или латинское имя из ENEMY_TYPES).
 
     Нет файла или типа — None: рисующий код рисует старый кружок (фолбэк).
     """
     e = (etype or "").lower()
+    kind = None
+    if "seer" in e or "провидец" in e:
+        kind = "seer"
+    elif "hel" in e or "хель" in e:
+        kind = "hel"
+    elif "wolf" in e or "волк" in e:
+        kind = "wolf"
+    elif "draugr" in e or "драугр" in e:
+        kind = "draugr"
+    elif "troll" in e or "тролль" in e:
+        kind = "troll"
+    elif "dragon" in e or "дракон" in e:
+        kind = "dragon"
+
+    if kind:
+        key = ("procedural_enemy", kind, tuple(size) if size else None)
+        if key not in _cache:
+            _cache[key] = _draw_enemy_pixel_art(kind, size or (32, 32))
+        return _cache[key]
     if "seer" in e or "провидец" in e:
         key = ("generated_seer", tuple(size) if size else None)
         if key not in _cache:

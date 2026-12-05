@@ -80,6 +80,7 @@ class Enemy:
         self.poison_source_type = None    # "rune" или "recipe"
         self.poison_source_key = None     # "Эйваз" или "jormungandr"       
         self.stun_timer = 0
+        self.hit_flash_timer = 0
         self.frozen = False              # флаг заморозки
         self.frozen_timer = 0            # таймер заморозки
         # Аура Фимбулвинтера (отдельно от снаряда)
@@ -105,6 +106,8 @@ class Enemy:
             amount *= self.mark_damage_factor
         dealt = min(self.hp, max(0, amount))
         self.hp -= dealt
+        if dealt > 0:
+            self.hit_flash_timer = 5
         return dealt
 
     def _current_cell(self):
@@ -224,6 +227,9 @@ class Enemy:
         Возвращает False, если враг дошёл до таверны.
         """
         # Тик яда
+        if self.hit_flash_timer > 0:
+            self.hit_flash_timer -= game_speed
+
         if self.poison_timer > 0:
             self.poison_timer -= game_speed
             if self.hp <= 0:
