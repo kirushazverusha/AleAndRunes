@@ -22,7 +22,8 @@ class Enemy:
     Может быть замедлен, отравлен, оглушён.
     """
 
-    def __init__(self, enemy_type_key, placed_runes):
+    def __init__(self, enemy_type_key, placed_runes, wave_num=1):
+
         """
         enemy_type_key — ключ из ENEMY_TYPES ("draugr", "wolf", ...)
         placed_runes — текущий словарь рун на поле (для BFS-пути)
@@ -45,6 +46,12 @@ class Enemy:
         # Скорость
         self.base_speed = data["speed"]
         self.speed = data["speed"]
+
+        # Здоровье (+10% от предыдущего значения за каждую волну)
+        hp_multiplier = 1.1 ** max(0, wave_num - 1)
+        scaled_hp = round(data["hp"] * hp_multiplier)
+        self.hp = scaled_hp
+        self.max_hp = scaled_hp
 
         # Здоровье
         self.hp = data["hp"]
