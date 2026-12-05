@@ -16,15 +16,15 @@ BOSS_TYPES = {"hel", "dragon", "jotun"}
 # Формат [(враг, кол-во)] -> враги выйдут строго в указанном порядке.
 
 WAVE_CONFIG = {
-    1: {"draugr": 1},                       # Только 4 драугра
-    2: {"draugr": 1},
-    3: {"draugr": 1},
-    4: {"draugr": 1},
-    5: {"draugr": 1},
-    6: {"draugr": 1},
-    7: {"draugr": 1},
-    8: {"draugr": 1},
-    9: {"draugr": 1},
+    1: {"dragon": 1},                       # Только 4 драугра
+    2: {"dragon": 1},
+    3: {"dragon": 1},
+    4: {"dragon": 1},
+    5: {"dragon": 1},
+    6: {"dragon": 1},
+    7: {"dragon": 1},
+    8: {"dragon": 1},
+    9: {"dragon": 1},
     10: {"dragon": 1},
                                                   # Только 5 волков
     
