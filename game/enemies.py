@@ -70,6 +70,11 @@ class Enemy:
 
         # Живой?
         self.alive = True
+        self.animation_state = "idle"
+        self.animation_frame = 0
+        self.animation_timer = 0
+        self.walk_timer = 0
+        self.death_timer = 0
 
         # Эффекты
         self.slow_timer = 0
@@ -108,7 +113,21 @@ class Enemy:
         self.hp -= dealt
         if dealt > 0:
             self.hit_flash_timer = 5
+            if self.hp > 0:
+                self.animation_state = "hit"
+                self.animation_timer = 6
+            else:
+                self.start_death()
         return dealt
+
+    def start_death(self):
+        """Запускает короткую анимацию смерти перед удалением врага."""
+        if self.death_timer > 0:
+            return
+        self.alive = False
+        self.animation_state = "death"
+        self.animation_frame = 0
+        self.death_timer = 18
 
     def _current_cell(self):
         """Возвращает текущую клетку врага (по позиции)."""
@@ -227,6 +246,17 @@ class Enemy:
         Возвращает False, если враг дошёл до таверны.
         """
         # Тик яда
+        if not self.alive:
+            if self.death_timer > 0:
+                self.death_timer -= game_speed
+                self.animation_frame = min(2, int((18 - self.death_timer) / 6))
+                return True
+            return False
+
+        if self.animation_timer > 0:
+            self.animation_timer -= game_speed
+            if self.animation_timer <= 0:
+                self.animation_state = "idle"
         if self.hit_flash_timer > 0:
             self.hit_flash_timer -= game_speed
 
@@ -312,6 +342,10 @@ class Enemy:
                 if placed_runes is not None:
                     self.find_path(placed_runes)
         else:
+            if self.animation_state != "hit":
+                self.animation_state = "walk"
+                self.walk_timer = (self.walk_timer + game_speed) % 18
+                self.animation_frame = int(self.walk_timer // 9)
             self.x += dx / dist * step
             self.y += dy / dist * step
 

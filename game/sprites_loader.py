@@ -87,7 +87,7 @@ def _scale_pixel_art(surface, size):
     return pygame.transform.scale(surface, size) if size else surface
 
 
-def _draw_enemy_pixel_art(kind, size):
+def _draw_enemy_pixel_art(kind, size, animation="idle", frame=0):
     """Процедурные силуэты врагов в общей пиксельной стилистике."""
     surface = pygame.Surface((32, 32), pygame.SRCALPHA)
     pygame.draw.ellipse(surface, (8, 10, 18, 130), (5, 25, 22, 5))
@@ -117,13 +117,24 @@ def _draw_enemy_pixel_art(kind, size):
         pygame.draw.rect(surface, rust, (15, 17, 3, 5))
         pygame.draw.rect(surface, bone, (6, 14, 4, 10))
         pygame.draw.rect(surface, bone, (23, 14, 4, 10))
-        pygame.draw.rect(surface, shadow, (11, 24, 4, 4))
-        pygame.draw.rect(surface, shadow, (19, 24, 4, 4))
+        leg_shift = 1 if animation == "walk" and frame == 1 else 0
+        pygame.draw.rect(surface, shadow, (11 + leg_shift, 24, 4, 4))
+        pygame.draw.rect(surface, shadow, (19 - leg_shift, 24, 4, 4))
         pygame.draw.line(surface, (186, 202, 202, 255), (10, 6), (22, 6), 2)
         pygame.draw.line(surface, (176, 191, 194, 255), (12, 18), (21, 18), 1)
         pygame.draw.line(surface, (176, 191, 194, 255), (13, 20), (20, 20), 1)
         pygame.draw.rect(surface, (83, 46, 45, 255), (9, 22, 14, 2))
         pygame.draw.line(surface, (35, 44, 53, 255), (24, 17), (28, 25), 1)
+        if animation == "walk":
+            pygame.draw.line(surface, (176, 191, 194, 255),
+                             (7, 16 + leg_shift), (5, 23 - leg_shift), 2)
+        elif animation == "hit":
+            pygame.draw.line(surface, (255, 108, 78, 255), (8, 8), (24, 24), 2)
+            pygame.draw.rect(surface, (255, 225, 160, 255), (12, 10, 3, 2))
+        elif animation == "death":
+            pygame.draw.line(surface, (112, 42, 48, 255), (5, 7), (27, 26), 2)
+            pygame.draw.line(surface, (112, 42, 48, 255), (26, 7), (7, 25), 1)
+            pygame.draw.rect(surface, (55, 39, 45, 255), (9, 25, 14, 2))
 
     elif kind == "troll":
         skin, dark, stone = (82, 125, 79, 255), (39, 66, 52, 255), (118, 130, 116, 255)
@@ -184,11 +195,52 @@ def _draw_enemy_pixel_art(kind, size):
         pygame.draw.circle(surface, (170, 90, 110, 255), (16, 16), 9)
         pygame.draw.circle(surface, (230, 170, 190, 255), (16, 16), 9, 2)
 
+    if kind != "draugr":
+        if animation == "walk":
+            step = 1 if frame else -1
+            if kind == "wolf":
+                pygame.draw.line(surface, (182, 205, 225, 220),
+                                 (7, 26 + step), (2, 27 - step), 1)
+                pygame.draw.line(surface, (182, 205, 225, 220),
+                                 (22, 26 - step), (29, 27 + step), 1)
+            elif kind == "troll":
+                pygame.draw.rect(surface, (46, 74, 57, 255), (10 + step, 27, 4, 2))
+                pygame.draw.rect(surface, (46, 74, 57, 255), (18 - step, 27, 4, 2))
+            elif kind == "seer":
+                pygame.draw.line(surface, (189, 134, 245, 220),
+                                 (11, 25 + step), (8, 29 - step), 1)
+                pygame.draw.line(surface, (189, 134, 245, 220),
+                                 (21, 25 - step), (24, 29 + step), 1)
+            elif kind == "hel":
+                pygame.draw.line(surface, (224, 172, 245, 220),
+                                 (10, 25 + step), (7, 29 - step), 1)
+                pygame.draw.line(surface, (224, 172, 245, 220),
+                                 (22, 25 - step), (25, 29 + step), 1)
+            elif kind == "dragon":
+                pygame.draw.line(surface, (197, 90, 77, 255),
+                                 (8, 12 + step), (4, 7 - step), 1)
+                pygame.draw.line(surface, (197, 90, 77, 255),
+                                 (22, 12 - step), (27, 7 + step), 1)
+        elif animation == "hit":
+            hit_color = {
+                "wolf": (255, 182, 120, 255),
+                "troll": (255, 205, 116, 255),
+                "seer": (242, 171, 255, 255),
+                "hel": (255, 232, 150, 255),
+                "dragon": (255, 130, 80, 255),
+            }.get(kind, (255, 180, 120, 255))
+            pygame.draw.line(surface, hit_color, (7, 7), (25, 25), 2)
+            pygame.draw.circle(surface, (255, 248, 210, 255), (16, 16), 3, 1)
+        elif animation == "death":
+            pygame.draw.line(surface, (126, 40, 52, 255), (5, 6), (27, 26), 2)
+            pygame.draw.line(surface, (126, 40, 52, 255), (26, 7), (6, 25), 1)
+
     return _scale_pixel_art(surface, size)
 
 
-def _draw_tower_pixel_art(kind, size):
+def _draw_tower_pixel_art(kind, size, level=1):
     """Пиксельный силуэт башни: форма подсказывает её тип ещё до атаки."""
+    level = max(1, min(5, int(level)))
     surface = pygame.Surface((32, 32), pygame.SRCALPHA)
     pygame.draw.ellipse(surface, (8, 10, 18, 150), (4, 26, 24, 4))
     pygame.draw.rect(surface, (45, 37, 45, 255), (6, 22, 20, 6))
@@ -240,14 +292,64 @@ def _draw_tower_pixel_art(kind, size):
         pygame.draw.polygon(surface, (190, 110, 230, 255), [(16, 8), (19, 14), (23, 16), (18, 18), (16, 24), (14, 18), (9, 16), (14, 14)])
         pygame.draw.circle(surface, (255, 210, 255, 255), (16, 16), 3, 1)
         pygame.draw.rect(surface, (255, 210, 255, 255), (15, 15, 2, 2))
+    elif kind == "mjoelnir":
+        pygame.draw.rect(surface, (91, 67, 45, 255), (10, 11, 12, 14))
+        pygame.draw.rect(surface, (255, 201, 72, 255), (13, 7, 6, 8))
+        pygame.draw.rect(surface, (255, 244, 157, 255), (19, 9, 8, 4))
+        pygame.draw.line(surface, (255, 244, 157, 255), (16, 15), (16, 23), 2)
+    elif kind == "fimbulwinter":
+        pygame.draw.polygon(surface, (45, 80, 125, 255), [(7, 24), (11, 7), (16, 2), (21, 7), (25, 24)])
+        pygame.draw.polygon(surface, (150, 225, 255, 255), [(12, 22), (16, 6), (20, 22)])
+        pygame.draw.line(surface, (240, 255, 255, 255), (16, 5), (16, 21), 2)
+        pygame.draw.circle(surface, (100, 190, 255, 255), (8, 13), 2)
+        pygame.draw.circle(surface, (100, 190, 255, 255), (24, 13), 2)
+    elif kind == "jormungandr":
+        pygame.draw.circle(surface, (52, 98, 56, 255), (16, 16), 10, 4)
+        pygame.draw.circle(surface, (125, 225, 105, 255), (16, 16), 6, 2)
+        pygame.draw.circle(surface, (225, 255, 160, 255), (16, 12), 2)
+        pygame.draw.rect(surface, (45, 83, 49, 255), (13, 21, 6, 5))
+    elif kind == "gridrvel":
+        pygame.draw.rect(surface, (63, 38, 90, 255), (9, 9, 14, 16))
+        pygame.draw.polygon(surface, (194, 110, 242, 255), [(16, 3), (20, 11), (27, 16), (20, 20), (16, 28), (12, 20), (5, 16), (12, 11)])
+        pygame.draw.circle(surface, (255, 224, 255, 255), (16, 16), 4)
+    elif kind == "plasma":
+        pygame.draw.polygon(surface, (92, 40, 100, 255), [(8, 24), (11, 9), (16, 4), (21, 9), (24, 24)])
+        pygame.draw.circle(surface, (255, 105, 225, 255), (16, 15), 7)
+        pygame.draw.circle(surface, (255, 229, 255, 255), (16, 15), 3)
+        pygame.draw.line(surface, (255, 170, 240, 255), (8, 11), (24, 20), 1)
+    elif kind == "squall":
+        pygame.draw.rect(surface, (91, 79, 45, 255), (11, 11, 10, 14))
+        pygame.draw.polygon(surface, (246, 245, 148, 255), [(4, 17), (13, 13), (8, 8), (16, 12), (24, 8), (19, 15), (28, 17), (19, 19), (24, 26), (16, 21), (8, 26), (13, 19)])
+        pygame.draw.circle(surface, (255, 255, 220, 255), (16, 16), 3)
+    elif kind == "fire_shield":
+        pygame.draw.rect(surface, (98, 56, 38, 255), (10, 9, 12, 16))
+        pygame.draw.circle(surface, (255, 111, 44, 255), (16, 14), 8, 3)
+        pygame.draw.polygon(surface, (255, 226, 99, 255), [(16, 4), (20, 15), (16, 25), (12, 15)])
+        pygame.draw.circle(surface, (255, 245, 170, 255), (16, 14), 3)
     else:
         pygame.draw.polygon(surface, (90, 75, 100, 255), [(9, 24), (11, 10), (16, 5), (21, 10), (23, 24)])
         pygame.draw.circle(surface, (220, 190, 120, 255), (16, 15), 4)
 
+    tier_color = (205, 178, 107, 255)
+    for index in range(level - 1):
+        px = 9 + index * 5
+        pygame.draw.rect(surface, tier_color, (px, 27, 3, 2))
+    if level >= 2:
+        pygame.draw.rect(surface, tier_color, (5, 20, 3, 4))
+        pygame.draw.rect(surface, tier_color, (24, 20, 3, 4))
+    if level >= 3:
+        pygame.draw.circle(surface, tier_color, (16, 4), 2, 1)
+    if level >= 4:
+        pygame.draw.line(surface, (242, 220, 145, 255), (6, 7), (10, 11), 1)
+        pygame.draw.line(surface, (242, 220, 145, 255), (22, 11), (26, 7), 1)
+    if level >= 5:
+        pygame.draw.circle(surface, (255, 241, 166, 255), (5, 10), 2)
+        pygame.draw.circle(surface, (255, 241, 166, 255), (27, 10), 2)
+
     return _scale_pixel_art(surface, size)
 
 
-def get_tower_sprite(tower_key, size=None):
+def get_tower_sprite(tower_key, size=None, level=1):
     """Возвращает уникальную башню для руны или рецепта."""
     key_text = (tower_key or "").lower()
     kinds = {
@@ -258,10 +360,10 @@ def get_tower_sprite(tower_key, size=None):
         "альгиз": "algiz", "algiz": "algiz",
         "stonebreaker": "stonebreaker", "ice_hammer": "ice_hammer",
         "fenrir_hunt": "fenrir_hunt", "rune_mark": "rune_mark",
-        "mjoelnir": "sowilo", "squall": "sowilo",
-        "fimbulwinter": "isa", "jormungandr": "eihwaz",
-        "gridrvel": "algiz", "plasma": "rune_mark",
-        "fire_shield": "stonebreaker",
+        "mjoelnir": "mjoelnir", "squall": "squall",
+        "fimbulwinter": "fimbulwinter", "jormungandr": "jormungandr",
+        "gridrvel": "gridrvel", "plasma": "plasma",
+        "fire_shield": "fire_shield",
     }
     rune_file = next(
         (filename for name, filename in RUNE_SPRITE_FILES.items()
@@ -276,13 +378,15 @@ def get_tower_sprite(tower_key, size=None):
         "algiz.png": "algiz",
     }.get(rune_file)
     kind = rune_kind or kinds.get(key_text, "recipe")
-    cache_key = ("tower", kind, tuple(size) if size else None)
+    cache_key = ("tower", kind, int(level), tuple(size) if size else None)
     if cache_key not in _cache:
-        _cache[cache_key] = _draw_tower_pixel_art(kind, size or (56, 56))
+        _cache[cache_key] = _draw_tower_pixel_art(
+            kind, size or (56, 56), level
+        )
     return _cache[cache_key]
 
 
-def get_enemy_sprite(etype, size=None):
+def get_enemy_sprite(etype, size=None, animation="idle", frame=0):
     """Спрайт врага по типу (русское или латинское имя из ENEMY_TYPES).
 
     Нет файла или типа — None: рисующий код рисует старый кружок (фолбэк).
@@ -303,9 +407,14 @@ def get_enemy_sprite(etype, size=None):
         kind = "dragon"
 
     if kind:
-        key = ("procedural_enemy", kind, tuple(size) if size else None)
+        sprite_animation = animation
+        sprite_frame = frame
+        key = ("procedural_enemy", kind, sprite_animation,
+               sprite_frame, tuple(size) if size else None)
         if key not in _cache:
-            _cache[key] = _draw_enemy_pixel_art(kind, size or (32, 32))
+            _cache[key] = _draw_enemy_pixel_art(
+                kind, size or (32, 32), sprite_animation, sprite_frame
+            )
         return _cache[key]
     if "seer" in e or "провидец" in e:
         key = ("generated_seer", tuple(size) if size else None)

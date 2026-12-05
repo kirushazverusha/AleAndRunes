@@ -1,5 +1,115 @@
 # PROJECT: 2D TOWER DEFENSE
 
+## Visual Identity — Nordic Dark Fantasy
+
+### Core Concept
+
+The game is a 2D Nordic Dark Fantasy Tower Defense.
+
+The world is inspired by:
+- Norse mythology.
+- Viking culture.
+- Scandinavian medieval architecture.
+- Nordic folklore.
+- Dark fantasy creatures.
+- Ancient runic magic.
+
+The visual direction must feel like a dark,
+atmospheric Viking fantasy world.
+
+### Camera and Perspective
+
+- Strict top-down 2D perspective.
+- No isometric perspective.
+- No side-view character sprites.
+- Consistent object orientation.
+- Consistent lighting and shadows.
+
+### Art Style
+
+- High-detail hand-painted 2D game art.
+- Dark Nordic fantasy atmosphere.
+- Detailed materials and textures.
+- Strong recognizable silhouettes.
+- Professional indie game quality.
+
+### Environment
+
+Use Nordic environments:
+- Snow-covered forests.
+- Frozen lakes and rivers.
+- Rocky mountains.
+- Viking settlements.
+- Wooden longhouses.
+- Ancient stone circles.
+- Burial mounds.
+- Ruined fortresses.
+- Cursed forests.
+
+### Materials
+
+Preferred materials:
+- Dark aged wood.
+- Weathered iron.
+- Steel.
+- Leather.
+- Fur.
+- Stone.
+- Snow and ice.
+- Bone.
+- Ancient carved runestones.
+
+### Color Palette
+
+- Deep navy and charcoal.
+- Cold grey.
+- Muted pine green.
+- Snow white.
+- Dark blood red.
+- Warm fire orange.
+- Rune cyan and turquoise.
+- Muted antique gold.
+
+### Enemies
+
+Preferred enemy designs:
+- Draugr.
+- Viking Berserkers.
+- Undead warriors.
+- Frost Wolves.
+- Trolls.
+- Rune Witches.
+- Frost Giants.
+- Jotunn bosses.
+
+### Towers
+
+Preferred tower designs:
+- Viking Archer Towers.
+- Ballista Towers.
+- Rune Towers.
+- Frost Shrines.
+- Fire Braziers.
+- Seidr Towers.
+
+Tower designs should combine Nordic architecture,
+wood, stone, iron and magical runes.
+
+### Visual Restrictions
+
+- No generic medieval European castle aesthetic.
+- No bright cartoon fantasy.
+- No sci-fi elements.
+- No modern weapons.
+- No random mixture of historical cultures.
+- No inconsistent perspectives.
+- No pixel art.
+- No generic fantasy assets that conflict
+  with Nordic visual identity.
+
+All newly generated assets must follow
+the established Nordic Dark Fantasy direction.
+
 ## Project context
 
 - Genre: Tower Defense

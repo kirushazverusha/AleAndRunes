@@ -1087,8 +1087,15 @@ def update_logic(gs=None):
 
     for e in state["enemies"][:]:
         if not e.alive or e.hp <= 0:
-            sound.play("death", pygame.time.get_ticks())   # враг погиб — рык
-            e.alive = False
+            if (e.hp <= 0 and e.death_timer <= 0
+                    and e.animation_state != "death"):
+                e.start_death()
+            if e.death_timer > 0:
+                if not getattr(e, "death_sound_played", False):
+                    sound.play("death", pygame.time.get_ticks())
+                    e.death_sound_played = True
+                e.update(gs, state["placed_runes"])
+                continue
             state["enemies"].remove(e)
             continue
         poison_tick = e.get_poison_tick(gs)
@@ -1110,7 +1117,6 @@ def update_logic(gs=None):
                 )
             if e.hp <= 0:
                 e.alive = False
-                state["enemies"].remove(e)
                 continue
         reached = e.update(gs, state["placed_runes"])
         if not reached:
@@ -1432,14 +1438,14 @@ def draw_field():
 
         if data["type"] == "tower":
             color = RUNE_COLORS[data["rune"]]
-            spr = get_tower_sprite(data["rune"], (CELL - 8, CELL - 8))
+            lvl = data.get("level", 1)
+            spr = get_tower_sprite(data["rune"], (CELL - 8, CELL - 8), lvl)
             if spr:
                 screen.blit(spr, spr.get_rect(center=(cx, cy)))
             else:
                 pygame.draw.circle(screen, color, (cx, cy), radius)
                 pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius, 2)
 
-            lvl = data.get("level", 1)
             lvl_s = font_lvl.render(str(lvl), True, (255, 255, 255))
             badge_center = (cx + radius - 8, cy + radius - 8)
             pygame.draw.circle(screen, (28, 24, 34), badge_center, 10)
@@ -1564,12 +1570,22 @@ def draw_field():
 
             ex, ey = int(e.x), int(e.y)
             visual_size = max(48, min(82, int(getattr(e, "radius", 14) * 3.5)))
-            spr = get_enemy_sprite(etype, (visual_size, visual_size))
+            animation = getattr(e, "animation_state", "idle")
+            animation_frame = getattr(e, "animation_frame", 0)
+            spr = get_enemy_sprite(
+                etype, (visual_size, visual_size), animation, animation_frame
+            )
+            draw_y = ey
+            if animation == "death":
+                draw_y += int((18 - getattr(e, "death_timer", 0)) * 1.5)
+                spr = spr.copy() if spr else None
+                if spr:
+                    spr.set_alpha(max(40, int(255 * e.death_timer / 18)))
             pygame.draw.ellipse(screen, (24, 25, 34),
-                                (ex - visual_size // 3, ey + visual_size // 3,
+                                (ex - visual_size // 3, draw_y + visual_size // 3,
                                  visual_size * 2 // 3, max(4, visual_size // 8)))
             if spr:
-                screen.blit(spr, spr.get_rect(center=(ex, ey)))
+                screen.blit(spr, spr.get_rect(center=(ex, draw_y)))
             else:
                 # Заглушка для врагов без спрайта (draugr, troll, dragon)
                 r = CELL // 2 - 6
