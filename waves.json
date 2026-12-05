@@ -1,6 +1,6 @@
 {
-  "1": {"draugr": 5},
-  "2": {"wolf": 8},
+  "1": {"draugr": 10},
+  "2": {"wolf": 15},
   "3": {"draugr": 8, "wolf": 5},
   "4": {"wolf": 9, "troll": 2, "seer": 5},
   "5": {"draugr": 9, "troll": 3, "seer": 5},
