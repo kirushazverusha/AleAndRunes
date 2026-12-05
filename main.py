@@ -35,10 +35,11 @@ from game.config import (
     COLOR_BG, COLOR_TAVERN, COLOR_TAVERN_ROOF,
     COLOR_SPAWN, COLOR_WALL, COLOR_WALL_BORDER,
     COLOR_HIGHLIGHT, COLOR_TEXT,
-    CHECKPOINTS,WAVES,
+    CHECKPOINTS,
     UPGRADES,
     get_font,
 )
+from game.waves.waves_setup import BOSS_TYPES, WAVE_CONFIG
 
 from game.runes import (
     generate_hand,
@@ -59,6 +60,7 @@ from game.logic import (
     can_start_wave,
     create_recipe_tower,
 )
+from game.cards.cards_logic import show_cards, pick_card
 
 from ui import ui
 from game import save
@@ -313,97 +315,6 @@ def make_initial_state():
 state = make_initial_state()
 state["hand_runes"] = []
 state["game_mode"] = MODE_PREPARE
-
-
-# ============================================================
-#  КАРТОЧКИ БОНУСОВ
-# ============================================================
-def _card_delta(st, key, requested, cap):
-    bonuses = st.setdefault("card_bonuses", {})
-    current = bonuses.get(key, 0)
-    delta = max(0, min(requested, cap - current))
-    bonuses[key] = current + delta
-    return delta
-
-
-def apply_damage_boost(st, amount=3):
-    delta = _card_delta(st, "damage_percent", amount, 15)
-    # Усиливаем руны
-    for rune_type in st["rune_stats"]:
-        for lvl in st["rune_stats"][rune_type]:
-            stats = st["rune_stats"][rune_type][lvl]
-            if "damage" in stats:
-                stats["damage"] = max(1, int(stats["damage"] * (1 + delta / 100)))
-    # Усиливаем рецепты (они в state["recipe_stats"])
-    if "recipe_stats" in st:
-        for rkey in st["recipe_stats"]:
-            if "damage" in st["recipe_stats"][rkey]:
-                st["recipe_stats"][rkey]["damage"] = max(
-                    1, int(st["recipe_stats"][rkey]["damage"] * (1 + delta / 100))
-                )
-
-def apply_range_boost(st, amount=0.2):
-    delta = _card_delta(st, "range", amount, 0.6)
-    for rune_type in st["rune_stats"]:
-        for lvl in st["rune_stats"][rune_type]:
-            stats = st["rune_stats"][rune_type][lvl]
-            if "range" in stats:
-                stats["range"] += delta
-    for recipe in st.get("recipe_stats", {}).values():
-        if "range" in recipe:
-            recipe["range"] += delta
-
-
-def apply_speed_boost(st, amount=4):
-    delta = _card_delta(st, "speed_percent", amount, 20)
-    multiplier = 1 + delta / 100
-    for rune_type in st["rune_stats"]:
-        for lvl in st["rune_stats"][rune_type]:
-            stats = st["rune_stats"][rune_type][lvl]
-            if "attack_speed" in stats:
-                stats["attack_speed"] *= multiplier
-    for recipe in st.get("recipe_stats", {}).values():
-        if "attack_speed" in recipe:
-            recipe["attack_speed"] *= multiplier
-
-
-def apply_tavern_heal(st, amount=15):
-    st["tavern_hp"] = min(st["max_tavern_hp"], st["tavern_hp"] + amount)
-
-
-def apply_tavern_regen(st, amount=2):
-    delta = _card_delta(st, "tavern_regen", amount, 6)
-    st["tavern_regen"] += delta
-
-
-def apply_max_hp(st, amount=10):
-    delta = _card_delta(st, "max_hp", amount, 30)
-    st["max_tavern_hp"] = min(999, st["max_tavern_hp"] + delta)
-    st["tavern_hp"] += delta
-
-
-CARDS_POOL = [
-    ("Ярость Уруза",    "+3% урона всем башням (лимит +15%)", apply_damage_boost,  "permanent", 3),
-    ("Взор Хеймдалля",  "+0.2 к радиусу башен (лимит +0.6)", apply_range_boost,   "permanent", 0.2),
-    ("Скорость Совело", "+4% к скорости атаки (лимит +20%)", apply_speed_boost,   "permanent", 4),
-    ("Милость Фрейи",   "+15 HP таверны",                   apply_tavern_heal,   "instant",   15),
-    ("Стойкость Асов",  "+2 HP регена после волны (лимит +6)", apply_tavern_regen,  "permanent", 2),
-    ("Щит Валгаллы",    "+10 к макс. HP таверны (лимит +30)", apply_max_hp,        "permanent", 10),
-]
-
-
-def show_cards():
-    state["active_cards"] = random.sample(CARDS_POOL, 3)
-    state["game_mode"] = MODE_CARD_SELECT
-
-
-def pick_card(index):
-    if 0 <= index < len(state["active_cards"]):
-        name, desc, func, ctype, amount = state["active_cards"][index]
-        func(state, amount)
-        print(f"Выбрана карта: {name} — {desc}")
-    state["game_mode"] = MODE_PLAYING
-
 
 # ============================================================
 #  СТАТИСТИКА
@@ -845,7 +756,7 @@ def handle_click(event):
     # --- Карточки ---
     if mode == MODE_CARD_SELECT:
         if event.button == 1 and state["hovered_card"] >= 0:
-            pick_card(state["hovered_card"])
+            pick_card(state, state["hovered_card"])
         return None
 
     # --- Книга рецептов ---
@@ -1289,27 +1200,31 @@ def update_logic(gs=None):
             state["selected_rune_index"] = -1
             state["walls_placed"] = 0
             state["tower_placed"] = False
-            show_cards()
+            show_cards(state)
 
 # ============================================================
 #  ПОМОЩНИКИ UX
 # ============================================================
 def build_next_wave_text():
-    """Состав следующей волны: «драугр ×8, волк ×4» или «БОСС: …»."""
+    """Состав следующей волны из game/waves/waves_setup.py."""
     next_num = state["wave_number"] + 1
-    if next_num > MAX_WAVES or next_num not in WAVES:
+    if next_num > MAX_WAVES or next_num not in WAVE_CONFIG:
         return ""
+    
+    wave_data = WAVE_CONFIG[next_num]
+    items = wave_data if isinstance(wave_data, list) else list(wave_data.items())
+
     parts = []
-    boss = None
-    for etype, cnt in WAVES[next_num].items():
-        if etype in ("hel", "dragon", "jotun"):
-            boss = etype
+    bosses = []
+    for etype, cnt in items:
+        info = ENEMY_TYPES.get(etype, {})
+        name = info.get("name", etype)
+        if etype in BOSS_TYPES:
+            bosses.append(f"БОСС: {name}" + (f" ×{cnt}" if cnt > 1 else ""))
         else:
-            info = ENEMY_TYPES.get(etype, {})
-            parts.append(f"{info.get('name', etype)} ×{cnt}")
-    if boss:
-        parts.append(f"БОСС: {ENEMY_TYPES.get(boss, {}).get('name', boss)}")
-    return ", ".join(parts)
+            parts.append(f"{name} ×{cnt}")
+            
+    return ", ".join(bosses + parts)
 
 
 def _hand_slot_rects():

@@ -1,3 +1,6 @@
+# cards/cards_logic.py Тут теперь логика карточек
+# waves/waves_setup.py Тут теперь строятся волны
+
 # Настройка врагов и роста сложности
 
 Основные параметры врагов находятся в [../enemies.json](../enemies.json), составы волн — в [../waves.json](../waves.json), а общий рост характеристик — в [../game/config.py](../game/config.py).
