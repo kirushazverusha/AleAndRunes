@@ -146,7 +146,7 @@ class Enemy:
         self.alive = False
         self.animation_state = "death"
         self.animation_frame = 0
-        self.death_timer = 18
+        self.death_timer = 24
 
     def _current_cell(self):
         """Возвращает текущую клетку врага (по позиции)."""
@@ -281,14 +281,17 @@ class Enemy:
                 on_enemy_death(self, _spawn_minion)
             if self.death_timer > 0:
                 self.death_timer -= game_speed
-                self.animation_frame = min(2, int((18 - self.death_timer) / 6))
+                self.animation_frame = min(3, int((24 - self.death_timer) / 6))
                 return True
             return False
 
         if self.animation_timer > 0:
             self.animation_timer -= game_speed
+            if self.animation_state == "hit":
+                self.animation_frame = min(3, int((6 - max(0, self.animation_timer)) / 2))
             if self.animation_timer <= 0:
                 self.animation_state = "idle"
+                self.animation_frame = 0
         if self.hit_flash_timer > 0:
             self.hit_flash_timer -= game_speed
 
@@ -385,8 +388,8 @@ class Enemy:
         else:
             if self.animation_state != "hit":
                 self.animation_state = "walk"
-                self.walk_timer = (self.walk_timer + game_speed) % 18
-                self.animation_frame = int(self.walk_timer // 9)
+                self.walk_timer = (self.walk_timer + game_speed) % 24
+                self.animation_frame = int(self.walk_timer // 6)
             self.x += dx / dist * step
             self.y += dy / dist * step
 

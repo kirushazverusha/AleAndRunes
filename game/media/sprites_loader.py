@@ -157,7 +157,6 @@ def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
     elif animation == "death":
         angle = -8 * min(2, int(frame))
         rotated = pygame.transform.rotate(base, angle)
-        rotated.set_alpha(max(70, 255 - 80 * min(2, int(frame))))
         surface.blit(rotated, rotated.get_rect(center=(target[0] // 2, target[1] // 2)))
         return surface
 

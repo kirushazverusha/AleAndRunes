@@ -185,7 +185,13 @@ def draw_field(screen, state):
         try:
             etype = getattr(e, "type_key", "") or getattr(e, "name", "")
             ex, ey = int(e.x), int(e.y)
-            visual_size = max(90, min(180, int(getattr(e, "radius", 14) * 7.0)))
+            etype_key = str(etype).lower()
+            is_boss_visual = getattr(e, "is_boss", False) or any(
+                boss_name in etype_key
+                for boss_name in ("hel", "хель", "dragon", "дракон", "jotun", "йотун")
+            )
+            size_factor = 5.8 if is_boss_visual else 7.0
+            visual_size = max(90, min(180, int(getattr(e, "radius", 14) * size_factor)))
             animation = getattr(e, "animation_state", "idle")
             animation_frame = getattr(e, "animation_frame", 0)
             spr = get_enemy_sprite(
@@ -193,11 +199,6 @@ def draw_field(screen, state):
                 getattr(e, "facing", -1)
             )
             draw_y = ey
-            if animation == "death":
-                draw_y += int((18 - getattr(e, "death_timer", 0)) * 1.5)
-                if spr:
-                    spr = spr.copy()
-                    spr.set_alpha(max(40, int(255 * e.death_timer / 18)))
 
             pygame.draw.ellipse(screen, (24, 25, 34),
                                 (ex - visual_size // 3, draw_y + visual_size // 3,
