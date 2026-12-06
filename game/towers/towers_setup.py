@@ -37,19 +37,18 @@ RUNE_STATS = {
         5: {"damage": 70,  "range": 2.7, "attack_speed": 1.40},
     },
     "Иса": {
-        # Аура: наносит damage магического урона в секунду и замедляет врагов
-        1: {"damage": 8,  "range": 1.5, "attack_speed": 0, "slow_factor": 0.80},
-        2: {"damage": 12, "range": 1.8, "attack_speed": 0, "slow_factor": 0.70},
-        3: {"damage": 18, "range": 2.1, "attack_speed": 0, "slow_factor": 0.60},
-        4: {"damage": 25, "range": 2.4, "attack_speed": 0, "slow_factor": 0.50},
-        5: {"damage": 35, "range": 2.7, "attack_speed": 0, "slow_factor": 0.40},
+        1: {"damage": 8,  "range": 1.5, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.80, "aura_slow_factor": 0.80},
+        2: {"damage": 12, "range": 1.8, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.70, "aura_slow_factor": 0.70},
+        3: {"damage": 18, "range": 2.1, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.60, "aura_slow_factor": 0.60},
+        4: {"damage": 25, "range": 2.4, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.50, "aura_slow_factor": 0.50},
+        5: {"damage": 35, "range": 2.7, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.40, "aura_slow_factor": 0.40},
     },
     "Эйваз": {
-        1: {"damage": 6,  "range": 1.5, "attack_speed": 1.20, "poison_dps": 3},
-        2: {"damage": 9,  "range": 1.8, "attack_speed": 1.30, "poison_dps": 6},
-        3: {"damage": 14, "range": 2.1, "attack_speed": 1.40, "poison_dps": 11},
-        4: {"damage": 20, "range": 2.4, "attack_speed": 1.50, "poison_dps": 17},
-        5: {"damage": 30, "range": 2.7, "attack_speed": 1.60, "poison_dps": 25},
+        1: {"damage": 6,  "range": 1.5, "attack_speed": 1.20, "effect": "poison", "poison_dps": 3,  "poison_duration": 300},
+        2: {"damage": 9,  "range": 1.8, "attack_speed": 1.30, "effect": "poison", "poison_dps": 6,  "poison_duration": 300},
+        3: {"damage": 14, "range": 2.1, "attack_speed": 1.40, "effect": "poison", "poison_dps": 11, "poison_duration": 300},
+        4: {"damage": 20, "range": 2.4, "attack_speed": 1.50, "effect": "poison", "poison_dps": 17, "poison_duration": 300},
+        5: {"damage": 30, "range": 2.7, "attack_speed": 1.60, "effect": "poison", "poison_dps": 25, "poison_duration": 300},
     },
     "Совело": {
         1: {"damage": 8,  "range": 1.5, "attack_speed": 2.50},
@@ -59,13 +58,14 @@ RUNE_STATS = {
         5: {"damage": 38, "range": 2.7, "attack_speed": 3.80},
     },
     "Альгиз": {
-        1: {"range": 1.5, "aura_attack_speed": 0.05},
-        2: {"range": 1.8, "aura_attack_speed": 0.10},
-        3: {"range": 2.1, "aura_attack_speed": 0.15},
-        4: {"range": 2.4, "aura_attack_speed": 0.20},
-        5: {"range": 2.7, "aura_attack_speed": 0.25},
+        1: {"range": 1.5, "effect": "aura_speed", "aura_attack_speed": 0.05},
+        2: {"range": 1.8, "effect": "aura_speed", "aura_attack_speed": 0.10},
+        3: {"range": 2.1, "effect": "aura_speed", "aura_attack_speed": 0.15},
+        4: {"range": 2.4, "effect": "aura_speed", "aura_attack_speed": 0.20},
+        5: {"range": 2.7, "effect": "aura_speed", "aura_attack_speed": 0.25},
     },
 }
+
 
 RECIPES = {
     "mjoelnir": {
@@ -217,66 +217,40 @@ RECIPES = {
     },
 }
 
-EFFECT_NAMES = {
-    "chain_lightning": "Молния",
-    "aura_slow":       "Аура холода",
-    "poison":          "Яд",
-    "stun":            "Оглушение",
-    "slow":            "Замедление",
-    "splash":          "Урон по площади",
-    "aura_damage":     "Огненная аура",
-    "execute":         "Добивание",
-    "mark":            "Руническая метка",
-}
-
-EFFECT_DESCRIPTIONS = {
-    "chain_lightning": lambda r: (
-        f"Молния по {r.get('chain_count', 3)} врагам "
-        f"(откат {r.get('chain_falloff', [1.0, 0.6, 0.3])})"
-    ),
-    "aura_slow": lambda r: (
-        f"Аура холода: замедление ×{r.get('aura_slow_factor', 0.55)} "
-        f"и {r.get('damage', 20)} маг. урона/сек"
-    ),
-    "poison": lambda r: (
-        f"Яд {r.get('poison_dps', 10)}/сек (50% физ / 50% маг), "
-        f"длительность {r.get('poison_duration', 300) / 60:.1f} сек"
-    ),
-    "stun": lambda r: (
-        f"Оглушение на {r.get('stun_duration', 60) / 60:.1f} сек"
-    ),
-    "slow": lambda r: (
-        f"Замедление ×{r.get('slow_factor', 0.5)} "
-        f"на {r.get('slow_duration', 120) / 60:.1f} сек"
-    ),
-    "splash": lambda r: (
-        f"Урон по площади радиусом {r.get('splash_radius', 1.5)} клеток"
-    ),
-    "aura_damage": lambda r: (
-        f"Огненная аура: {r.get('damage', 10)} маг. урона/сек "
-        f"в радиусе {r.get('range', 2.2)} клеток"
-    ),
-    "execute": lambda r: (
-        f"Урон ×{r.get('execute_multiplier', 2.0)} по врагам ниже "
-        f"{r.get('execute_threshold', 0.35) * 100:.0f}% HP"
-    ),
-    "mark": lambda r: (
-        f"Метка: цель получает +{(r.get('mark_damage_factor', 1.2) - 1) * 100:.0f}% урона "
-        f"на {r.get('mark_duration', 180) / 60:.1f} сек"
-    ),
+# Единый реестр эффектов: ключ -> (название для карточки, функция уточнения)
+# Чтобы добавить новый эффект в UI, достаточно дописать сюда 1 строчку!
+EFFECT_REGISTRY = {
+    "stun":            ("стан",           lambda d: f"Оглушает цель на {d.get('stun_duration', 60) / 60:.1f} сек"),
+    "splash":          ("сплэш",          lambda d: f"Урон по площади в радиусе {d.get('splash_radius', 1.0)} кл."),
+    "poison":          ("яд",             lambda d: f"{d.get('poison_dps', 9)} урона/сек на {d.get('poison_duration', 200) / 60:.1f} сек"),
+    "slow":            ("замедление",     lambda d: f"Замедляет до ×{d.get('slow_factor', 0.6)} на {d.get('slow_duration', 90) / 60:.1f} сек"),
+    "aura_slow":       ("аура холода",    lambda d: f"Замедляет врагов в радиусе до ×{d.get('aura_slow_factor', 0.55)}"),
+    "aura_damage":     ("горение",        lambda d: f"Наносит {d.get('damage', 10)} маг. урона/сек вокруг себя"),
+    "aura_speed":      ("аура скорости",  lambda d: f"+{int(d.get('aura_attack_speed', 0) * 100)}% к скорострельности союзников"),
+    "execute":         ("добивание",      lambda d: f"Урон ×{d.get('execute_multiplier', 2.0)} по врагам ниже {int(d.get('execute_threshold', 0.35) * 100)}% HP"),
+    "mark":            ("метка",          lambda d: f"Враги в ауре получают +{int((d.get('mark_damage_factor', 1.2) - 1) * 100)}% урона"),
+    "chain_lightning": ("молния",         lambda d: f"Бьёт до {d.get('chain_count', 3)} врагов по цепочке"),
 }
 
 
-def get_effect_description(recipe):
-    effect = recipe.get("effect")
-    if effect and effect in EFFECT_DESCRIPTIONS:
-        name = EFFECT_NAMES.get(effect, effect)
-        return f"{name} — {EFFECT_DESCRIPTIONS[effect](recipe)}"
-    return "Обычный урон"
+def get_effect_ui_pair(stats_dict):
+    """Возвращает ('Особый эффект: <имя>', '<уточнение>') без единого if под каждый эффект."""
+    eff = stats_dict.get("effect")
+    if eff in EFFECT_REGISTRY:
+        short_name, detail_fn = EFFECT_REGISTRY[eff]
+        return f"Особый эффект: {short_name}", detail_fn(stats_dict)
+    return "Особый эффект: нет", "Обычная атака"
 
 
 def get_effect_short_name(recipe):
-    effect = recipe.get("effect")
-    if effect and effect in EFFECT_NAMES:
-        return EFFECT_NAMES[effect]
+    eff = recipe.get("effect")
+    return EFFECT_REGISTRY[eff][0].capitalize() if eff in EFFECT_REGISTRY else "Обычный урон"
+
+
+def get_effect_description(recipe):
+    eff = recipe.get("effect")
+    if eff in EFFECT_REGISTRY:
+        name, detail_fn = EFFECT_REGISTRY[eff]
+        return f"{name.capitalize()} — {detail_fn(recipe)}"
     return "Обычный урон"
+

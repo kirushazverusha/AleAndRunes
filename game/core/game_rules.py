@@ -16,7 +16,7 @@ START_MAX_WALLS = 5
 TAVERN_DAMAGE_PER_ENEMY = 10
 
 # ---------- ПРАВИЛА ПОСТРОЙКИ БАШЕН ----------
-STARTING_TOWERS_LIMIT = 2
+STARTING_TOWERS_LIMIT = 1
 TARGET_MODES = ["Авто", "Ближайший", "Сильнейший"]
 
 # ---------- СКЕЙЛИНГ ВРАГОВ ПО ВОЛНАМ ----------

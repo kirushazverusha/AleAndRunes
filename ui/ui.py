@@ -29,10 +29,10 @@ from game.core.config import (
     get_font,
 )
 from game.towers.towers_setup import (
-    RUNE_COLORS, RECIPES, RUNE_STATS, RUNE_EFFECTS,
-    EFFECT_NAMES, EFFECT_DESCRIPTIONS,
-    get_effect_description, get_effect_short_name,
+    RUNE_COLORS, RECIPES, RUNE_STATS, RUNE_EFFECTS, RUNE_COMBAT_PROPS,
+    get_effect_ui_pair, get_effect_description, get_effect_short_name,
 )
+
 from game.media.sprites_loader import get_rune_sprite, get_sprite
 from game.core.game_rules import TARGET_MODES
 
@@ -436,12 +436,8 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
 
     # Статус башни и стен — в самом низу панели
     status_y = HAND_Y + HAND_H - 80
-    if wave_number == 0:
-        tower_status = f"{min(tower_count, 2)}/2"
-        tower_label = "Башни до старта:"
-    else:
-        tower_status = "1/1" if tower_placed else "0/1"
-        tower_label = "Новая башня:"
+    tower_status = "1/1" if tower_placed else "0/1"
+    tower_label = "Башня до старта:" if wave_number == 0 else "Новая башня:"
     screen.blit(font_small.render(f"{tower_label} {tower_status}", True, COLOR_TEXT),
                 (HAND_X + 10, status_y))
     screen.blit(font_small.render(f"Стены: {walls_placed}/{MAX_WALLS}", True, COLOR_TEXT),
@@ -449,11 +445,8 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
 
     if wave_in_progress:
         hint = font_small.render("Волна идёт...", True, (255, 200, 100))
-    elif wave_number == 0:
-        hint = font_small.render(
-            f"Поставьте башни: {min(tower_count, 2)}/2",
-            True, (150, 255, 150) if tower_count >= 2 else COLOR_TEXT_DIM
-        )
+    elif tower_placed:
+        hint = font_small.render("Жми «Старт»!", True, (150, 255, 150))
     elif tower_placed:
         hint = font_small.render("Жми «Старт»!", True, (150, 255, 150))
     else:
@@ -1479,41 +1472,26 @@ def _wrap_small(text, width):
     return lines
 
 
+SCHOOL_LABELS = {
+    "physical": "Физический",
+    "magic":    "Магический",
+    "hybrid":   "50% физ / 50% маг",
+}
+
+MODE_LABELS = {
+    "projectile": "Снаряды",
+    "aura":       "Аура",
+}
+
+
 def _effect_text(obj_type, data, level_stats):
-    """(заголовок, описание) эффекта объекта — для зелёной зоны."""
+    """Возвращает ('Особый эффект: ...', 'Уточнение') из реестра EFFECT_REGISTRY."""
     if obj_type == "wall":
-        return "Стена", "Блокирует путь врагам"
+        return "Особый эффект: стена", "Блокирует путь врагам"
     if obj_type == "tower":
         st = level_stats[data["rune"]][data.get("level", 1)]
-        if "slow_factor" in st:
-            return "Замедление", f"Скорость врага падает до ×{st['slow_factor']}"
-        if "poison_dps" in st:
-            return "Яд", f"{st['poison_dps']} урона в секунду после попадания"
-        if "aura_attack_speed" in st:
-            return "Аура скорости", (f"+{int(st['aura_attack_speed'] * 100)}% "
-                                     f"к скорости соседних башен")
-        return "Урон", "Бьёт одиночные цели"
-    # recipe_tower
-    r = RECIPES[data["recipe"]]
-    eff = r.get("effect")
-    if eff == "aura_damage":
-        return "Огненная аура", f"{r['damage']} урона в секунду вокруг башни"
-    if eff == "chain_lightning":
-        return "Цепная молния", (f"Удар бьёт до {r.get('chain_count', 3)} врагов, "
-                                 f"урон гаснет по цепочке")
-    if eff == "aura_slow":
-        return "Замедление", (f"Аура: ×{r.get('aura_slow_factor', 0.7)} вокруг башни; "
-                              f"снаряд: ×{r.get('projectile_slow_factor', 0.6)}")
-    if eff == "poison":
-        return "Яд", f"{r.get('poison_dps', 9)} урона/сек, {r.get('poison_duration', 200)} кадров"
-    if eff == "stun":
-        return "Оглушение", f"Враг замирает на {r.get('stun_duration', 60)} кадров"
-    if eff == "slow":
-        return "Замедление", (f"×{r.get('slow_factor', 0.6)} на "
-                              f"{r.get('slow_duration', 90)} кадров")
-    return "Эффект", ""
-
-
+        return get_effect_ui_pair(st)
+    return get_effect_ui_pair(RECIPES[data["recipe"]])
 
 def draw_target_icon(screen, center, mode, color):
     """Своя картинка на каждый режим прицеливания."""
@@ -1619,48 +1597,67 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
     sy = py + INFO_HEADER_H
     pygame.draw.line(screen, (60, 60, 80), (px, py), (px + pw, py))
 
-    ry = sy + 14
-    BUFF_COLOR = (255, 220, 100)   # жёлтый — карты, мета, аура
-    stats = [] 
+    ry = sy + 10
+    BUFF_COLOR = (255, 220, 100)
+    stats = []
+    extra_rows = []
+
     if obj_type == "tower":
-        st = level_stats[data["rune"]][data.get("level", 1)]
-        base = RUNE_STATS[data["rune"]][data.get("level", 1)]
-        stats = []
+        rune = data["rune"]
+        st = level_stats[rune][data.get("level", 1)]
+        base = RUNE_STATS[rune][data.get("level", 1)]
+        props = RUNE_COMBAT_PROPS.get(rune, {})
+        mode = props.get("attack_mode", "projectile")
+        school = props.get("damage_school", "physical")
+
         if "damage" in st:
-            stats.append(("Урон", st["damage"], base.get("damage", 0), "add"))
-        stats.append(("Радиус", st.get("range", 0), base.get("range", 0), "add"))
-        if "attack_speed" in st:
-            stats.append(("Скор. атаки", st["attack_speed"],
-                          base.get("attack_speed", 0), "pct"))
+            dmg_lbl = "Урон/сек" if mode == "aura" else "Урон"
+            stats.append((dmg_lbl, st["damage"], base.get("damage", 0), "add"))
+
+        cur_spd = round(st.get("attack_speed", 0) * (1 + aura_bonus), 2)
+        base_spd = base.get("attack_speed", 0)
+        spd_val = "— (аура)" if mode == "aura" else cur_spd
+        stats.append(("Скорострельность", spd_val, base_spd, "pct"))
+
+        if rune != "Альгиз":
+            extra_rows.append(("Вид урона", SCHOOL_LABELS.get(school, school)))
+        extra_rows.append(("Вид атаки", MODE_LABELS.get(mode, mode)))
+
     elif obj_type == "recipe_tower":
         rs = (recipe_stats or {}).get(data["recipe"], RECIPES[data["recipe"]])
         base_r = RECIPES[data["recipe"]]
-        lbl = "Урон/сек" if rs.get("effect") == "aura_damage" else "Урон"
-        stats = [(lbl, rs["damage"], base_r["damage"], "add"),
-                 ("Радиус", rs["range"], base_r["range"], "add"),
-                 ("Скор. атаки", rs.get("attack_speed", 0),
-                  base_r.get("attack_speed", 0), "pct")]
+        mode = rs.get("attack_mode", "projectile")
+        school = rs.get("damage_school", "physical")
+
+        dmg_lbl = "Урон/сек" if mode == "aura" else "Урон"
+        stats.append((dmg_lbl, rs["damage"], base_r["damage"], "add"))
+
+        cur_spd = round(rs.get("attack_speed", 0) * (1 + aura_bonus), 2)
+        base_spd = base_r.get("attack_speed", 0)
+        spd_val = "— (аура)" if mode == "aura" else cur_spd
+        stats.append(("Скорострельность", spd_val, base_spd, "pct"))
+
+        extra_rows.append(("Вид урона", SCHOOL_LABELS.get(school, school)))
+        extra_rows.append(("Вид атаки", MODE_LABELS.get(mode, mode)))
 
     for label, val, base_val, kind in stats:
         screen.blit(font_small.render(label, True, COLOR_TEXT_DIM), (px + 16, ry))
         sv = font_small.render(str(val), True, COLOR_TEXT)
         screen.blit(sv, (px + pw - 16 - sv.get_width(), ry))
-        if abs(val - base_val) > 1e-9:
+        if isinstance(val, (int, float)) and abs(val - base_val) > 1e-9:
             if kind == "pct" and base_val:
                 delta_txt = f"{(val / base_val - 1) * 100:+.0f}%"
             else:
                 delta_txt = f"{val - base_val:+g}"
             bs = font_small.render(delta_txt, True, BUFF_COLOR)
             screen.blit(bs, (px + pw - 22 - sv.get_width() - bs.get_width(), ry))
-        ry += 24
+        ry += 21
 
-    if obj_type == "tower" and aura_bonus > 0:
-        ab = font_small.render(
-            f"+{int(round(aura_bonus * 100))}% скор. атаки (аура)",
-            True, (150, 230, 120))
-        screen.blit(ab, (px + 16, ry))
-        ry += 20
-
+    for label, text_val in extra_rows:
+        screen.blit(font_small.render(label, True, COLOR_TEXT_DIM), (px + 16, ry))
+        sv = font_small.render(str(text_val), True, COLOR_TEXT)
+        screen.blit(sv, (px + pw - 16 - sv.get_width(), ry))
+        ry += 21
 
     ry += 8
     pygame.draw.line(screen, (60, 60, 80), (px + 14, ry), (px + pw - 14, ry))

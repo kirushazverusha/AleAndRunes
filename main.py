@@ -326,7 +326,9 @@ def pick_target(cx, cy, range_px, enemies, mode="Авто"):
 
 def get_aura_bonus(cell, placed_runes):
     data = placed_runes.get(cell)
-    if not data or data.get("type") != "tower" or data["rune"] == "Альгиз":
+    if not data or data.get("type") not in ("tower", "recipe_tower"):
+        return 0.0
+    if data.get("type") == "tower" and data.get("rune") == "Альгиз":
         return 0.0
     gx, gy = cell
     bonus = 0.0
@@ -759,12 +761,12 @@ def update_logic(gs=None):
             color = RUNE_COLORS[rune_type]
             source_type, source_key = "rune", rune_type
             damage_school = RUNE_COMBAT_PROPS[rune_type]["damage_school"]
-
+            
         elif data["type"] == "recipe_tower":
             recipe = state.recipe_stats[data["recipe"]]
             dmg = recipe["damage"]
             rng = recipe["range"]
-            attack_speed = recipe["attack_speed"]
+            attack_speed = recipe["attack_speed"] * (1 + get_aura_bonus((gx, gy), state.placed_runes))
             color = recipe["color"]
             source_type, source_key = "recipe", data["recipe"]
             damage_school = recipe.get("damage_school", "physical")
