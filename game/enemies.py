@@ -15,6 +15,13 @@ from game.config import (
     ENEMY_TYPES, COLOR_HP_BG, COLOR_HP_FG,
     CHECKPOINTS, ENEMY_HP_PER_WAVE, ENEMY_SPEED_PER_WAVE,
 )
+from game.abilities.enemy_abilities import (
+    on_enemy_init,
+    on_enemy_take_damage,
+    on_enemy_update,
+    on_enemy_death,
+    on_enemy_apply_effect,
+)
 
 
 class Enemy:
@@ -59,14 +66,9 @@ class Enemy:
         self.color = data["color"]
         self.radius = data["radius"]
         self.reward = data["reward"]
-        self.abilities = set(data.get("abilities", []))
-        # Уклонение появляется после стартового обучения игрока.
-        if self.wave_number < 4:
-            self.abilities.discard("evasive")
-        self.enraged = False
-        self.hex_attack_factor = 0.65
         self.mark_timer = 0
         self.mark_damage_factor = 1.0
+
 
         # Живой?
         self.alive = True
@@ -97,20 +99,19 @@ class Enemy:
         self.projectile_slow_factor = 1.0
                 # ← ДОБАВИТЬ: флаг «горит в огненной ауре»
         self.burning_timer = 0             # сколько кадров ещё горит (для визуала)
-
+        on_enemy_init(self, data)
         # Ищем первый путь (от спавна до первой точки)
         self.find_path(placed_runes)
 
     def take_damage(self, amount, damage_type="direct"):
         """Наносит урон с учётом защитных способностей врага."""
-        if "evasive" in self.abilities and damage_type in ("projectile", "chain"):
-            if random.random() < 0.20:
-                return 0
-        if "armor" in self.abilities and damage_type != "poison":
-            amount *= 0.70
+        amount = on_enemy_take_damage(self, amount, damage_type)
+        if amount <= 0:
+            return 0
         if self.mark_timer > 0:
             amount *= self.mark_damage_factor
         dealt = min(self.hp, max(0, amount))
+
         self.hp -= dealt
         if dealt > 0:
             self.hit_flash_timer = 5
@@ -234,20 +235,29 @@ class Enemy:
         self.poison_timer = max(self.poison_timer, duration)
 
     def apply_stun(self, duration):
-        self.stun_timer = max(self.stun_timer, duration)
+        duration = on_enemy_apply_effect(self, "stun", duration)
+        if duration > 0:
+            self.stun_timer = max(self.stun_timer, duration)
+
 
     def apply_mark(self, duration, damage_factor=1.2):
         self.mark_timer = max(self.mark_timer, duration)
         self.mark_damage_factor = max(self.mark_damage_factor, damage_factor)
 
     # ---------- ОБНОВЛЕНИЕ ----------
-    def update(self, game_speed, placed_runes=None):
+    def update(self, game_speed, placed_runes=None, enemies_list=None):
         """
         Обновляет врага за кадр.
         Возвращает False, если враг дошёл до таверны.
         """
         # Тик яда
         if not self.alive:
+            if placed_runes is not None and enemies_list is not None:
+                on_enemy_death(self, {
+                    "enemies": enemies_list,
+                    "placed_runes": placed_runes,
+                    "enemy_cls": Enemy,
+                })
             if self.death_timer > 0:
                 self.death_timer -= game_speed
                 self.animation_frame = min(2, int((18 - self.death_timer) / 6))
@@ -299,11 +309,15 @@ class Enemy:
             self.aura_slow_factor,
             self.projectile_slow_factor,
         )
-        if "enrage" in self.abilities and not self.enraged and self.hp <= self.max_hp * 0.5:
-            self.enraged = True
-        if self.enraged:
-            final_factor *= 1.35
-        self.speed = self.base_speed * final_factor
+        # Применяем абилки (например, ускорение берсерка в ярости)
+        context = {
+            "enemies": enemies_list if enemies_list is not None else [],
+            "placed_runes": placed_runes,
+            "enemy_cls": Enemy,
+        }
+        speed_multiplier = on_enemy_update(self, final_factor, game_speed, context)
+        self.speed = self.base_speed * speed_multiplier
+
 
         # Нет пути — стоим
         if not self.path or len(self.path) < 2:

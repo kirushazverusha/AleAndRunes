@@ -32,6 +32,7 @@ from game.config import (
     get_font,                                          # шрифты с фолбэком
 )
 from game.sprites_loader import get_rune_sprite, get_sprite
+from game.game_rules import TARGET_MODES
 
 # Шрифты
 font_small = None
@@ -821,63 +822,13 @@ def draw_end_screen(screen, win, wave_number, max_waves, tavern_hp, max_tavern_h
     screen.blit(stat1, stat1.get_rect(center=(WIDTH // 2, 180)))
     stat2 = font_mid.render(f"HP таверны: {tavern_hp} / {max_tavern_hp}", True, COLOR_TEXT)
     screen.blit(stat2, stat2.get_rect(center=(WIDTH // 2, 210)))
+       # --- Разбор забега: волна прорыва + топ-3 башни по урону ---
     if not win:
         breach = font_mid.render(f"Таверна пала на волне: {wave_number}",
                                  True, (230, 120, 120))
         screen.blit(breach, breach.get_rect(center=(WIDTH // 2, 245)))
-
-
-    # --- Разбор забега: волна прорыва + топ-3 башни по урону ---
-    if not win:
-        breach = font_mid.render(f"Таверна пала на волне: {wave_number}",
-                                 True, (230, 120, 120))
-        screen.blit(breach, breach.get_rect(center=(WIDTH // 2, 245)))
-
     sources = []
-    for rune, dmg in damage_stats.items():
-        if dmg > 0:
-            sources.append((rune, int(dmg), RUNE_COLORS[rune]))
-    for rkey, dmg in recipe_damage_stats.items():
-        if dmg > 0:
-            r = RECIPES[rkey]
-            sources.append((r["name"], int(dmg), r["color"]))
-    sources.sort(key=lambda x: x[1], reverse=True)
 
-    panel_w, panel_h = 460, 230
-    panel_x = WIDTH // 2 - panel_w // 2
-    panel_y = 300
-    pygame.draw.rect(screen, (25, 25, 40),
-                     (panel_x, panel_y, panel_w, panel_h), border_radius=10)
-    pygame.draw.rect(screen, (90, 90, 120),
-                     (panel_x, panel_y, panel_w, panel_h), 2, border_radius=10)
-
-    head = font_mid.render("Топ-3 башни по урону", True, (255, 220, 100))
-    screen.blit(head, head.get_rect(center=(WIDTH // 2, panel_y + 22)))
-
-    if sources:
-        max_dmg = sources[0][1]
-        y = panel_y + 50
-        for i, (name, dmg, color) in enumerate(sources[:3]):
-            num_s = font_mid.render(f"{i + 1}.", True, COLOR_TEXT)
-            screen.blit(num_s, (panel_x + 25, y))
-            name_s = font_mid.render(name, True, color)
-            screen.blit(name_s, (panel_x + 60, y))
-            dmg_s = font_mid.render(f"{dmg:,}".replace(",", " "), True, (255, 220, 100))
-            screen.blit(dmg_s, dmg_s.get_rect(topright=(panel_x + panel_w - 25, y)))
-            bar_x = panel_x + 60
-            bar_y = y + 25
-            bar_w = panel_w - 130
-            pygame.draw.rect(screen, (50, 50, 65), (bar_x, bar_y, bar_w, 8), border_radius=3)
-            if max_dmg > 0:
-                pygame.draw.rect(screen, color,
-                                 (bar_x, bar_y, int(bar_w * dmg / max_dmg), 8),
-                                 border_radius=3)
-            y += 55
-    else:
-        empty = font_small.render("Урона не нанесено", True, COLOR_TEXT_DIM)
-        screen.blit(empty, empty.get_rect(center=(WIDTH // 2, panel_y + panel_h // 2)))
-
-    sources = []
     for rune, dmg in damage_stats.items():
         if dmg > 0:
             sources.append((rune, int(dmg), RUNE_COLORS[rune]))
@@ -1542,20 +1493,6 @@ def _effect_text(obj_type, data, level_stats):
                               f"{r.get('slow_duration', 90)} кадров")
     return "Эффект", ""
 
-
-
-def get_info_recipe_rects(num_recipes):
-    """Прямоугольники строк «можно собрать» (иконка + название)."""
-    n = min(num_recipes, INFO_MAX_RECIPES)
-    pb = HEIGHT - 10
-    # низ: кнопки (60) → строки сборки → заголовок «Можно собрать:»
-    y0 = pb - INFO_BTN_SIZE - 12 - 8 - n * INFO_ROW_H - 26
-    return [pygame.Rect(SIDEBAR_X + 12, y0 + 26 + i * INFO_ROW_H,
-                        STATS_W - 24, INFO_ROW_H - 2)
-            for i in range(n)]
-
-
-TARGET_MODES = ["Авто", "Ближайший", "Сильнейший"]
 
 
 def draw_target_icon(screen, center, mode, color):

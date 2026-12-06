@@ -123,8 +123,10 @@ def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
         bounds = base.get_bounding_rect(min_alpha=1)
         if bounds.width and bounds.height:
             bounds.inflate_ip(4, 4)
-            bounds.clamp_ip(base.get_rect())
-            base = base.subsurface(bounds).copy()
+            bounds = bounds.clip(base.get_rect())
+            if bounds.width > 0 and bounds.height > 0:
+                base = base.subsurface(bounds).copy()
+
         fit = min(target[0] * 0.9 / max(1, base.get_width()),
                   target[1] * 0.9 / max(1, base.get_height()))
         fitted = pygame.transform.scale(
@@ -273,6 +275,41 @@ def _draw_enemy_pixel_art(kind, size, animation="idle", frame=0):
         pygame.draw.line(surface, (205, 100, 79, 255), (13, 16), (20, 18), 1)
         pygame.draw.line(surface, (205, 100, 79, 255), (15, 19), (21, 20), 1)
         pygame.draw.line(surface, (121, 38, 50, 255), (8, 12), (12, 14), 1)
+
+    elif kind in ("small_rat", "big_rat"):
+        is_big = (kind == "big_rat")
+        fur = (115, 92, 85, 255) if is_big else (155, 138, 130, 255)
+        dark = (68, 52, 48, 255) if is_big else (98, 84, 78, 255)
+        # Хвост
+        pygame.draw.line(surface, (195, 135, 140, 255), (9, 21), (2, 16), 2 if is_big else 1)
+        # Тело и голова
+        body_rect = (8, 13, 17, 11) if is_big else (11, 16, 12, 8)
+        pygame.draw.ellipse(surface, dark, body_rect)
+        pygame.draw.ellipse(surface, fur, (body_rect[0] + 1, body_rect[1] + 1, body_rect[2] - 2, body_rect[3] - 3))
+        # Ухо и красный глаз
+        ear_pos = (20, 13) if is_big else (19, 16)
+        pygame.draw.circle(surface, (185, 125, 130, 255), ear_pos, 3 if is_big else 2)
+        eye_pos = (22, 17) if is_big else (20, 19)
+        pygame.draw.rect(surface, (240, 60, 60, 255), (eye_pos[0], eye_pos[1], 2, 2))
+        if is_big:
+            # Шрам на спине у большой крысы
+            pygame.draw.line(surface, (210, 110, 110, 255), (13, 15), (17, 19), 1)
+
+    elif kind == "berserker":
+        skin = (195, 142, 114, 255)
+        beard = (165, 62, 42, 255)
+        steel = (175, 185, 195, 255)
+        # Могучий торс и штаны
+        pygame.draw.rect(surface, (62, 46, 42, 255), (10, 19, 12, 8))
+        pygame.draw.polygon(surface, skin, [(9, 10), (23, 10), (21, 20), (11, 20)])
+        # Рыжая борода и шлем
+        pygame.draw.polygon(surface, beard, [(12, 11), (20, 11), (18, 18), (14, 18)])
+        pygame.draw.arc(surface, steel, (11, 5, 10, 8), 0, 3.14, 3)
+        # Два топора в руках
+        pygame.draw.line(surface, (110, 75, 45, 255), (6, 8), (8, 22), 2)
+        pygame.draw.polygon(surface, steel, [(3, 8), (9, 6), (9, 12)])
+        pygame.draw.line(surface, (110, 75, 45, 255), (25, 8), (23, 22), 2)
+        pygame.draw.polygon(surface, steel, [(28, 8), (22, 6), (22, 12)])
 
     else:
         pygame.draw.circle(surface, (170, 90, 110, 255), (16, 16), 9)
@@ -490,6 +527,12 @@ def get_enemy_sprite(etype, size=None, animation="idle", frame=0, facing=-1):
         kind = "dragon"
     elif "jotun" in e or "йотун" in e:
         kind = "jotun"
+    elif "big_rat" in e or "большая крыса" in e:
+        kind = "big_rat"
+    elif "small_rat" in e or "rat" in e or "крыса" in e:
+        kind = "small_rat"
+    elif "berserker" in e or "берсерк" in e:
+        kind = "berserker"
 
     if kind:
         asset_key = ("asset_enemy", kind, animation, int(frame),

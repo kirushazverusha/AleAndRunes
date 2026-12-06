@@ -61,6 +61,7 @@ from game.logic import (
     create_recipe_tower,
 )
 from game.cards.cards_logic import show_cards, pick_card
+from game.abilities.enemy_abilities import get_tower_debuff_factor
 
 from ui import ui
 from game import save
@@ -1005,7 +1006,7 @@ def update_logic(gs=None):
                 if not getattr(e, "death_sound_played", False):
                     sound.play("death", pygame.time.get_ticks())
                     e.death_sound_played = True
-                e.update(gs, state["placed_runes"])
+                e.update(gs, state["placed_runes"], state["enemies"])
                 continue
             state["enemies"].remove(e)
             continue
@@ -1029,7 +1030,7 @@ def update_logic(gs=None):
             if e.hp <= 0:
                 e.alive = False
                 continue
-        reached = e.update(gs, state["placed_runes"])
+        reached = e.update(gs, state["placed_runes"], state["enemies"])
         if not reached:
             state["tavern_hp"] = max(0, state["tavern_hp"] - 10)
             sound.play("tavern_hit", pygame.time.get_ticks())   # враг дошёл до таверны
@@ -1088,18 +1089,11 @@ def update_logic(gs=None):
             continue
 
         # Проклятие провидца снижает скорость атаки башни рядом с ним.
+                # Проклятие провидца ("hex") из game/abilities/enemy_abilities.py
         tower_cx = FIELD_X + gx * CELL + CELL // 2
         tower_cy = FIELD_Y + gy * CELL + CELL // 2
-        if any(
-            e.alive and "hex" in getattr(e, "abilities", set())
-            and math.hypot(e.x - tower_cx, e.y - tower_cy) <= 2 * CELL
-            for e in state["enemies"]
-        ):
-            attack_speed *= min(
-                e.hex_attack_factor for e in state["enemies"]
-                if e.alive and "hex" in getattr(e, "abilities", set())
-                and math.hypot(e.x - tower_cx, e.y - tower_cy) <= 2 * CELL
-            )
+        attack_speed *= get_tower_debuff_factor(tower_cx, tower_cy, state["enemies"])
+
 
         # --- Защита: башни без стрельбы ---
         if attack_speed <= 0:
@@ -1196,7 +1190,6 @@ def update_logic(gs=None):
             extra = get_extra_runes(save_data)
             luck = get_rune_luck(save_data)
             state["hand_runes"] = generate_hand(state["wave_number"], extra, luck)
-            print("[Рука]", [(r["type"], r["level"]) for r in state["hand_runes"]])
             state["selected_rune_index"] = -1
             state["walls_placed"] = 0
             state["tower_placed"] = False

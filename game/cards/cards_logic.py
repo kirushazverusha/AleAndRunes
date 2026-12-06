@@ -91,5 +91,4 @@ def pick_card(st, index):
     if 0 <= index < len(st["active_cards"]):
         name, desc, func, ctype, amount = st["active_cards"][index]
         func(st, amount)
-        print(f"Выбрана карта: {name} — {desc}")
     st["game_mode"] = MODE_PLAYING

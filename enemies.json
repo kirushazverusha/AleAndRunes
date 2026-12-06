@@ -1,4 +1,30 @@
 {
+    "jotun": {
+    "name": "Йотун",
+    "hp": 1200,
+    "speed": 0.75,
+    "reward": 100,
+    "radius": 22,
+    "color":[100, 100, 100],
+    "abilities": ["slow_immune", "regen", "stun_immune"]
+  },
+  "small_rat": {
+    "name": "Маленькая крыса",
+    "hp": 25,
+    "speed": 2.3,
+    "reward": 2,
+    "radius": 8,
+    "color": [160, 140, 130]
+  },
+  "big_rat": {
+    "name": "Большая крыса",
+    "hp": 110,
+    "speed": 1.6,
+    "reward": 10,
+    "radius": 14,
+    "color":[200, 40, 130],
+    "abilities": ["split_rats"]
+  },
   "draugr": {
     "name": "Драугр",
     "hp": 30,
@@ -53,6 +79,15 @@
     "is_boss": false,
     "abilities": ["hex"],
     "description": "Ослабляет башни рядом с собой."
+  },
+    "berserker": {
+    "name": "Берсерк",
+    "hp": 120,
+    "speed": 1.3,
+    "reward": 20,
+    "radius": 16,
+    "color":[200, 50, 50],
+    "abilities": ["enrage"]
   },
   "dragon": {
     "name": "Дракон",
