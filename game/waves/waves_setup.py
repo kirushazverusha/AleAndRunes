@@ -30,10 +30,13 @@ WAVE_CONFIG = {
         ("aptergang", 4),
     ],
     5: [
-        ("lindworm", 5),
+        ("wolf", 1),
+        ("draugr", 5),
         ("seer", 2),
         ("troll", 2),
-        ("jotun", 1),                      # Босс в самом конце
+        ("dragon", 1),                      # Босс в самом конце
+        ("jotun", 1),
+        ("hel", 1),
     ],
     10: {"hel": 1},
 }
