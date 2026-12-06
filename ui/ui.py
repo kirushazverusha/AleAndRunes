@@ -32,8 +32,7 @@ from game.towers.towers_setup import (
     RUNE_COLORS, RECIPES, RUNE_STATS, RUNE_EFFECTS, RUNE_COMBAT_PROPS,
     get_effect_ui_pair, get_effect_description, get_effect_short_name,
 )
-
-from game.media.sprites_loader import get_rune_sprite, get_sprite
+from game.media.sprites_loader import get_rune_sprite, get_sprite, get_tower_sprite
 from game.core.game_rules import TARGET_MODES
 
 # Шрифты
@@ -291,7 +290,7 @@ def get_hud_buttons():
 def draw_hud_top(screen, game_state):
     """Верхний HUD."""
     pygame.draw.rect(screen, COLOR_HUD_BG, (0, 0, WIDTH, HUD_TOP))
-    pygame.draw.line(screen, (60, 60, 80), (0, HUD_TOP - 1), (WIDTH, HUD_TOP - 1))
+    pygame.draw.line(screen, COLOR_BTN_BORDER, (0, HUD_TOP - 1), (WIDTH, HUD_TOP - 1))
 
     mx, my = pygame.mouse.get_pos()
     hovered = -1
@@ -345,7 +344,7 @@ def draw_stats_panel(screen, damage_stats, recipe_damage_stats, total_damage):
     panel_y = STATS_Y
 
     pygame.draw.rect(screen, COLOR_STATS_BG, (panel_x, panel_y, STATS_W, STATS_H))
-    pygame.draw.line(screen, (60, 60, 80),
+    pygame.draw.line(screen, COLOR_BTN_BORDER,
                      (panel_x, panel_y), (panel_x, panel_y + STATS_H))
 
     title = font_mid.render("Статистика урона", True, COLOR_TEXT)
@@ -396,6 +395,10 @@ def draw_stats_panel(screen, damage_stats, recipe_damage_stats, total_damage):
 # ============================================================
 #  РУКА (слева снизу)
 # ============================================================
+def get_hand_rect(index):
+    return pygame.Rect(HAND_X + 11, HAND_Y + 50 + index * 105, 100, 91)
+
+
 def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
               tower_placed, wave_in_progress, wave_number=0, tower_count=0):
     """Вертикальная панель руки слева."""
@@ -412,27 +415,21 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
         y = HAND_Y + 50 + i * 105          # верх слота
         color = RUNE_COLORS[rune["type"]]
 
-        if i == selected_index:
-            import math
-            pulse = int(3 + 3 * math.sin(pygame.time.get_ticks() / 200))
-            pygame.draw.rect(screen, (255, 255, 100),
-                             (x - 33 - pulse, y - 7 - pulse,
-                              96 + pulse * 2, 96 + pulse * 2), 3)
-            pygame.draw.rect(screen, (255, 255, 255),
-                             (x - 31, y - 5, 92, 92), 3)
+        slot = get_hand_rect(i)
+        pygame.draw.rect(screen, COLOR_CARD_HOVER if i == selected_index else COLOR_CARD_BG,
+                         slot, border_radius=8)
+        pygame.draw.rect(screen, COLOR_HIGHLIGHT if i == selected_index else COLOR_BTN_BORDER,
+                         slot, 2, border_radius=8)
 
-        spr = get_rune_sprite(rune["type"], (60, 60))
+        spr = get_tower_sprite(rune["type"], (56, 56), rune["level"])
         if spr:
             screen.blit(spr, spr.get_rect(center=(x, y + 38)))
         else:
             pygame.draw.circle(screen, color, (x, y + 38), 28)
             pygame.draw.circle(screen, (255, 255, 255), (x, y + 38), 28, 2)
 
-        lvl_s = font_lvl.render(str(rune["level"]), True, (255, 255, 255))
-        screen.blit(lvl_s, lvl_s.get_rect(center=(x, y + 38)))
-
         name = font_small.render(f"{rune['type']} {rune['level']}", True, COLOR_TEXT)
-        screen.blit(name, name.get_rect(center=(x, y + 62)))
+        screen.blit(name, name.get_rect(center=(x + 16, y + 78)))
 
     # Статус башни и стен — в самом низу панели
     status_y = HAND_Y + HAND_H - 80
@@ -527,48 +524,51 @@ def draw_tower_choice_panel(screen, available_recipes, rune_summary):
 # ============================================================
 #  КАРТОЧКИ БОНУСОВ
 # ============================================================
+def get_card_rect(index):
+    return pygame.Rect((WIDTH - 580) // 2 + index * 200,
+                       HEIGHT // 2 - 100, 180, 260)
+
+
 def draw_cards(screen, active_cards):
     """3 карточки бонусов."""
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     overlay.fill(COLOR_OVERLAY)
     screen.blit(overlay, (0, 0))
 
-    title = font_big.render("Выбери дар богов", True, (255, 220, 100))
+    title = font_big.render("Выбери дар богов", True, COLOR_HIGHLIGHT)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 180)))
-
-    card_w, card_h, gap = 180, 260, 20
-    total_w = card_w * 3 + gap * 2
-    start_x = (WIDTH - total_w) // 2
-    start_y = HEIGHT // 2 - 100
 
     mx, my = pygame.mouse.get_pos()
     hovered = -1
 
     for i, card in enumerate(active_cards):
         name, desc, func, ctype, amount = card
-        x = start_x + i * (card_w + gap)
-        y = start_y
-        rect = pygame.Rect(x, y, card_w, card_h)
+        rect = get_card_rect(i)
+        x, y, card_w = rect.x, rect.y, rect.w
 
         if rect.collidepoint(mx, my):
             hovered = i
             pygame.draw.rect(screen, COLOR_CARD_HOVER, rect, border_radius=10)
         else:
             pygame.draw.rect(screen, COLOR_CARD_BG, rect, border_radius=10)
-        pygame.draw.rect(screen, COLOR_CARD_BORDER, rect, 3, border_radius=10)
+        pygame.draw.rect(screen, COLOR_HIGHLIGHT if rect.collidepoint(mx, my)
+                         else COLOR_CARD_BORDER, rect, 3, border_radius=10)
+        pygame.draw.rect(screen, COLOR_BTN_BORDER, rect.inflate(-12, -12), 1, border_radius=6)
+        pygame.draw.line(screen, COLOR_BTN_BORDER, (x + 20, y + 78),
+                         (x + card_w - 20, y + 78), 1)
 
-        ns = font_card.render(name, True, (255, 220, 100))
+        ns = font_card.render(name, True, COLOR_HIGHLIGHT)
         screen.blit(ns, ns.get_rect(center=(x + card_w // 2, y + 30)))
 
         type_text = "Навсегда" if ctype == "permanent" else "Сейчас"
-        ts = font_small.render(type_text, True, (180, 180, 200))
+        ts = font_small.render(type_text, True, COLOR_TEXT_DIM)
         screen.blit(ts, ts.get_rect(center=(x + card_w // 2, y + 60)))
 
         words = desc.split()
         lines, line = [], ""
         for w in words:
             test = line + " " + w if line else w
-            if font_small.size(test)[0] < card_w - 20:
+            if font_mid.size(test)[0] < card_w - 20:
                 line = test
             else:
                 lines.append(line)
@@ -577,8 +577,8 @@ def draw_cards(screen, active_cards):
             lines.append(line)
 
         for j, ln in enumerate(lines):
-            ls = font_small.render(ln, True, COLOR_TEXT)
-            screen.blit(ls, ls.get_rect(center=(x + card_w // 2, y + 110 + j * 20)))
+            ls = font_mid.render(ln, True, COLOR_TEXT)
+            screen.blit(ls, ls.get_rect(center=(x + card_w // 2, y + 110 + j * 22)))
 
     hint = font_small.render("Клик по карточке — выбрать", True, COLOR_TEXT)
     screen.blit(hint, hint.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 200)))
@@ -607,8 +607,12 @@ def draw_pause_menu(screen):
     overlay.fill((0, 0, 0, 200))
     screen.blit(overlay, (0, 0))
 
-    title = font_huge.render("ПАУЗА", True, (255, 220, 100))
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 120)))
+    frame = pygame.Rect(WIDTH // 2 - 150, HEIGHT // 2 - 220, 300, 410)
+    pygame.draw.rect(screen, COLOR_UI_BG, frame, border_radius=8)
+    pygame.draw.rect(screen, COLOR_BTN_BORDER, frame, 2, border_radius=8)
+
+    title = font_huge.render("ПАУЗА", True, COLOR_HIGHLIGHT)
+    screen.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 190)))
 
     mx, my = pygame.mouse.get_pos()
     hovered = -1
@@ -651,7 +655,7 @@ def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func
     overlay.fill((0, 0, 0, 200))
     screen.blit(overlay, (0, 0))
 
-    title = font_huge.render("КНИГА РЕЦЕПТОВ", True, (255, 220, 100))
+    title = font_huge.render("КНИГА РЕЦЕПТОВ", True, COLOR_HIGHLIGHT)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 40)))
 
     hint = font_small.render("ESC — закрыть. Игра не останавливается.", True, COLOR_TEXT_DIM)
@@ -667,15 +671,21 @@ def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func
         cells = get_recipe_cells_func(rkey, placed_runes)
         can_build = len(cells) == len(recipe["rune_types"])
 
+        row_rect = pygame.Rect(45, y - 5, 800, row_h - 4)
+        pygame.draw.rect(screen, COLOR_CARD_HOVER if row_rect.collidepoint(mx, my)
+                         else COLOR_CARD_BG, row_rect, border_radius=5)
+        pygame.draw.rect(screen, COLOR_HIGHLIGHT if can_build else COLOR_BTN_BORDER,
+                         row_rect, 1, border_radius=5)
+
+        spr = get_tower_sprite(rkey, (38, 38))
+        screen.blit(spr, spr.get_rect(center=(70, y + 18)))
         name_surf = font_card.render(recipe["name"], True, recipe["color"])
-        name_rect = name_surf.get_rect(topleft=(60, y))
-        name_hover_rect = name_rect.inflate(12, 8)
-
-        if can_build:
-            pygame.draw.rect(screen, COLOR_HIGHLIGHT,
-                             name_rect.inflate(10, 6), 2, border_radius=4)
-
+        name_rect = name_surf.get_rect(topleft=(98, y - 1))
         screen.blit(name_surf, name_rect)
+        availability = "Можно собрать" if can_build else "Пока недоступно"
+        screen.blit(font_small.render(availability, True,
+                                      COLOR_HIGHLIGHT if can_build else COLOR_TEXT_DIM),
+                    (98, y + 22))
 
         rune_counts = {}
         for rt in recipe["rune_types"]:
@@ -689,7 +699,7 @@ def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func
 
         icon_x = 700
         for rt in recipe["rune_types"]:
-            spr = get_rune_sprite(rt, (22, 22))
+            spr = get_tower_sprite(rt, (22, 22), lvl)
             if spr:
                 screen.blit(spr, spr.get_rect(center=(icon_x, y + 12)))
             else:
@@ -699,12 +709,12 @@ def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func
             icon_x += 30
 
 
-        if name_hover_rect.collidepoint(mx, my):
+        if row_rect.collidepoint(mx, my):
             hovered_recipe = rkey
 
         y += row_h
 
-    pygame.draw.line(screen, (60, 60, 80), (50, y), (WIDTH - 50, y))
+    pygame.draw.line(screen, COLOR_BTN_BORDER, (50, y), (WIDTH - 50, y))
 
     back_btn = get_recipes_back_button()
     back_rect = back_btn["rect"]
@@ -759,6 +769,7 @@ def draw_recipe_tooltip(screen, rkey, mx, my):
     padding = 10
     line_h = 20
     width = 280
+    lines = [part for line in lines for part in _wrap_small(line, width - padding * 2)]
     height = len(lines) * line_h + padding * 2
 
     tx = mx + 15
@@ -1285,17 +1296,17 @@ def draw_prepare_screen(screen, silver):
     # --- Луна (круг сверху справа) ---
     moon_x = WIDTH - 200
     moon_y = 150
-    pygame.draw.circle(screen, (240, 240, 220), (moon_x, moon_y), 60)
-    pygame.draw.circle(screen, (230, 230, 210), (moon_x - 15, moon_y - 10), 15)
-    pygame.draw.circle(screen, (230, 230, 210), (moon_x + 20, moon_y + 15), 10)
-    pygame.draw.circle(screen, (230, 230, 210), (moon_x - 5, moon_y + 25), 8)
+    pygame.draw.circle(screen, (168, 181, 178), (moon_x, moon_y), 60)
+    pygame.draw.circle(screen, (148, 164, 164), (moon_x - 15, moon_y - 10), 15)
+    pygame.draw.circle(screen, (148, 164, 164), (moon_x + 20, moon_y + 15), 10)
+    pygame.draw.circle(screen, (148, 164, 164), (moon_x - 5, moon_y + 25), 8)
 
     # --- Заголовок: ALE & RUNES ---
     # Тень
     title_shadow = font_huge.render("ALE & RUNES", True, (0, 0, 0))
     screen.blit(title_shadow, title_shadow.get_rect(center=(WIDTH // 2 + 3, 120 + 3)))
     # Основной текст
-    title = font_huge.render("ALE & RUNES", True, (255, 220, 100))
+    title = font_huge.render("ALE & RUNES", True, COLOR_HIGHLIGHT)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 120)))
 
     # --- Подзаголовок ---
@@ -1304,17 +1315,17 @@ def draw_prepare_screen(screen, silver):
 
     # --- Декоративная линия ---
     line_w = 400
-    pygame.draw.line(screen, (100, 100, 130),
+    pygame.draw.line(screen, COLOR_BTN_BORDER,
                      (WIDTH // 2 - line_w // 2, 205),
                      (WIDTH // 2 + line_w // 2, 205), 2)
 
     # --- Серебро ---
-    silver_text = font_big.render(f"Серебро: {int(silver)}", True, (255, 220, 100))
+    silver_text = font_big.render(f"Серебро: {int(silver)}", True, COLOR_HIGHLIGHT)
     # Фон под серебро
     silver_rect = silver_text.get_rect(topleft=(30, 30))
     bg_rect = silver_rect.inflate(30, 20)
-    pygame.draw.rect(screen, (30, 30, 50), bg_rect, border_radius=8)
-    pygame.draw.rect(screen, (100, 100, 130), bg_rect, 2, border_radius=8)
+    pygame.draw.rect(screen, COLOR_UI_BG, bg_rect, border_radius=8)
+    pygame.draw.rect(screen, COLOR_BTN_BORDER, bg_rect, 2, border_radius=8)
     screen.blit(silver_text, silver_rect)
 
     # --- Кнопки ---
@@ -1328,19 +1339,19 @@ def draw_prepare_screen(screen, silver):
         if is_hover:
             hovered = i
             # Подсвеченная кнопка — яркая
-            pygame.draw.rect(screen, (90, 110, 150), rect, border_radius=10)
-            pygame.draw.rect(screen, (255, 220, 100), rect, 3, border_radius=10)
+            pygame.draw.rect(screen, COLOR_BTN_HOVER, rect, border_radius=10)
+            pygame.draw.rect(screen, COLOR_HIGHLIGHT, rect, 3, border_radius=10)
         else:
             # Обычная кнопка — тёмная
-            pygame.draw.rect(screen, (45, 55, 80), rect, border_radius=10)
-            pygame.draw.rect(screen, (120, 130, 160), rect, 2, border_radius=10)
+            pygame.draw.rect(screen, COLOR_BTN_BG, rect, border_radius=10)
+            pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=10)
 
         # Тень текста
         txt_shadow = font_big.render(btn["text"], True, (0, 0, 0))
         screen.blit(txt_shadow, txt_shadow.get_rect(center=(rect.centerx + 2, rect.centery + 2)))
 
         # Текст кнопки
-        txt = font_big.render(btn["text"], True, (230, 230, 240))
+        txt = font_big.render(btn["text"], True, COLOR_BTN_TEXT)
         screen.blit(txt, txt.get_rect(center=rect.center))
 
     return hovered
@@ -1370,13 +1381,13 @@ def get_shop_back_button():
 def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
     screen.fill(COLOR_BG)
 
-    title = font_huge.render("ЛАВКА", True, (255, 220, 100))
+    title = font_huge.render("ЛАВКА", True, COLOR_HIGHLIGHT)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 40)))
 
     hint = font_small.render("ESC — назад в подготовку", True, COLOR_TEXT_DIM)
     screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 80)))
 
-    silver_text = font_big.render(f"Серебро: {int(save_data['silver'])}", True, (255, 220, 100))
+    silver_text = font_big.render(f"Серебро: {int(save_data['silver'])}", True, COLOR_HIGHLIGHT)
     screen.blit(silver_text, silver_text.get_rect(topright=(WIDTH - 20, 30)))
 
     rects = get_shop_upgrade_rects(len(upgrades_list))
@@ -1396,11 +1407,11 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
             hovered = i
 
         if is_maxed:
-            bg_color = (40, 60, 40)
+            bg_color = (42, 59, 52)
         elif can_afford:
-            bg_color = (80, 100, 130) if is_hover else (55, 75, 95)
+            bg_color = COLOR_CARD_HOVER if is_hover else COLOR_CARD_BG
         else:
-            bg_color = (50, 50, 60)
+            bg_color = COLOR_UI_BG
 
         pygame.draw.rect(screen, bg_color, rect, border_radius=8)
         pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=8)
@@ -1550,7 +1561,7 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
     mx, my = pygame.mouse.get_pos()
 
     pygame.draw.rect(screen, COLOR_STATS_BG, (px, py, pw, pb - py))
-    pygame.draw.line(screen, (60, 60, 80), (px, py), (px, pb))
+    pygame.draw.line(screen, COLOR_BTN_BORDER, (px, py), (px, pb))
 
     if info_cell is None or not placed_runes.get(info_cell):
         h1 = font_small.render("Клик по руне или стене —", True, COLOR_TEXT_DIM)
@@ -1572,13 +1583,13 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
             spr = get_sprite("wall.png", (40, 40))
         name_main, color = "Стена", COLOR_TEXT
     elif obj_type == "tower":
-        spr = get_rune_sprite(data["rune"], (40, 40))
+        spr = get_tower_sprite(data["rune"], (40, 40), data.get("level", 1))
         name_main = data["rune"]
         name_sub = f"ур.{data.get('level', 1)}"
         color = RUNE_COLORS[data["rune"]]
     else:  # recipe_tower
         recipe = RECIPES[data["recipe"]]
-        spr = get_rune_sprite(data["rune"], (40, 40)) if data.get("rune") else None
+        spr = get_tower_sprite(data["recipe"], (40, 40))
         name_main, color = recipe["name"], recipe["color"]
 
     if spr:
@@ -1698,8 +1709,8 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
         if hover:
             pygame.draw.rect(screen, (55, 55, 75), rect, border_radius=5)
         cy = rect.centery
-        pygame.draw.circle(screen, r["color"], (px + 26, cy), 11)
-        pygame.draw.circle(screen, (255, 255, 255), (px + 26, cy), 11, 1)
+        spr = get_tower_sprite(rkey, (22, 22))
+        screen.blit(spr, spr.get_rect(center=(px + 26, cy)))
         nm = font_small.render(r["name"], True, COLOR_TEXT)
         screen.blit(nm, (px + 44, cy - nm.get_height() // 2))
         if hover:
@@ -1856,7 +1867,7 @@ def draw_settings_screen(screen, fullscreen, music_vol, sfx_vol,
         res_labels = ["1280x720", "1600x900", "1920x1080", "2560x1440"]
     screen.fill(COLOR_BG)
 
-    title = font_huge.render("НАСТРОЙКИ", True, (255, 220, 100))
+    title = font_huge.render("НАСТРОЙКИ", True, COLOR_HIGHLIGHT)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 80)))
 
     hint = font_small.render("Тяни ползунок мышью или кликай по дорожке", True, COLOR_TEXT_DIM)
