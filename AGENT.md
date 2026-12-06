@@ -110,6 +110,10 @@ wood, stone, iron and magical runes.
 All newly generated assets must follow
 the established Nordic Dark Fantasy direction.
 
+
+# Command for test in python
+D:\python\python.exe main.py
+
 ## Project context
 
 - Genre: Tower Defense
@@ -140,21 +144,15 @@ the established Nordic Dark Fantasy direction.
 
 ## Task workflow
 
-### Small tasks
-Implement directly without spawning agents.
+1. Analyze the request, existing project context, constraints and affected areas.
+2. Identify the required checks and turn the work into concrete steps.
+3. Enrich the task with relevant information found in the project.
+4. Delegate independent work to subagents when useful, with clear scope and ownership.
+5. Review each subagent's report and verify its changes and reported results.
+6. Integrate the work, perform the necessary checks and report the outcome and remaining limitations.
 
-### Medium tasks
-Consult one relevant specialist if needed.
-
-### Complex tasks
-1. Analyze the task.
-2. Delegate independent investigations.
-3. Consolidate findings.
-4. Create implementation plan.
-5. Obtain approval for major decisions.
-6. Implement.
-7. Test.
-8. Review.
+For small tasks, implement directly. For major decisions that require user approval,
+prepare a concrete proposal before requesting it.
 
 ## Python conventions
 

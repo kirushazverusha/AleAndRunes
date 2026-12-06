@@ -288,7 +288,8 @@ class Enemy:
         if self.animation_timer > 0:
             self.animation_timer -= game_speed
             if self.animation_state == "hit":
-                self.animation_frame = min(3, int((6 - max(0, self.animation_timer)) / 2))
+                progress = int(6 - max(0, self.animation_timer))
+                self.animation_frame = min(3, max(0, progress - 1))
             if self.animation_timer <= 0:
                 self.animation_state = "idle"
                 self.animation_frame = 0
@@ -387,8 +388,10 @@ class Enemy:
                     self.find_path(placed_runes)
         else:
             # Вспышка попадания рисуется отдельно и не прерывает шаги.
-            self.animation_state = "walk"
-            self.walk_timer = (self.walk_timer + game_speed) % 32
+            if self.animation_state != "hit":
+                self.animation_state = "walk"
+            walk_speed = max(0.6, min(1.8, self.speed))
+            self.walk_timer = (self.walk_timer + game_speed * walk_speed) % 32
             self.animation_frame = int(self.walk_timer // 8)
             self.x += dx / dist * step
             self.y += dy / dist * step

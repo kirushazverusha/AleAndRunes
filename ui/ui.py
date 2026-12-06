@@ -45,6 +45,8 @@ font_btn = None
 font_lvl = None
 _field_texture = None
 _field_texture_size = None
+_field_grid = None
+_field_grid_size = None
 _field_torches = ()
 
 
@@ -290,6 +292,8 @@ def get_hud_buttons():
 def draw_hud_top(screen, game_state):
     """Верхний HUD."""
     pygame.draw.rect(screen, COLOR_HUD_BG, (0, 0, WIDTH, HUD_TOP))
+    pygame.draw.line(screen, (48, 57, 69), (0, 0), (WIDTH, 0))
+    pygame.draw.line(screen, (16, 21, 29), (0, HUD_TOP - 3), (WIDTH, HUD_TOP - 3), 2)
     pygame.draw.line(screen, COLOR_BTN_BORDER, (0, HUD_TOP - 1), (WIDTH, HUD_TOP - 1))
 
     mx, my = pygame.mouse.get_pos()
@@ -301,6 +305,9 @@ def draw_hud_top(screen, game_state):
         if is_hover:
             hovered = i
 
+        shadow = rect.move(0, 2)
+        pygame.draw.rect(screen, (13, 17, 24), shadow, border_radius=5)
+
         if btn["action"] == "start":
             if game_state.get("can_start", False):
                 color = COLOR_BTN_START_HOVER if is_hover else COLOR_BTN_START
@@ -310,6 +317,7 @@ def draw_hud_top(screen, game_state):
                 text_color = (120, 120, 130)
             pygame.draw.rect(screen, color, rect, border_radius=5)
             pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=5)
+            pygame.draw.line(screen, (145, 153, 135), (rect.left + 5, rect.top + 2), (rect.right - 5, rect.top + 2))
             txt = font_btn.render("Старт", True, text_color)
             screen.blit(txt, txt.get_rect(center=rect.center))
             continue
@@ -319,6 +327,19 @@ def draw_hud_top(screen, game_state):
         else:
             pygame.draw.rect(screen, COLOR_BTN_BG, rect, border_radius=5)
         pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=5)
+        pygame.draw.line(screen, (94, 103, 113), (rect.left + 5, rect.top + 2), (rect.right - 5, rect.top + 2))
+
+        if btn["action"] == "settings":
+            center = rect.center
+            pygame.draw.circle(screen, COLOR_BTN_TEXT, center, 6, 2)
+            for angle in range(0, 360, 45):
+                radians = math.radians(angle)
+                inner = (center[0] + int(math.cos(radians) * 7),
+                         center[1] + int(math.sin(radians) * 7))
+                outer = (center[0] + int(math.cos(radians) * 10),
+                         center[1] + int(math.sin(radians) * 10))
+                pygame.draw.line(screen, COLOR_BTN_TEXT, inner, outer, 2)
+            continue
 
         if btn["action"] == "speed":
             txt_str = f"x{game_state.get('game_speed', 1):.0f}"
@@ -327,7 +348,7 @@ def draw_hud_top(screen, game_state):
         txt = font_btn.render(txt_str, True, COLOR_BTN_TEXT)
         screen.blit(txt, txt.get_rect(center=rect.center))
 
-    wave_text = font_mid.render(
+    wave_text = font_big.render(
         f"Волна: {game_state.get('wave_number', 0)} / {game_state.get('max_waves', 10)}",
         True, COLOR_TEXT
     )
@@ -347,7 +368,7 @@ def draw_stats_panel(screen, damage_stats, recipe_damage_stats, total_damage):
     pygame.draw.line(screen, COLOR_BTN_BORDER,
                      (panel_x, panel_y), (panel_x, panel_y + STATS_H))
 
-    title = font_mid.render("Статистика урона", True, COLOR_TEXT)
+    title = font_big.render("Статистика урона", True, COLOR_TEXT)
     screen.blit(title, title.get_rect(center=(panel_x + STATS_W // 2, panel_y + 20)))
     pygame.draw.line(screen, (60, 60, 80),
                      (panel_x + 10, panel_y + 40),
@@ -905,7 +926,7 @@ def draw_end_screen(screen, win, wave_number, max_waves, tavern_hp, max_tavern_h
 # ============================================================
 def draw_field_background(screen):
     """Детализированный фон северного каменного поля."""
-    global _field_texture, _field_texture_size
+    global _field_texture, _field_texture_size, _field_grid, _field_grid_size
     texture_size = (FIELD_W, FIELD_H, CELL, GRID_COLS, GRID_ROWS)
     if _field_texture is None or _field_texture_size != texture_size:
         _field_texture = get_sprite("map-background.png", (FIELD_W, FIELD_H))
@@ -915,20 +936,22 @@ def draw_field_background(screen):
     screen.blit(_field_texture, (FIELD_X, FIELD_Y))
 
     # Сетка живёт отдельным слоем, потому что внешний фон может быть заменён.
-    grid = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
-    for i in range(GRID_COLS + 1):
-        x = i * CELL
-        pygame.draw.line(grid, (6, 12, 21, 145), (x, 0), (x, FIELD_H), 2)
-        if i < GRID_COLS:
-            pygame.draw.line(grid, (139, 165, 181, 72), (x + 1, 0),
-                             (x + 1, FIELD_H), 1)
-    for i in range(GRID_ROWS + 1):
-        y = i * CELL
-        pygame.draw.line(grid, (6, 12, 21, 145), (0, y), (FIELD_W, y), 2)
-        if i < GRID_ROWS:
-            pygame.draw.line(grid, (139, 165, 181, 72), (0, y + 1),
-                             (FIELD_W, y + 1), 1)
-    screen.blit(grid, (FIELD_X, FIELD_Y))
+    if _field_grid is None or _field_grid_size != texture_size:
+        _field_grid = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
+        for i in range(GRID_COLS + 1):
+            x = i * CELL
+            pygame.draw.line(_field_grid, (6, 12, 21, 145), (x, 0), (x, FIELD_H), 2)
+            if i < GRID_COLS:
+                pygame.draw.line(_field_grid, (139, 165, 181, 72), (x + 1, 0),
+                                 (x + 1, FIELD_H), 1)
+        for i in range(GRID_ROWS + 1):
+            y = i * CELL
+            pygame.draw.line(_field_grid, (6, 12, 21, 145), (0, y), (FIELD_W, y), 2)
+            if i < GRID_ROWS:
+                pygame.draw.line(_field_grid, (139, 165, 181, 72), (0, y + 1),
+                                 (FIELD_W, y + 1), 1)
+        _field_grid_size = texture_size
+    screen.blit(_field_grid, (FIELD_X, FIELD_Y))
 
     # Живое северное сияние остаётся только атмосферным слоем и не забивает поле.
     t = pygame.time.get_ticks() / 1000.0
@@ -973,31 +996,31 @@ def draw_snow(screen):
     # Фиксированные снежинки (seed)
     preview_rng = random.Random(123)   # локальный генератор — глобальный не трогаем
     for _ in range(50):
-        sx = random.randint(FIELD_X, FIELD_X + FIELD_W)
-        base_y = random.randint(0, FIELD_H)
-        speed = random.uniform(20, 60)
+        sx = preview_rng.randint(FIELD_X, FIELD_X + FIELD_W)
+        base_y = preview_rng.randint(0, FIELD_H)
+        speed = preview_rng.uniform(20, 60)
         # Снежинка падает сверху вниз, зацикливается
         sy = FIELD_Y + int((base_y + t * speed) % FIELD_H)
         # Размер от 1 до 2
-        size = random.choice([1, 1, 2])
+        size = preview_rng.choice([1, 1, 2])
         pygame.draw.circle(screen, (200, 200, 220), (sx, sy), size)
 
 
 def draw_checkpoints(screen):
     """Контрольные точки."""
     font_cp = get_font(18, bold=True)
-    box_color = (40, 90, 90)
-    border_color = (255, 255, 255)
+    marker = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+    center = (CELL // 2, CELL // 2)
+    pygame.draw.circle(marker, (12, 35, 44, 150), center, CELL // 3)
+    pygame.draw.circle(marker, (102, 202, 202, 190), center, CELL // 3, 2)
+    pygame.draw.circle(marker, (180, 226, 218, 100), center, CELL // 3 - 4, 1)
 
     for i, (cx, cy) in enumerate(CHECKPOINTS):
         if i == 0 or i == len(CHECKPOINTS) - 1:
             continue
         px = FIELD_X + cx * CELL
         py = FIELD_Y + cy * CELL
-        size = CELL - 10
-        offset = 5
-        pygame.draw.rect(screen, box_color, (px + offset, py + offset, size, size))
-        pygame.draw.rect(screen, border_color, (px + offset, py + offset, size, size), 2)
+        screen.blit(marker, (px, py))
         center_x = px + CELL // 2
         center_y = py + CELL // 2
         num_surf = font_cp.render(str(i), True, (255, 255, 255))
@@ -1384,7 +1407,7 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
     title = font_huge.render("ЛАВКА", True, COLOR_HIGHLIGHT)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 40)))
 
-    hint = font_small.render("ESC — назад в подготовку", True, COLOR_TEXT_DIM)
+    hint = font_card.render("ESC — назад в подготовку", True, COLOR_TEXT_DIM)
     screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 80)))
 
     silver_text = font_big.render(f"Серебро: {int(save_data['silver'])}", True, COLOR_HIGHLIGHT)
@@ -1416,13 +1439,16 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
         pygame.draw.rect(screen, bg_color, rect, border_radius=8)
         pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=8)
 
-        icon_surf = font_big.render(upgrade["icon"], True, COLOR_TEXT)
-        screen.blit(icon_surf, icon_surf.get_rect(midleft=(rect.x + 20, rect.centery)))
+        icon_center = (rect.x + 43, rect.centery)
+        pygame.draw.circle(screen, (29, 42, 48), icon_center, 22)
+        pygame.draw.circle(screen, COLOR_BTN_BORDER, icon_center, 22, 2)
+        icon_surf = font_big.render(upgrade["name"][0], True, COLOR_HIGHLIGHT)
+        screen.blit(icon_surf, icon_surf.get_rect(center=icon_center))
 
         name_surf = font_big.render(upgrade["name"], True, COLOR_TEXT)
         screen.blit(name_surf, (rect.x + 80, rect.y + 12))
 
-        desc_surf = font_small.render(upgrade["desc"], True, COLOR_TEXT_DIM)
+        desc_surf = font_card.render(upgrade["desc"], True, COLOR_TEXT_DIM)
         screen.blit(desc_surf, (rect.x + 80, rect.y + 45))
 
         level_text = f"{current_level}/{max_level}"

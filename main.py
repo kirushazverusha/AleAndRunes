@@ -212,6 +212,14 @@ def damage_callback(damage, source_type, source_key, target=None):
 
 def splash_callback(x, y, radius_cells, damage, recipe_key, exclude, damage_school="physical"):
     radius_px = radius_cells * CELL
+    recipe = RECIPES.get(recipe_key, {})
+    state.splash_effects.append({
+        "x": x,
+        "y": y,
+        "radius": radius_px,
+        "timer": 12,
+        "color": recipe.get("color", (255, 190, 90)),
+    })
     for e in state.enemies:
         if not e.alive or e is exclude:
             continue
@@ -823,9 +831,14 @@ def update_logic(gs=None):
             state.floating_texts.remove(ft)
 
     for le in state.lightning_effects[:]:
-        le["timer"] -= 1
+        le["timer"] -= gs
         if le["timer"] <= 0:
             state.lightning_effects.remove(le)
+
+    for splash in state.splash_effects[:]:
+        splash["timer"] -= gs
+        if splash["timer"] <= 0:
+            state.splash_effects.remove(splash)
 
     # Таймеры и проверка победы/поражения
     if state.wave_message_timer > 0:
@@ -839,7 +852,7 @@ def update_logic(gs=None):
         state.game_mode = MODE_LOSE
         sound.play("lose", pygame.time.get_ticks())
 
-    if state.wave_in_progress and state.enemies_to_spawn == 0 and not state.enemies:
+    elif state.wave_in_progress and state.enemies_to_spawn == 0 and not state.enemies:
         state.wave_in_progress = False
         if state.wave_number >= MAX_WAVES:
             meta.reward_after_run(state, save_data, won=True)

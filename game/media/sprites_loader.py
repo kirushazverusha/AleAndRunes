@@ -8,6 +8,7 @@
 # ============================================================
 
 import os
+from functools import lru_cache
 import pygame
 from game.core.config import IMAGES_DIR as SPRITES_DIR
 
@@ -102,6 +103,19 @@ ENEMY_SHEET_FILES = {
 }
 
 
+@lru_cache(maxsize=32)
+def _enemy_sheet_bounds(sheet):
+    cell_w, cell_h = sheet.get_width() // 4, sheet.get_height() // 4
+    bounds = pygame.Rect(0, 0, 0, 0)
+    for row in range(4):
+        for col in range(4):
+            cell = sheet.subsurface((col * cell_w, row * cell_h, cell_w, cell_h))
+            frame_bounds = cell.get_bounding_rect(min_alpha=1)
+            if frame_bounds.width and frame_bounds.height:
+                bounds = bounds.union(frame_bounds) if bounds.width else frame_bounds
+    return bounds.inflate(4, 4).clip(pygame.Rect(0, 0, cell_w, cell_h))
+
+
 def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
     """Берёт кадр из Canva sprite-sheet; одиночный PNG — fallback."""
     fname = ENEMY_ASSET_FILES.get(kind)
@@ -118,12 +132,9 @@ def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
         base = sheet.subsurface(
             (col * cell_w, row * cell_h, cell_w, cell_h)
         ).copy()
-        bounds = base.get_bounding_rect(min_alpha=1)
+        bounds = _enemy_sheet_bounds(sheet)
         if bounds.width and bounds.height:
-            bounds.inflate_ip(4, 4)
-            bounds = bounds.clip(base.get_rect())
-            if bounds.width > 0 and bounds.height > 0:
-                base = base.subsurface(bounds).copy()
+            base = base.subsurface(bounds).copy()
 
         fit = min(target[0] * 0.9 / max(1, base.get_width()),
                   target[1] * 0.9 / max(1, base.get_height()))

@@ -4,6 +4,7 @@
 # ============================================================
 
 import math
+from functools import lru_cache
 import pygame
 
 from game.core.config import (
@@ -24,6 +25,28 @@ def can_build_recipe(rkey, placed_runes):
     return bool(get_recipe_cells(rkey, placed_runes))
 
 
+@lru_cache(maxsize=256)
+def _hit_flash(sprite):
+    return pygame.mask.from_surface(sprite).to_surface(
+        setcolor=(255, 244, 220, 115), unsetcolor=(0, 0, 0, 0))
+
+
+@lru_cache(maxsize=256)
+def _sprite_bounds(sprite):
+    return sprite.get_bounding_rect()
+
+
+@lru_cache(maxsize=16)
+def _ground_shadow(width, height):
+    """Кэшированная мягкая контактная тень под объектом."""
+    surface = pygame.Surface((width, height), pygame.SRCALPHA)
+    cx, cy = width // 2, height // 2
+    pygame.draw.ellipse(surface, (6, 8, 14, 105), (0, height // 4, width, height * 3 // 4))
+    pygame.draw.ellipse(surface, (6, 8, 14, 65),
+                        (width // 8, height // 8, width * 3 // 4, height * 3 // 4))
+    return surface
+
+
 def _draw_landmark_glow(screen, center, color, radius, pulse):
     """Мягко выделяет вход и таверну поверх фоновой карты."""
     size = radius * 2 + 20
@@ -34,7 +57,11 @@ def _draw_landmark_glow(screen, center, color, radius, pulse):
         alpha = 7 + (5 - step) * 5
         pygame.draw.circle(glow, (*color, alpha), (c, c), ring_radius)
     pygame.draw.circle(glow, (*color, 115), (c, c), max(4, radius // 4), 2)
-    screen.blit(glow, (center[0] - c, center[1] - c), special_flags=pygame.BLEND_RGBA_ADD)
+    screen.blit(
+        glow,
+        (center[0] - c, center[1] - c),
+        special_flags=pygame.BLEND_RGBA_ADD,
+    )
 
 
 def draw_field(screen, state):
@@ -120,8 +147,9 @@ def draw_field(screen, state):
             color = RUNE_COLORS[data["rune"]]
             lvl = data.get("level", 1)
             spr = get_tower_sprite(data["rune"], (CELL - 6, CELL + 18), lvl)
+            shadow = _ground_shadow(64, 24)
+            screen.blit(shadow, shadow.get_rect(center=(cx, cy + CELL // 2 - 1)))
             if spr:
-                pygame.draw.ellipse(screen, (19, 17, 26), (cx - 30, cy + 18, 60, 18))
                 screen.blit(spr, spr.get_rect(midbottom=(cx, cy + CELL // 2 - 3)))
             else:
                 pygame.draw.circle(screen, color, (cx, cy), radius)
@@ -147,8 +175,9 @@ def draw_field(screen, state):
             recipe = RECIPES[data["recipe"]]
             color = recipe["color"]
             spr = get_tower_sprite(data["recipe"], (CELL - 6, CELL + 18))
+            shadow = _ground_shadow(64, 24)
+            screen.blit(shadow, shadow.get_rect(center=(cx, cy + CELL // 2 - 1)))
             if spr:
-                pygame.draw.ellipse(screen, (19, 17, 26), (cx - 30, cy + 18, 60, 18))
                 screen.blit(spr, spr.get_rect(midbottom=(cx, cy + CELL // 2 - 3)))
             pygame.draw.circle(screen, color, (cx, cy), radius + 2, 2)
 
@@ -178,6 +207,8 @@ def draw_field(screen, state):
                 pygame.draw.circle(screen, (*color, 150), (cx, cy), int(recipe["range"] * CELL), 2)
 
         else:
+            shadow = _ground_shadow(58, 20)
+            screen.blit(shadow, shadow.get_rect(center=(cx, cy + radius // 2 + 5)))
             wall_spr = get_sprite("wall-moss-v2.png", (CELL, CELL))
             if wall_spr is None:
                 wall_spr = get_sprite("wall.png", (CELL, CELL))
@@ -237,9 +268,11 @@ def draw_field(screen, state):
                 getattr(e, "facing", -1)
             )
             draw_y = ey
+            if animation == "walk":
+                draw_y -= round(2 * abs(math.sin(getattr(e, "walk_timer", 0) * math.pi / 16)))
 
             pygame.draw.ellipse(screen, (24, 25, 34),
-                                (ex - visual_size // 3, draw_y + visual_size // 3,
+                                (ex - visual_size // 3, ey + visual_size // 3,
                                  visual_size * 2 // 3, max(4, visual_size // 8)))
             if spr:
                 screen.blit(spr, spr.get_rect(center=(ex, draw_y)))
@@ -249,18 +282,22 @@ def draw_field(screen, state):
                 pygame.draw.circle(screen, (230, 170, 190), (ex, ey), r, 2)
 
             if getattr(e, "hit_flash_timer", 0) > 0:
-                flash = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
-                pygame.draw.circle(flash, (255, 255, 255, 105),
-                                   (visual_size // 2, visual_size // 2),
-                                   max(8, visual_size // 3))
-                screen.blit(flash, (ex - visual_size // 2, ey - visual_size // 2))
+                if spr:
+                    flash = _hit_flash(spr)
+                else:
+                    flash = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
+                    pygame.draw.circle(flash, (255, 244, 220, 115),
+                                       (visual_size // 2, visual_size // 2), CELL // 2 - 6)
+                screen.blit(flash, (ex - visual_size // 2, draw_y - visual_size // 2))
 
             # Полоска HP
             max_hp = getattr(e, "max_hp", 1) or 1
             hp = max(0, getattr(e, "hp", 0))
-            bar_w = max(32, visual_size - 4)
+            bounds = _sprite_bounds(spr) if spr else pygame.Rect(
+                visual_size // 2 - r, visual_size // 2 - r, r * 2, r * 2)
+            bar_w = max(32, bounds.width)
             bx = ex - bar_w // 2
-            by = ey - visual_size // 2 - 8
+            by = ey - visual_size // 2 + bounds.top - 8
             pygame.draw.rect(screen, (60, 60, 60), (bx, by, bar_w, 5))
             pygame.draw.rect(screen, (200, 60, 60), (bx, by, int(bar_w * hp / max_hp), 5))
             # Индикаторы эффектов
@@ -309,8 +346,12 @@ def draw_field(screen, state):
         alpha = int(180 * (s["timer"] / 12))
         radius = max(1, int(s["radius"] * (1 - s["timer"] / 24)))
         surface = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
-        pygame.draw.circle(surface, (*s["color"], alpha), (radius, radius), radius)
+        pygame.draw.circle(surface, (*s["color"], alpha // 3), (radius, radius), radius)
+        pygame.draw.circle(surface, (*s["color"], alpha), (radius, radius), radius, 2)
+        for i in range(8):
+            angle = i * math.tau / 8
+            distance = radius * 0.75
+            pos = (int(radius + math.cos(angle) * distance),
+                   int(radius + math.sin(angle) * distance))
+            pygame.draw.circle(surface, (*s["color"], alpha), pos, 2)
         screen.blit(surface, (s["x"] - radius, s["y"] - radius))
-        s["timer"] -= 1
-        if s["timer"] <= 0:
-            state.splash_effects.remove(s)
