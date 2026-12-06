@@ -1484,11 +1484,12 @@ def draw_field():
                         break
 
             ex, ey = int(e.x), int(e.y)
-            visual_size = max(48, min(82, int(getattr(e, "radius", 14) * 3.5)))
+            visual_size = max(90, min(180, int(getattr(e, "radius", 14) * 7.0)))
             animation = getattr(e, "animation_state", "idle")
             animation_frame = getattr(e, "animation_frame", 0)
             spr = get_enemy_sprite(
-                etype, (visual_size, visual_size), animation, animation_frame
+                etype, (visual_size, visual_size), animation, animation_frame,
+                getattr(e, "facing", -1)
             )
             draw_y = ey
             if animation == "death":

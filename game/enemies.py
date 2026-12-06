@@ -75,6 +75,7 @@ class Enemy:
         self.animation_timer = 0
         self.walk_timer = 0
         self.death_timer = 0
+        self.facing = -1  # Canva sheets смотрят влево по умолчанию
 
         # Эффекты
         self.slow_timer = 0
@@ -324,6 +325,11 @@ class Enemy:
         dx = tx - self.x
         dy = ty - self.y
         dist = math.hypot(dx, dy)
+
+        if dx > 0.1:
+            self.facing = 1
+        elif dx < -0.1:
+            self.facing = -1
 
         step = self.speed * game_speed
         if dist < step:
