@@ -106,14 +106,28 @@ class Enemy:
         # Ищем первый путь (от спавна до первой точки)
         self.find_path(placed_runes)
 
-    def take_damage(self, amount, damage_type="direct"):
-        """Наносит урон с учётом защитных способностей врага."""
-        amount = on_enemy_take_damage(self, amount, damage_type)
+    def take_damage(self, amount, damage_school="physical", delivery="direct"):
+        """
+        Наносит урон с учётом школы ("physical", "magic", "hybrid", "poison")
+        и способа доставки ("projectile", "splash", "aura", "poison", "direct").
+        """
+        if damage_school in ("hybrid", "poison"):
+            half = amount * 0.5
+            phys_part = on_enemy_take_damage(self, half, "physical", delivery)
+            magic_part = on_enemy_take_damage(self, half, "magic", delivery)
+            total = phys_part + magic_part
+            if damage_school == "poison" and "poison_resist" in self.abilities:
+                total *= 0.50
+            amount = total
+        else:
+            amount = on_enemy_take_damage(self, amount, damage_school, delivery)
+
         if amount <= 0:
             return 0
         if self.mark_timer > 0:
             amount *= self.mark_damage_factor
         dealt = min(self.hp, max(0, amount))
+
 
         self.hp -= dealt
         if dealt > 0:

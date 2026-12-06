@@ -92,3 +92,9 @@ def pick_card(st, index):
         name, desc, func, ctype, amount = st["active_cards"][index]
         func(st, amount)
     st["game_mode"] = MODE_PLAYING
+
+
+def should_show_cards(wave_number):
+    """Возвращает True на 5-й волне и далее каждые 10 волн (5, 15, 25, 35...)."""
+    return wave_number % 10 == 5
+

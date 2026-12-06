@@ -1,12 +1,12 @@
 {
     "jotun": {
     "name": "Йотун",
-    "hp": 1200,
+    "hp": 360,
     "speed": 0.75,
     "reward": 100,
     "radius": 22,
     "color":[100, 100, 100],
-    "abilities": ["slow_immune", "regen", "stun_immune"]
+    "abilities": ["slow_immune", "regen"]
   },
   "small_rat": {
     "name": "Маленькая крыса",
@@ -66,7 +66,7 @@
     "radius": 22,
     "reward": 10,
     "is_boss": true,
-    "abilities": ["boss", "enrage"],
+    "abilities": ["boss", "enrage", "stun_immune"],
     "description": "Повелительница мёртвых. Босс."
   }, 
   "seer": {
@@ -96,5 +96,67 @@
     "color": [150, 30, 30],
     "radius": 24,
     "reward": 100
-}
+},
+  "aptergang": {
+    "name": "Аптерганг",
+    "hp": 75,
+    "speed": 1.1,
+    "reward": 8,
+    "radius": 14,
+    "color":[150, 30, 30],
+    "abilities": ["poison_resist"]
+  },
+  "haugbui": {
+    "name": "Хёгбуй",
+    "hp": 130,
+    "speed": 0.9,
+    "reward": 14,
+    "radius": 16,
+    "color":[150, 30, 30],
+    "abilities": ["periodic_shield"]
+  },
+  "einherjar": {
+    "name": "Эйнхерий",
+    "hp": 110,
+    "speed": 1.4,
+    "reward": 12,
+    "radius": 15,
+    "color":[150, 30, 30],
+    "abilities": ["projectile_dodge_25"]
+  },
+  "warg": {
+    "name": "Варг",
+    "hp": 95,
+    "speed": 1.75,
+    "reward": 10,
+    "radius": 14,
+    "color":[150, 30, 30],
+    "abilities": ["phys_resist_25"]
+  },
+  "fossegrim": {
+    "name": "Фоссегрим",
+    "hp": 80,
+    "speed": 1.25,
+    "reward": 7,
+    "radius": 13,
+    "color":[150, 30, 30]
+  },
+  "nix": {
+    "name": "Никс",
+    "hp": 160,
+    "speed": 1.0,
+    "reward": 22,
+    "radius": 16,
+    "color":[150, 30, 30],
+    "abilities": ["nix_bond"]
+  },
+  "lindworm": {
+    "name": "Линдворм",
+    "hp": 350,
+    "speed": 0.85,
+    "reward": 35,
+    "radius": 20,
+    "color":[150, 30, 30],
+    "abilities": ["lindworm_scales"]
+  }
 }

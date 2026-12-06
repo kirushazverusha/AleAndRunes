@@ -309,7 +309,88 @@ def _draw_enemy_pixel_art(kind, size, animation="idle", frame=0):
         pygame.draw.line(surface, (110, 75, 45, 255), (25, 8), (23, 22), 2)
         pygame.draw.polygon(surface, steel, [(28, 8), (22, 6), (22, 12)])
 
+    elif kind == "aptergang":
+        # Зеленоватый мертвец в ядовитых испарениях
+        rot, dark = (98, 138, 92, 255), (48, 72, 46, 255)
+        pygame.draw.rect(surface, dark, (10, 12, 12, 13))
+        pygame.draw.polygon(surface, rot, [(10, 11), (13, 6), (20, 6), (22, 12), (20, 17), (11, 17)])
+        pygame.draw.rect(surface, (180, 245, 110, 255), (13, 10, 2, 2))
+        pygame.draw.rect(surface, (180, 245, 110, 255), (18, 10, 2, 2))
+        # Ядовитые капли/споры вокруг
+        pygame.draw.circle(surface, (130, 220, 90, 200), (7, 13), 2)
+        pygame.draw.circle(surface, (130, 220, 90, 200), (25, 16), 2)
+
+    elif kind == "haugbui":
+        # Древний курганный страж с массивным бронзовым щитом
+        armor, gold = (85, 92, 105, 255), (215, 175, 75, 255)
+        pygame.draw.rect(surface, armor, (10, 8, 13, 18))
+        pygame.draw.rect(surface, gold, (12, 6, 9, 4))
+        # Большой круглый щит спереди
+        pygame.draw.circle(surface, (125, 95, 50, 255), (19, 17), 8)
+        pygame.draw.circle(surface, gold, (19, 17), 8, 2)
+        pygame.draw.circle(surface, gold, (19, 17), 2)
+
+    elif kind == "einherjar":
+        # Воин Валгаллы в крылатом шлеме с копьём
+        mail, wing = (155, 168, 185, 255), (235, 240, 250, 255)
+        pygame.draw.rect(surface, (70, 82, 105, 255), (10, 12, 12, 13))
+        pygame.draw.circle(surface, mail, (16, 9), 5)
+        # Крылья на шлеме
+        pygame.draw.polygon(surface, wing, [(11, 9), (6, 4), (11, 6)])
+        pygame.draw.polygon(surface, wing, [(21, 9), (26, 4), (21, 6)])
+        # Копьё
+        pygame.draw.line(surface, (130, 95, 60, 255), (24, 5), (24, 26), 2)
+        pygame.draw.polygon(surface, wing, [(24, 2), (22, 6), (26, 6)])
+
+    elif kind == "warg":
+        # Крупный чёрно-бурый зверь с оскалом и шипами на спине
+        fur, dark = (68, 56, 52, 255), (32, 26, 25, 255)
+        pygame.draw.polygon(surface, dark, [(3, 18), (8, 10), (18, 9), (25, 13), (29, 17), (22, 23), (9, 23)])
+        pygame.draw.polygon(surface, fur, [(6, 15), (13, 11), (22, 13), (26, 17), (19, 21), (9, 21)])
+        # Шипы на загривке
+        pygame.draw.polygon(surface, (140, 130, 125, 255), [(11, 10), (13, 6), (15, 10)])
+        pygame.draw.polygon(surface, (140, 130, 125, 255), [(16, 10), (18, 6), (20, 10)])
+        # Красный глаз и клыки
+        pygame.draw.rect(surface, (240, 70, 60, 255), (22, 14, 2, 2))
+        pygame.draw.rect(surface, (235, 235, 235, 255), (25, 18, 2, 2))
+
+    elif kind == "fossegrim":
+        # Речной дух в голубом плаще со скрипкой/арфой
+        cloak, water = (55, 135, 165, 255), (140, 225, 245, 255)
+        pygame.draw.polygon(surface, cloak, [(9, 26), (11, 11), (16, 7), (21, 11), (23, 26)])
+        pygame.draw.circle(surface, (215, 195, 175, 255), (16, 9), 4)
+        # Золотистая арфа в руках
+        pygame.draw.polygon(surface, (235, 195, 85, 255), [(18, 13), (24, 11), (22, 20), (18, 19)], 2)
+        pygame.draw.line(surface, water, (8, 26), (24, 26), 1)
+
+    elif kind == "nix":
+        # Тёмно-синий водяной чародей с короной из водорослей и посохом
+        robe, glow = (35, 70, 115, 255), (90, 215, 255, 255)
+        pygame.draw.polygon(surface, robe, [(7, 27), (10, 10), (16, 6), (22, 10), (25, 27)])
+        pygame.draw.circle(surface, (125, 175, 195, 255), (16, 9), 4)
+        # Корона и водяной посох
+        pygame.draw.line(surface, (70, 165, 110, 255), (12, 5), (20, 5), 2)
+        pygame.draw.line(surface, (80, 130, 175, 255), (25, 7), (25, 27), 2)
+        pygame.draw.circle(surface, glow, (25, 6), 3)
+
+    elif kind == "lindworm":
+        # Могучий бескрылый дракон-змей с гребнем и чешуёй
+        scales, belly, crest = (65, 115, 88, 255), (145, 175, 120, 255), (210, 95, 65, 255)
+        # Извивающееся тело и хвост
+        pygame.draw.polygon(surface, scales, [
+            (2, 22), (7, 16), (14, 14), (20, 9), (27, 10), (29, 15),
+            (23, 18), (21, 23), (11, 24), (5, 25)
+        ])
+        pygame.draw.polygon(surface, belly, [(11, 20), (19, 17), (22, 21), (13, 22)])
+        # Огненный гребень на спине
+        pygame.draw.polygon(surface, crest, [(11, 14), (13, 10), (15, 13), (17, 8), (19, 11)])
+        # Лапы и жёлтый глаз
+        pygame.draw.rect(surface, scales, (13, 22, 3, 5))
+        pygame.draw.rect(surface, scales, (20, 21, 3, 5))
+        pygame.draw.rect(surface, (255, 215, 70, 255), (24, 12, 2, 2))
+
     else:
+
         pygame.draw.circle(surface, (170, 90, 110, 255), (16, 16), 9)
         pygame.draw.circle(surface, (230, 170, 190, 255), (16, 16), 9, 2)
 
@@ -531,6 +612,21 @@ def get_enemy_sprite(etype, size=None, animation="idle", frame=0, facing=-1):
         kind = "small_rat"
     elif "berserker" in e or "берсерк" in e:
         kind = "berserker"
+    elif "aptergang" in e or "аптерганг" in e:
+        kind = "aptergang"
+    elif "haugbui" in e or "хёгбуй" in e:
+        kind = "haugbui"
+    elif "einherjar" in e or "эйнхерий" in e:
+        kind = "einherjar"
+    elif "warg" in e or "варг" in e:
+        kind = "warg"
+    elif "fossegrim" in e or "фоссегрим" in e:
+        kind = "fossegrim"
+    elif "nix" in e or "никс" in e:
+        kind = "nix"
+    elif "lindworm" in e or "линдворм" in e:
+        kind = "lindworm"
+
 
     if kind:
         asset_key = ("asset_enemy", kind, animation, int(frame),

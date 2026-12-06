@@ -12,7 +12,8 @@ from game.towers.tower_effects import on_projectile_hit
 class Projectile:
     """Снаряд, летящий к цели."""
 
-    def __init__(self, x, y, target, color, damage, source_type, source_key):
+    def __init__(self, x, y, target, color, damage, source_type, source_key,
+                 damage_school="physical"):
         self.x = x
         self.y = y
         self.target = target
@@ -20,6 +21,7 @@ class Projectile:
         self.damage = damage
         self.source_type = source_type
         self.source_key = source_key
+        self.damage_school = damage_school  # "physical", "magic" или "hybrid"
         self.speed = 8
         self.alive = True
 
@@ -47,7 +49,9 @@ class Projectile:
                 if self.target.hp <= self.target.max_hp * threshold:
                     impact_damage *= recipe.get("execute_multiplier", 2.0)
 
-            dealt = self.target.take_damage(impact_damage, "projectile")
+            dealt = self.target.take_damage(
+                impact_damage, self.damage_school, delivery="projectile"
+            )
             if dealt <= 0:
                 self.alive = False
                 return False
@@ -114,7 +118,6 @@ class Projectile:
 
 
 def find_target(x, y, range_px, enemies):
-    """Ищет ближайшего врага в радиусе."""
     target = None
     best_dist = range_px
     for e in enemies:

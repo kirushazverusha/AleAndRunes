@@ -28,10 +28,11 @@ from game.core.game_rules import (
 )
 from game.core.state import GameState
 
-from game.towers.towers_setup import RUNE_STATS, RECIPES, RUNE_COLORS
+from game.towers.towers_setup import RUNE_STATS, RECIPES, RUNE_COLORS, RUNE_COMBAT_PROPS
 from game.towers.runes import generate_hand, get_recipe_cells, find_available_recipe
 from game.towers.projectiles import Projectile, find_target
-from game.towers.tower_effects import on_tower_aura_tick, on_tower_instant_attack
+from game.towers.tower_effects import on_rune_aura_tick, on_tower_aura_tick
+
 
 from game.enemies.enemy import Enemy
 from game.enemies.enemy_abilities import get_tower_debuff_factor
@@ -41,7 +42,7 @@ from game.waves.wave_manager import (
     is_path_valid, build_wave_queue, can_start_wave, create_recipe_tower,
 )
 
-from game.progression.cards_logic import show_cards, pick_card
+from game.progression.cards_logic import show_cards, pick_card, should_show_cards
 from game.progression import save, meta
 
 from game.media.sound import SoundManager
@@ -209,13 +210,13 @@ def damage_callback(damage, source_type, source_key, target=None):
         state.floating_texts.append(FloatingText(target.x, target.y - 20, str(int(damage)), color))
 
 
-def splash_callback(x, y, radius_cells, damage, recipe_key, exclude):
+def splash_callback(x, y, radius_cells, damage, recipe_key, exclude, damage_school="physical"):
     radius_px = radius_cells * CELL
     for e in state.enemies:
         if not e.alive or e is exclude:
             continue
         if math.hypot(e.x - x, e.y - y) <= radius_px:
-            dealt = e.take_damage(damage * 0.5, "splash")
+            dealt = e.take_damage(damage * 0.5, damage_school, delivery="splash")
             state.total_damage += dealt
             state.recipe_damage_stats[recipe_key] = (
                 state.recipe_damage_stats.get(recipe_key, 0) + dealt
@@ -228,17 +229,23 @@ def aura_damage_callback(damage, *args):
     if not isinstance(damage, (int, float)):
         return
     state.total_damage += damage
+    source_type = next((a for a in args if a in ("recipe", "rune")), "recipe")
     source_key = next((a for a in args if isinstance(a, str) and a not in ("recipe", "rune")), None)
     target = next((a for a in args if hasattr(a, "x") and hasattr(a, "y")), None)
 
     if source_key:
-        state.recipe_damage_stats[source_key] = (
-            state.recipe_damage_stats.get(source_key, 0) + damage
-        )
+        if source_type == "rune":
+            state.damage_stats[source_key] = state.damage_stats.get(source_key, 0) + damage
+        else:
+            state.recipe_damage_stats[source_key] = (
+                state.recipe_damage_stats.get(source_key, 0) + damage
+            )
     if target is not None and random.random() < 0.15:
+        color = (120, 180, 240) if source_key == "Иса" else (255, 140, 60)
         state.floating_texts.append(
-            FloatingText(target.x, target.y - 20, str(int(damage)), (255, 140, 60))
+            FloatingText(target.x, target.y - 20, str(int(damage)), color)
         )
+
 
 
 def start_wave():
@@ -743,14 +750,15 @@ def update_logic(gs=None):
         if data["type"] == "tower":
             lvl = data.get("level", 1)
             rune_type = data["rune"]
-            if rune_type == "Альгиз":
-                continue
             stats = state.rune_stats[rune_type][lvl]
+            if on_rune_aura_tick(tower_cx, tower_cy, rune_type, stats, state.enemies, aura_damage_callback, gs):
+                continue
             dmg = stats.get("damage", 0)
             rng = stats.get("range", 0)
             attack_speed = stats.get("attack_speed", 0) * (1 + get_aura_bonus((gx, gy), state.placed_runes))
             color = RUNE_COLORS[rune_type]
             source_type, source_key = "rune", rune_type
+            damage_school = RUNE_COMBAT_PROPS[rune_type]["damage_school"]
 
         elif data["type"] == "recipe_tower":
             recipe = state.recipe_stats[data["recipe"]]
@@ -759,6 +767,7 @@ def update_logic(gs=None):
             attack_speed = recipe["attack_speed"]
             color = recipe["color"]
             source_type, source_key = "recipe", data["recipe"]
+            damage_school = recipe.get("damage_school", "physical")
 
             if on_tower_aura_tick(tower_cx, tower_cy, recipe, source_key, state.enemies, aura_damage_callback, gs):
                 continue
@@ -777,13 +786,10 @@ def update_logic(gs=None):
 
         target = pick_target(tower_cx, tower_cy, rng * CELL, state.enemies, data.get("target_mode", "Авто"))
         if target:
-            if on_tower_instant_attack(tower_cx, tower_cy, target, dmg, source_type, source_key,
-                                       state.recipe_stats, state.enemies, damage_callback, state.lightning_effects):
-                sound.play("shot", pygame.time.get_ticks())
-                state.tower_cooldowns[(gx, gy)] = cd_max
-                continue
-
-            new_proj = Projectile(tower_cx, tower_cy, target, color, dmg, source_type, source_key)
+            new_proj = Projectile(
+                tower_cx, tower_cy, target, color, dmg,
+                source_type, source_key, damage_school=damage_school
+            )
             if source_type == "rune":
                 if source_key == "Иса":
                     new_proj.slow_factor = stats.get("slow_factor", 1.0)
@@ -846,7 +852,9 @@ def update_logic(gs=None):
             state.selected_rune_index = -1
             state.walls_placed = 0
             state.tower_placed = False
-            show_cards(state)
+            if should_show_cards(state.wave_number):
+                show_cards(state)
+
 
 
 # ============================================================

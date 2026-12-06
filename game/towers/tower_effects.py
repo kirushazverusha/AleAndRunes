@@ -1,101 +1,96 @@
 # ============================================================
 #  TOWER_EFFECTS.PY — реестр эффектов рун и рецептов башен
-#  Новые механики башен добавляются ТОЛЬКО в этот файл!
+#  Расположение: game/towers/tower_effects.py
 # ============================================================
 
 import math
 from game.core.config import CELL
 
 
-def on_tower_aura_tick(tower_cx, tower_cy, recipe, source_key, enemies,
-                       aura_damage_callback, game_speed):
+def on_rune_aura_tick(tower_cx, tower_cy, rune_type, stats, enemies,
+                      aura_damage_callback, game_speed):
     """
-    Обрабатывает пассивные ауры башен каждый кадр.
-    Возвращает True, если башня является чисто аурой и не должна стрелять снарядами.
+    Обрабатывает руны-ауры ("Иса", "Альгиз").
+    Возвращает True, если руна является аурой и не должна стрелять снарядами.
     """
-    effect = recipe.get("effect")
-    radius_px = recipe["range"] * CELL
+    if rune_type == "Альгиз":
+        return True  # бонус скорости атаки союзников считается в get_aura_bonus
 
-    # --- Аура холода (Фимбулвинтер) ---
-    if effect == "aura_slow":
-        factor = recipe.get("aura_slow_factor", 0.7)
+    if rune_type == "Иса":
+        radius_px = stats.get("range", 1.5) * CELL
+        slow_factor = stats.get("slow_factor", 0.8)
+        tick_dmg = (stats.get("damage", 0) / 60.0) * game_speed
+
         for e in enemies:
             if e.alive and math.hypot(e.x - tower_cx, e.y - tower_cy) <= radius_px:
-                e.apply_aura_slow(factor)
-        return False  # башня также продолжает стрелять
-
-    # --- Огненная аура (Огненный щит) ---
-    if effect == "aura_damage":
-        tick = recipe["damage"] / 60.0 * game_speed
-        for e in enemies:
-            if e.alive and math.hypot(e.x - tower_cx, e.y - tower_cy) <= radius_px:
-                dealt = e.take_damage(tick, "aura")
-                aura_damage_callback(dealt, "recipe", source_key, e)
-                e.burning_timer = 3
-                if e.hp <= 0:
-                    e.alive = False
-        return True   # башня не стреляет снарядами
+                e.apply_aura_slow(slow_factor)
+                if tick_dmg > 0:
+                    dealt = e.take_damage(tick_dmg, "magic", delivery="aura")
+                    aura_damage_callback(dealt, "rune", "Иса", e)
+                    if e.hp <= 0:
+                        e.alive = False
+        return True
 
     return False
 
 
-def on_tower_instant_attack(tower_cx, tower_cy, target, damage, source_type,
-                            source_key, recipe_stats, enemies,
-                            damage_callback, lightning_effects):
+def on_tower_aura_tick(tower_cx, tower_cy, recipe, source_key, enemies,
+                       aura_damage_callback, game_speed):
     """
-    Обрабатывает мгновенные атаки (без полёта снаряда, например Мьёльнир).
-    Возвращает True, если атака выполнена мгновенно.
+    Обрабатывает рецепты-ауры ("Фимбулвинтер", "Огненный щит").
+    Возвращает True, если башня работает как аура.
     """
-    if source_type != "recipe":
+    if recipe.get("attack_mode") != "aura":
         return False
 
-    stats_r = recipe_stats.get(source_key, {})
-    if stats_r.get("effect") != "chain_lightning":
-        return False
+    effect = recipe.get("effect")
+    radius_px = recipe["range"] * CELL
+    tick_dmg = (recipe.get("damage", 0) / 60.0) * game_speed
 
-    falloff = stats_r.get("chain_falloff", [1.0, 0.6, 0.3])
-    chain_range_px = stats_r.get("chain_range", 1.8) * CELL
-    points = [(tower_cx, tower_cy), (int(target.x), int(target.y))]
-
-    def _hit(enemy, dmg_amount):
-        dealt = enemy.take_damage(dmg_amount, "recipe")
-        damage_callback(dealt, "recipe", source_key, enemy)
-        if enemy.hp <= 0:
-            enemy.alive = False
-
-    _hit(target, damage)
-
-    used = [target]
-    current = target
-    for i in range(1, len(falloff)):
-        next_target = None
-        next_dist = chain_range_px
+    # --- Аура холода (Фимбулвинтер) ---
+    if effect == "aura_slow":
+        factor = recipe.get("aura_slow_factor", 0.55)
         for e in enemies:
-            if not e.alive or e in used:
-                continue
-            d = math.hypot(e.x - current.x, e.y - current.y)
-            if d < next_dist:
-                next_target = e
-                next_dist = d
-        if next_target is None:
-            break
-        _hit(next_target, damage * falloff[i])
-        points.append((int(next_target.x), int(next_target.y)))
-        used.append(next_target)
-        current = next_target
+            if e.alive and math.hypot(e.x - tower_cx, e.y - tower_cy) <= radius_px:
+                e.apply_aura_slow(factor)
+                if tick_dmg > 0:
+                    dealt = e.take_damage(tick_dmg, "magic", delivery="aura")
+                    aura_damage_callback(dealt, "recipe", source_key, e)
+                    if e.hp <= 0:
+                        e.alive = False
+        return True
 
-    if lightning_effects is not None:
-        lightning_effects.append({
-            "points": points,
-            "timer": 12,
-            "color": (255, 224, 96),
-        })
+    # --- Огненная аура (Огненный щит) ---
+    if effect == "aura_damage":
+        for e in enemies:
+            if e.alive and math.hypot(e.x - tower_cx, e.y - tower_cy) <= radius_px:
+                dealt = e.take_damage(tick_dmg, "magic", delivery="aura")
+                aura_damage_callback(dealt, "recipe", source_key, e)
+                e.burning_timer = 3
+                if e.hp <= 0:
+                    e.alive = False
+        return True
+
+    # --- Аура рунической метки (Метка Норн) ---
+    if effect == "mark":
+        mark_dur = recipe.get("mark_duration", 180)
+        mark_fac = recipe.get("mark_damage_factor", 1.2)
+        for e in enemies:
+            if e.alive and math.hypot(e.x - tower_cx, e.y - tower_cy) <= radius_px:
+                e.apply_mark(mark_dur, mark_fac)
+                if tick_dmg > 0:
+                    dealt = e.take_damage(tick_dmg, "magic", delivery="aura")
+                    aura_damage_callback(dealt, "recipe", source_key, e)
+                    if e.hp <= 0:
+                        e.alive = False
+        return True
+
     return True
+
 
 
 def on_projectile_hit(projectile, target, impact_damage, recipe, splash_callback):
     """Применяет эффекты рун и рецептов при попадании снаряда в цель."""
-    # Эффекты обычных рун
     if projectile.source_type == "rune":
         if projectile.slow_factor is not None:
             target.apply_slow(projectile.slow_factor, projectile.slow_duration)
@@ -108,7 +103,6 @@ def on_projectile_hit(projectile, target, impact_damage, recipe, splash_callback
             )
         return
 
-    # Эффекты рецептов
     if projectile.source_type == "recipe":
         effect = recipe.get("effect")
 
@@ -117,17 +111,13 @@ def on_projectile_hit(projectile, target, impact_damage, recipe, splash_callback
             splash_callback(
                 target.x, target.y,
                 radius, impact_damage,
-                projectile.source_key, target
+                projectile.source_key, target,
+                projectile.damage_school,
             )
         elif effect == "slow":
             target.apply_slow(
                 recipe.get("slow_factor", 0.5),
                 recipe.get("slow_duration", 120)
-            )
-        elif effect == "aura_slow":
-            target.apply_projectile_slow(
-                recipe.get("projectile_slow_factor", 0.6),
-                recipe.get("projectile_slow_duration", 90)
             )
         elif effect == "poison":
             target.apply_poison(

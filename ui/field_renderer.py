@@ -97,6 +97,13 @@ def draw_field(screen, state):
             pygame.draw.circle(screen, (28, 24, 34), badge_center, 10)
             screen.blit(lvl_s, lvl_s.get_rect(center=badge_center))
 
+            if data["rune"] == "Иса":
+                range_px = int(state.rune_stats["Иса"][lvl]["range"] * CELL)
+                s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
+                pygame.draw.circle(s, (120, 200, 255, 22), (range_px, range_px), range_px)
+                pygame.draw.circle(s, (120, 200, 255, 70), (range_px, range_px), range_px, 1)
+                screen.blit(s, (cx - range_px, cy - range_px))
+
             if state.info_panel_open and state.info_cell == (gx, gy):
                 rng = state.rune_stats[data["rune"]][lvl]["range"]
                 pygame.draw.circle(screen, (*color, 150), (cx, cy), int(rng * CELL), 2)
@@ -122,6 +129,13 @@ def draw_field(screen, state):
                 s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
                 pygame.draw.circle(s, (255, 140, 60, aura_pulse), (range_px, range_px), range_px)
                 pygame.draw.circle(s, (255, 200, 100, 120), (range_px, range_px), range_px, 2)
+                screen.blit(s, (cx - range_px, cy - range_px))
+
+            if recipe.get("effect") == "mark":
+                range_px = int(recipe["range"] * CELL)
+                s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
+                pygame.draw.circle(s, (190, 110, 230, 24), (range_px, range_px), range_px)
+                pygame.draw.circle(s, (190, 110, 230, 80), (range_px, range_px), range_px, 2)
                 screen.blit(s, (cx - range_px, cy - range_px))
 
             if state.info_panel_open and state.info_cell == (gx, gy):
@@ -229,6 +243,12 @@ def draw_field(screen, state):
                 pygame.draw.circle(screen, (180, 90, 255), (ex, ey + visual_size // 2 - 2), 4)
             if getattr(e, "enraged", False):
                 pygame.draw.circle(screen, (255, 90, 60), (ex, ey - visual_size // 2 + 2), 4)
+            # Золотой щит неуязвимости Хёгбуя
+            if getattr(e, "shield_active_timer", 0) > 0:
+                pygame.draw.circle(screen, (255, 220, 90), (ex, ey), visual_size // 3, 2)
+            # Голубая аура неуязвимости Никса (пока жив Фоссегрим)
+            if getattr(e, "nix_invulnerable", False):
+                pygame.draw.circle(screen, (90, 210, 255), (ex, ey), visual_size // 3, 2)
         except Exception:
             pygame.draw.circle(screen, (255, 80, 80), (int(e.x), int(e.y)), 8)
 
