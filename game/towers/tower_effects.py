@@ -104,7 +104,8 @@ def on_projectile_hit(projectile, target, impact_damage, recipe, splash_callback
         return
 
     if projectile.source_type == "recipe":
-        effects = recipe.get("effects") or ([recipe["effect"]] if recipe.get("effect") else [])
+        raw_eff = recipe.get("effects") or recipe.get("effect")
+        effects = list(raw_eff) if isinstance(raw_eff, (list, tuple, set)) else ([raw_eff] if raw_eff else [])
 
         if "splash" in effects:
             radius = recipe.get("splash_radius", 1.5)

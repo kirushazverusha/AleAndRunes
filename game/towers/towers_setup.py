@@ -112,7 +112,7 @@ RECIPES = {
         "name": "Гридрвель",
         "rune_types": ["Альгиз", "Альгиз", "Альгиз"],
         "rune_level": 1,
-        "damage": 350,
+        "damage": 35,
         "range": 2.8,
         "attack_speed": 1.20,
         "color": (200, 120, 240),
@@ -234,11 +234,13 @@ EFFECT_REGISTRY = {
 }
 
 def _get_effects_list(stats_dict):
-    """Возвращает список эффектов башни (поддерживает и 'effects': [...], и 'effect': '...')."""
-    if "effects" in stats_dict:
-        return list(stats_dict["effects"])
-    eff = stats_dict.get("effect")
-    return [eff] if eff else []
+    """Возвращает список эффектов башни (поддерживает и список, и одиночную строку)."""
+    raw = stats_dict.get("effects") or stats_dict.get("effect")
+    if not raw:
+        return []
+    if isinstance(raw, (list, tuple, set)):
+        return list(raw)
+    return [raw]
 
 
 def get_effect_ui_pair(stats_dict):
