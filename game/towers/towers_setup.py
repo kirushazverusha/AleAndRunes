@@ -37,32 +37,32 @@ RUNE_STATS = {
         5: {"damage": 70,  "range": 2.7, "attack_speed": 1.40},
     },
     "Иса": {
-        1: {"damage": 8,  "range": 1.5, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.80, "aura_slow_factor": 0.80},
-        2: {"damage": 12, "range": 1.8, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.70, "aura_slow_factor": 0.70},
-        3: {"damage": 18, "range": 2.1, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.60, "aura_slow_factor": 0.60},
-        4: {"damage": 25, "range": 2.4, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.50, "aura_slow_factor": 0.50},
-        5: {"damage": 35, "range": 2.7, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.40, "aura_slow_factor": 0.40},
+        1: {"damage": 2,  "range": 1.5, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.80, "aura_slow_factor": 0.80},
+        2: {"damage": 4, "range": 1.8, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.70, "aura_slow_factor": 0.70},
+        3: {"damage": 8, "range": 2.1, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.60, "aura_slow_factor": 0.60},
+        4: {"damage": 16, "range": 2.4, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.50, "aura_slow_factor": 0.50},
+        5: {"damage": 32, "range": 2.7, "attack_speed": 0, "effect": "aura_slow", "slow_factor": 0.40, "aura_slow_factor": 0.40},
     },
     "Эйваз": {
-        1: {"damage": 6,  "range": 1.5, "attack_speed": 1.20, "effect": "poison", "poison_dps": 3,  "poison_duration": 300},
-        2: {"damage": 9,  "range": 1.8, "attack_speed": 1.30, "effect": "poison", "poison_dps": 6,  "poison_duration": 300},
-        3: {"damage": 14, "range": 2.1, "attack_speed": 1.40, "effect": "poison", "poison_dps": 11, "poison_duration": 300},
-        4: {"damage": 20, "range": 2.4, "attack_speed": 1.50, "effect": "poison", "poison_dps": 17, "poison_duration": 300},
-        5: {"damage": 30, "range": 2.7, "attack_speed": 1.60, "effect": "poison", "poison_dps": 25, "poison_duration": 300},
+        1: {"damage": 3,  "range": 1.5, "attack_speed": 1.20, "effect": "poison", "poison_dps": 3,  "poison_duration": 600},
+        2: {"damage": 6,  "range": 1.8, "attack_speed": 1.30, "effect": "poison", "poison_dps": 6,  "poison_duration": 600},
+        3: {"damage": 10, "range": 2.1, "attack_speed": 1.40, "effect": "poison", "poison_dps": 11, "poison_duration": 900},
+        4: {"damage": 15, "range": 2.4, "attack_speed": 1.50, "effect": "poison", "poison_dps": 17, "poison_duration": 1200},
+        5: {"damage": 22, "range": 2.7, "attack_speed": 1.60, "effect": "poison", "poison_dps": 25, "poison_duration": 1200},
     },
     "Совело": {
-        1: {"damage": 8,  "range": 1.5, "attack_speed": 2.50},
-        2: {"damage": 12, "range": 1.8, "attack_speed": 2.80},
-        3: {"damage": 18, "range": 2.1, "attack_speed": 3.10},
-        4: {"damage": 26, "range": 2.4, "attack_speed": 3.40},
-        5: {"damage": 38, "range": 2.7, "attack_speed": 3.80},
+        1: {"damage": 5,  "range": 1.5, "attack_speed": 2.50},
+        2: {"damage": 10, "range": 1.8, "attack_speed": 2.80},
+        3: {"damage": 16, "range": 2.1, "attack_speed": 3.10},
+        4: {"damage": 24, "range": 2.4, "attack_speed": 3.40},
+        5: {"damage": 36, "range": 2.7, "attack_speed": 3.80},
     },
     "Альгиз": {
-        1: {"range": 1.5, "effect": "aura_speed", "aura_attack_speed": 0.05},
-        2: {"range": 1.8, "effect": "aura_speed", "aura_attack_speed": 0.10},
-        3: {"range": 2.1, "effect": "aura_speed", "aura_attack_speed": 0.15},
-        4: {"range": 2.4, "effect": "aura_speed", "aura_attack_speed": 0.20},
-        5: {"range": 2.7, "effect": "aura_speed", "aura_attack_speed": 0.25},
+        1: {"range": 1.5, "effect": "aura_speed", "aura_attack_speed": 0.10},
+        2: {"range": 1.8, "effect": "aura_speed", "aura_attack_speed": 0.15},
+        3: {"range": 2.1, "effect": "aura_speed", "aura_attack_speed": 0.20},
+        4: {"range": 2.4, "effect": "aura_speed", "aura_attack_speed": 0.25},
+        5: {"range": 2.7, "effect": "aura_speed", "aura_attack_speed": 0.30},
     },
 }
 
@@ -72,7 +72,7 @@ RECIPES = {
         "name": "Мьёльнир",
         "rune_types": ["Совело", "Совело", "Совело"],
         "rune_level": 1,
-        "damage": 60,
+        "damage": 36,
         "range": 2.1,
         "attack_speed": 1.5,
         "color": (255, 220, 80),
@@ -85,7 +85,7 @@ RECIPES = {
         "name": "Фимбулвинтер",
         "rune_types": ["Иса", "Иса", "Иса"],
         "rune_level": 1,
-        "damage": 20,
+        "damage": 10,
         "range": 2.2,
         "attack_speed": 0,
         "color": (120, 200, 255),
@@ -105,34 +105,34 @@ RECIPES = {
         "attack_mode": "projectile",
         "damage_school": "hybrid",
         "effect": "poison",
-        "poison_dps": 9,
-        "poison_duration": 200,
+        "poison_dps": 11,
+        "poison_duration": 600,
     },
     "gridrvel": {
         "name": "Гридрвель",
         "rune_types": ["Альгиз", "Альгиз", "Альгиз"],
         "rune_level": 1,
-        "damage": 70,
+        "damage": 350,
         "range": 2.8,
         "attack_speed": 1.20,
         "color": (200, 120, 240),
         "attack_mode": "projectile",
         "damage_school": "physical",
         "effect": "stun",
-        "stun_duration": 60,
+        "stun_duration": 30,
     },
     "plasma": {
         "name": "Плазма",
         "rune_types": ["Уруз", "Иса", "Совело"],
         "rune_level": 1,
-        "damage": 80,
+        "damage": 40,
         "range": 2.8,
         "attack_speed": 1.50,
         "color": (255, 120, 220),
         "attack_mode": "projectile",
         "damage_school": "magic",
         "effect": "slow",
-        "slow_factor": 0.6,
+        "slow_factor": 0.8,
         "slow_duration": 90,
     },
     "ice_hammer": {
@@ -141,21 +141,22 @@ RECIPES = {
         "rune_level": 1,
         "damage": 120,
         "range": 2.8,
-        "attack_speed": 1.09,
+        "attack_speed": 0.3,
         "color": (150, 200, 255),
         "attack_mode": "projectile",
         "damage_school": "magic",
-        "effect": "slow",
+        "effect": ["slow", "splash"],
         "slow_factor": 0.5,
         "slow_duration": 120,
+        "splash_radius": 1.4,
     },
     "squall": {
         "name": "Шквал",
         "rune_types": ["Совело", "Совело", "Альгиз"],
         "rune_level": 1,
-        "damage": 60,
+        "damage": 30,
         "range": 2.8,
-        "attack_speed": 3.00,
+        "attack_speed": 1.00,
         "color": (240, 240, 140),
         "attack_mode": "projectile",
         "damage_school": "magic",
@@ -193,7 +194,7 @@ RECIPES = {
         "name": "Метка Норн",
         "rune_types": ["Иса", "Эйваз", "Альгиз"],
         "rune_level": 1,
-        "damage": 24,
+        "damage": 6,
         "range": 2.3,
         "attack_speed": 0,
         "color": (190, 110, 230),
@@ -207,7 +208,7 @@ RECIPES = {
         "name": "Огненный щит",
         "rune_types": ["Уруз", "Эйваз", "Альгиз"],
         "rune_level": 2,
-        "damage": 10,
+        "damage": 20,
         "range": 2.2,
         "attack_speed": 0,
         "color": (255, 140, 60),
@@ -232,25 +233,39 @@ EFFECT_REGISTRY = {
     "chain_lightning": ("молния",         lambda d: f"Бьёт до {d.get('chain_count', 3)} врагов по цепочке"),
 }
 
+def _get_effects_list(stats_dict):
+    """Возвращает список эффектов башни (поддерживает и 'effects': [...], и 'effect': '...')."""
+    if "effects" in stats_dict:
+        return list(stats_dict["effects"])
+    eff = stats_dict.get("effect")
+    return [eff] if eff else []
+
 
 def get_effect_ui_pair(stats_dict):
-    """Возвращает ('Особый эффект: <имя>', '<уточнение>') без единого if под каждый эффект."""
-    eff = stats_dict.get("effect")
-    if eff in EFFECT_REGISTRY:
-        short_name, detail_fn = EFFECT_REGISTRY[eff]
-        return f"Особый эффект: {short_name}", detail_fn(stats_dict)
-    return "Особый эффект: нет", "Обычная атака"
+    """Возвращает ('Особый эффект: ...', 'Уточнение') для одного или нескольких эффектов."""
+    effs = [e for e in _get_effects_list(stats_dict) if e in EFFECT_REGISTRY]
+    if not effs:
+        return "Особый эффект: нет", "Обычная атака"
+
+    names = [EFFECT_REGISTRY[e][0] for e in effs]
+    details = [EFFECT_REGISTRY[e][1](stats_dict) for e in effs]
+    return f"Особый эффект: {', '.join(names)}", "; ".join(details)
 
 
 def get_effect_short_name(recipe):
-    eff = recipe.get("effect")
-    return EFFECT_REGISTRY[eff][0].capitalize() if eff in EFFECT_REGISTRY else "Обычный урон"
+    effs = [e for e in _get_effects_list(recipe) if e in EFFECT_REGISTRY]
+    if not effs:
+        return "Обычный урон"
+    return " + ".join(EFFECT_REGISTRY[e][0].capitalize() for e in effs)
 
 
 def get_effect_description(recipe):
-    eff = recipe.get("effect")
-    if eff in EFFECT_REGISTRY:
-        name, detail_fn = EFFECT_REGISTRY[eff]
-        return f"{name.capitalize()} — {detail_fn(recipe)}"
-    return "Обычный урон"
+    effs = [e for e in _get_effects_list(recipe) if e in EFFECT_REGISTRY]
+    if not effs:
+        return "Обычный урон"
+    return "; ".join(
+        f"{EFFECT_REGISTRY[e][0].capitalize()} — {EFFECT_REGISTRY[e][1](recipe)}"
+        for e in effs
+    )
+
 

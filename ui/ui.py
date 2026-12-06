@@ -1610,14 +1610,17 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
         mode = props.get("attack_mode", "projectile")
         school = props.get("damage_school", "physical")
 
-        if "damage" in st:
+        if "damage" in st and st["damage"] > 0:
             dmg_lbl = "Урон/сек" if mode == "aura" else "Урон"
             stats.append((dmg_lbl, st["damage"], base.get("damage", 0), "add"))
 
-        cur_spd = round(st.get("attack_speed", 0) * (1 + aura_bonus), 2)
-        base_spd = base.get("attack_speed", 0)
-        spd_val = "— (аура)" if mode == "aura" else cur_spd
-        stats.append(("Скорострельность", spd_val, base_spd, "pct"))
+        if mode == "aura":
+            extra_rows.append(("Частота", "Постоянно (аура)"))
+        else:
+            cur_spd = round(st.get("attack_speed", 0) * (1 + aura_bonus), 2)
+            base_spd = base.get("attack_speed", 0)
+            stats.append(("Скорострельность", cur_spd, base_spd, "pct"))
+
 
         if rune != "Альгиз":
             extra_rows.append(("Вид урона", SCHOOL_LABELS.get(school, school)))
@@ -1629,13 +1632,17 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
         mode = rs.get("attack_mode", "projectile")
         school = rs.get("damage_school", "physical")
 
-        dmg_lbl = "Урон/сек" if mode == "aura" else "Урон"
-        stats.append((dmg_lbl, rs["damage"], base_r["damage"], "add"))
+        if rs.get("damage", 0) > 0:
+            dmg_lbl = "Урон/сек" if mode == "aura" else "Урон"
+            stats.append((dmg_lbl, rs["damage"], base_r["damage"], "add"))
 
-        cur_spd = round(rs.get("attack_speed", 0) * (1 + aura_bonus), 2)
-        base_spd = base_r.get("attack_speed", 0)
-        spd_val = "— (аура)" if mode == "aura" else cur_spd
-        stats.append(("Скорострельность", spd_val, base_spd, "pct"))
+        if mode == "aura":
+            extra_rows.append(("Частота", "Постоянно (аура)"))
+        else:
+            cur_spd = round(rs.get("attack_speed", 0) * (1 + aura_bonus), 2)
+            base_spd = base_r.get("attack_speed", 0)
+            stats.append(("Скорострельность", cur_spd, base_spd, "pct"))
+
 
         extra_rows.append(("Вид урона", SCHOOL_LABELS.get(school, school)))
         extra_rows.append(("Вид атаки", MODE_LABELS.get(mode, mode)))

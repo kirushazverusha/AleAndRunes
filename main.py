@@ -240,12 +240,12 @@ def aura_damage_callback(damage, *args):
             state.recipe_damage_stats[source_key] = (
                 state.recipe_damage_stats.get(source_key, 0) + damage
             )
-    if target is not None and random.random() < 0.15:
+    if target is not None and random.random() < 0.10:
         color = (120, 180, 240) if source_key == "Иса" else (255, 140, 60)
+        shown_dmg = max(1, round(damage * 10))
         state.floating_texts.append(
-            FloatingText(target.x, target.y - 20, str(int(damage)), color)
+            FloatingText(target.x, target.y - 20, str(shown_dmg), color)
         )
-
 
 
 def start_wave():
@@ -761,7 +761,7 @@ def update_logic(gs=None):
             color = RUNE_COLORS[rune_type]
             source_type, source_key = "rune", rune_type
             damage_school = RUNE_COMBAT_PROPS[rune_type]["damage_school"]
-            
+
         elif data["type"] == "recipe_tower":
             recipe = state.recipe_stats[data["recipe"]]
             dmg = recipe["damage"]

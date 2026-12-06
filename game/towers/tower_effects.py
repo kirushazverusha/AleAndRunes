@@ -104,9 +104,9 @@ def on_projectile_hit(projectile, target, impact_damage, recipe, splash_callback
         return
 
     if projectile.source_type == "recipe":
-        effect = recipe.get("effect")
+        effects = recipe.get("effects") or ([recipe["effect"]] if recipe.get("effect") else [])
 
-        if effect == "splash":
+        if "splash" in effects:
             radius = recipe.get("splash_radius", 1.5)
             splash_callback(
                 target.x, target.y,
@@ -114,21 +114,21 @@ def on_projectile_hit(projectile, target, impact_damage, recipe, splash_callback
                 projectile.source_key, target,
                 projectile.damage_school,
             )
-        elif effect == "slow":
+        if "slow" in effects:
             target.apply_slow(
                 recipe.get("slow_factor", 0.5),
                 recipe.get("slow_duration", 120)
             )
-        elif effect == "poison":
+        if "poison" in effects:
             target.apply_poison(
                 recipe.get("poison_dps", 9),
                 recipe.get("poison_duration", 200),
                 source_type="recipe",
                 source_key=projectile.source_key,
             )
-        elif effect == "stun":
+        if "stun" in effects:
             target.apply_stun(recipe.get("stun_duration", 60))
-        elif effect == "mark":
+        if "mark" in effects:
             target.apply_mark(
                 recipe.get("mark_duration", 180),
                 recipe.get("mark_damage_factor", 1.2),
