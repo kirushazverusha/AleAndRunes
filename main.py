@@ -801,6 +801,7 @@ def update_logic(gs=None):
                 tower_cx, tower_cy, target, color, dmg,
                 source_type, source_key, damage_school=damage_school
             )
+            new_proj.visual_level = data.get("level", 1)
             if source_type == "rune":
                 if source_key == "Иса":
                     new_proj.slow_factor = stats.get("slow_factor", 1.0)
