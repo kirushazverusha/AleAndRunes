@@ -11,7 +11,7 @@ import random
 from game.core.config import (
     WIDTH, HEIGHT, CELL,
     FIELD_W, FIELD_H, FIELD_X, FIELD_Y,
-    HUD_TOP, HAND_X, HAND_Y, HAND_W,
+    HUD_TOP, HAND_W,
     UI_Y, STATS_X, STATS_Y, STATS_W, STATS_H,
     DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H,
     TAVERN_X, TAVERN_Y, SPAWN_X, SPAWN_Y,
@@ -408,7 +408,7 @@ def set_volume_from_mouse(slider, mouse_x):
         sound.set_sfx_volume(value)
         save_data["settings"]["sfx_volume"] = round(value, 2)
 def handle_click(event):
-    mx, my = pygame.mouse.get_pos()
+    mx, my = event.pos
     mode = state.game_mode
 
     # --- DEBUG-панель ---
@@ -445,8 +445,9 @@ def handle_click(event):
 
     # --- Меню подготовки ---
     if mode == MODE_PREPARE:
-        if event.button == 1 and state.hovered_prepare >= 0:
-            action = ui.get_prepare_buttons()[state.hovered_prepare]["action"]
+        button = next((b for b in ui.get_prepare_buttons() if b["rect"].collidepoint(mx, my)), None)
+        if event.button == 1 and button:
+            action = button["action"]
             if action == "start_run":
                 start_new_run()
             elif action == "shop":
@@ -464,8 +465,10 @@ def handle_click(event):
             if ui.get_shop_back_button()["rect"].collidepoint(mx, my):
                 state.game_mode = MODE_PREPARE
                 return None
-            if state.hovered_shop >= 0:
-                save.buy_upgrade(save_data, state.shop_upgrades[state.hovered_shop])
+            for i, rect in enumerate(ui.get_shop_upgrade_rects(len(state.shop_upgrades))):
+                if rect.collidepoint(mx, my):
+                    save.buy_upgrade(save_data, state.shop_upgrades[i])
+                    break
         return None
 
     # --- Настройки ---
@@ -489,8 +492,9 @@ def handle_click(event):
                     set_volume_from_mouse(slider, mx)
                     return None
 
-            if state.hovered_settings >= 0:
-                action = ui.get_settings_buttons()[state.hovered_settings]["action"]
+            button = next((b for b in ui.get_settings_buttons() if b["rect"].collidepoint(mx, my)), None)
+            if button:
+                action = button["action"]
                 if action == "resolution":
                     state.resolution_open = not state.resolution_open
                 elif action == "fullscreen":
@@ -532,8 +536,9 @@ def handle_click(event):
 
     # --- Пауза / Конец игры / Карточки ---
     if mode == MODE_PAUSE:
-        if event.button == 1 and state.hovered_menu_button >= 0:
-            action = ui.get_menu_buttons()[state.hovered_menu_button]["action"]
+        button = next((b for b in ui.get_menu_buttons() if b["rect"].collidepoint(mx, my)), None)
+        if event.button == 1 and button:
+            action = button["action"]
             if action == "resume":
                 state.game_mode = MODE_PLAYING
             elif action == "restart":
@@ -549,8 +554,9 @@ def handle_click(event):
         return None
 
     if mode in (MODE_WIN, MODE_LOSE):
-        if event.button == 1 and state.hovered_end_button >= 0:
-            action = ui.get_end_buttons()[state.hovered_end_button]["action"]
+        button = next((b for b in ui.get_end_buttons() if b["rect"].collidepoint(mx, my)), None)
+        if event.button == 1 and button:
+            action = button["action"]
             if action == "restart":
                 restart_game()
             elif action == "quit":
@@ -558,8 +564,11 @@ def handle_click(event):
         return None
 
     if mode == MODE_CARD_SELECT:
-        if event.button == 1 and state.hovered_card >= 0:
-            pick_card(state, state.hovered_card)
+        if event.button == 1:
+            for i in range(len(state.active_cards)):
+                if ui.get_card_rect(i).collidepoint(mx, my):
+                    pick_card(state, i)
+                    break
         return None
 
     # --- Верхний HUD (общий для боя и книги рецептов) ---
@@ -567,8 +576,9 @@ def handle_click(event):
         if mode == MODE_RECIPES and ui.get_recipes_back_button()["rect"].collidepoint(mx, my):
             state.game_mode = MODE_PLAYING
             return None
-        if my < HUD_TOP and state.hovered_hud_button >= 0:
-            action = ui.get_hud_buttons()[state.hovered_hud_button]["action"]
+        button = next((b for b in ui.get_hud_buttons() if b["rect"].collidepoint(mx, my)), None)
+        if button:
+            action = button["action"]
             if action == "start":
                 if can_start_wave(state.tower_placed, state.wave_in_progress,
                                   state.enemies_to_spawn, state.enemies,
@@ -622,8 +632,7 @@ def handle_click(event):
             # Выбор руны в руке
             if mx < HAND_W:
                 for i in range(len(state.hand_runes)):
-                    cx, y = HAND_X + 45, HAND_Y + 50 + i * 105
-                    if cx - 30 <= mx <= cx + 30 and y <= my <= y + 90:
+                    if ui.get_hand_rect(i).collidepoint(mx, my):
                         state.selected_rune_index = -1 if state.selected_rune_index == i else i
                         break
                 return None
@@ -885,8 +894,7 @@ def any_hover_interactive():
     checks = []
     if mode in (MODE_PLAYING, MODE_RECIPES):
         checks.append([b["rect"] for b in ui.get_hud_buttons()])
-        checks.append([pygame.Rect(HAND_X + 12, HAND_Y + 43 + i * 105, 66, 92)
-                       for i in range(len(state.hand_runes))])
+        checks.append([ui.get_hand_rect(i) for i in range(len(state.hand_runes))])
         if FIELD_X <= mxh < FIELD_X + FIELD_W and FIELD_Y <= myh < FIELD_Y + FIELD_H:
             if ((mxh - FIELD_X) // CELL, (myh - FIELD_Y) // CELL) in state.placed_runes:
                 return True
