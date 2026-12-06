@@ -81,6 +81,89 @@ ENEMY_SPRITE_FILES = {
     "дракон": "dragon.png", "dragon": "dragon.png",
 }
 
+# Авторские PNG из Canva. Они используются первыми; старые процедурные
+# спрайты остаются безопасным фолбэком для отсутствующих файлов.
+ENEMY_ASSET_FILES = {
+    "wolf": "wolf-v2.png",
+    "draugr": "draugr-v2.png",
+    "troll": "troll-v2.png",
+    "seer": "seer.png",
+    "hel": "hel.png",
+    "dragon": "dragon-v2.png",
+    "jotun": "jotun.png",
+}
+
+ENEMY_SHEET_FILES = {
+    "wolf": "wolf-sheet.png",
+    "draugr": "draugr-sheet.png",
+    "troll": "troll-sheet.png",
+    "seer": "seer-sheet.png",
+    "hel": "hel-sheet.png",
+    "dragon": "dragon-sheet.png",
+    "jotun": "jotun-sheet.png",
+}
+
+
+def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
+    """Берёт кадр из Canva sprite-sheet; одиночный PNG — fallback."""
+    fname = ENEMY_ASSET_FILES.get(kind)
+    if not fname:
+        return None
+    target = size or (32, 32)
+    sheet = get_sprite(ENEMY_SHEET_FILES.get(kind, ""))
+    if sheet is not None:
+        cell_w = max(1, sheet.get_width() // 4)
+        cell_h = max(1, sheet.get_height() // 4)
+        rows = {"idle": 0, "walk": 1, "hit": 2, "death": 3}
+        row = rows.get(animation, 0)
+        col = int(frame) % 4
+        base = sheet.subsurface(
+            (col * cell_w, row * cell_h, cell_w, cell_h)
+        ).copy()
+        bounds = base.get_bounding_rect(min_alpha=1)
+        if bounds.width and bounds.height:
+            bounds.inflate_ip(4, 4)
+            bounds.clamp_ip(base.get_rect())
+            base = base.subsurface(bounds).copy()
+        fit = min(target[0] * 0.9 / max(1, base.get_width()),
+                  target[1] * 0.9 / max(1, base.get_height()))
+        fitted = pygame.transform.scale(
+            base,
+            (max(1, int(base.get_width() * fit)),
+             max(1, int(base.get_height() * fit))),
+        )
+        framed = pygame.Surface(target, pygame.SRCALPHA)
+        framed.blit(fitted, fitted.get_rect(center=(target[0] // 2, target[1] // 2)))
+        base = framed
+        if facing > 0:
+            base = pygame.transform.flip(base, True, False)
+        return base
+
+    base = get_sprite(fname, target)
+    if base is None:
+        return None
+
+    surface = pygame.Surface(target, pygame.SRCALPHA)
+    dx = 0
+    dy = 0
+    if animation == "walk":
+        dy = -1 if frame % 2 else 1
+    elif animation == "hit":
+        tint = pygame.Surface(target, pygame.SRCALPHA)
+        tint.fill((255, 58, 38, 90))
+        surface.blit(base, (0, 0))
+        surface.blit(tint, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        return surface
+    elif animation == "death":
+        angle = -8 * min(2, int(frame))
+        rotated = pygame.transform.rotate(base, angle)
+        rotated.set_alpha(max(70, 255 - 80 * min(2, int(frame))))
+        surface.blit(rotated, rotated.get_rect(center=(target[0] // 2, target[1] // 2)))
+        return surface
+
+    surface.blit(base, (dx, dy))
+    return surface
+
 
 def _scale_pixel_art(surface, size):
     """Масштабирует маленький спрайт без сглаживания."""
@@ -386,7 +469,7 @@ def get_tower_sprite(tower_key, size=None, level=1):
     return _cache[cache_key]
 
 
-def get_enemy_sprite(etype, size=None, animation="idle", frame=0):
+def get_enemy_sprite(etype, size=None, animation="idle", frame=0, facing=-1):
     """Спрайт врага по типу (русское или латинское имя из ENEMY_TYPES).
 
     Нет файла или типа — None: рисующий код рисует старый кружок (фолбэк).
@@ -405,8 +488,19 @@ def get_enemy_sprite(etype, size=None, animation="idle", frame=0):
         kind = "troll"
     elif "dragon" in e or "дракон" in e:
         kind = "dragon"
+    elif "jotun" in e or "йотун" in e:
+        kind = "jotun"
 
     if kind:
+        asset_key = ("asset_enemy", kind, animation, int(frame),
+                     int(facing), tuple(size) if size else None)
+        if asset_key not in _cache:
+            _cache[asset_key] = _draw_asset_enemy(
+                kind, size or (32, 32), animation, frame, facing
+            )
+        if _cache[asset_key] is not None:
+            return _cache[asset_key]
+
         sprite_animation = animation
         sprite_frame = frame
         key = ("procedural_enemy", kind, sprite_animation,

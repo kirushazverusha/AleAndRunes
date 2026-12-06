@@ -3,6 +3,8 @@
 #  Версия 0.18.0 — раскладка по шаблону
 # ============================================================
 
+import math
+import random
 import pygame
 
 from game.config import (
@@ -39,6 +41,219 @@ font_huge = None
 font_card = None
 font_btn = None
 font_lvl = None
+_field_texture = None
+_field_texture_size = None
+_field_torches = ((3, 2), (15, 10))
+
+
+def _draw_skeleton(surface, cx, cy, scale=1):
+    bone = (128, 139, 139, 165)
+    bone_light = (181, 190, 185, 125)
+    shade = (34, 43, 54, 220)
+    pygame.draw.ellipse(surface, shade,
+                        (cx - 9 * scale, cy - 5 * scale,
+                         18 * scale, 7 * scale))
+    pygame.draw.circle(surface, shade, (cx + 2 * scale, cy - 8 * scale), 7 * scale)
+    pygame.draw.circle(surface, bone, (cx, cy - 10 * scale), 6 * scale)
+    pygame.draw.arc(surface, bone_light,
+                    (cx - 5 * scale, cy - 15 * scale,
+                     10 * scale, 10 * scale), 0.3, 2.8, max(1, scale))
+    pygame.draw.circle(surface, (28, 38, 49, 255),
+                       (cx - 2 * scale, cy - 11 * scale), max(1, scale))
+    pygame.draw.circle(surface, (28, 38, 49, 255),
+                       (cx + 2 * scale, cy - 11 * scale), max(1, scale))
+    pygame.draw.line(surface, bone, (cx, cy - 4 * scale),
+                     (cx, cy + 10 * scale), max(1, scale + 1))
+    pygame.draw.line(surface, bone, (cx - 8 * scale, cy - 1 * scale),
+                     (cx + 8 * scale, cy + 3 * scale), max(1, scale))
+    for offset in (-5, 0, 5):
+        pygame.draw.line(surface, bone,
+                         (cx, cy + offset * scale),
+                         (cx + 8 * scale, cy + (offset + 5) * scale),
+                         max(1, scale))
+    pygame.draw.line(surface, bone, (cx, cy + 9 * scale),
+                     (cx - 8 * scale, cy + 16 * scale), max(1, scale + 1))
+    pygame.draw.line(surface, bone, (cx, cy + 9 * scale),
+                     (cx + 8 * scale, cy + 16 * scale), max(1, scale + 1))
+    pygame.draw.line(surface, bone_light, (cx - 2 * scale, cy - 3 * scale),
+                     (cx - 2 * scale, cy + 8 * scale), 1)
+
+
+def _draw_shield(surface, cx, cy, scale=1, color=(119, 57, 48, 255)):
+    pygame.draw.ellipse(surface, (18, 24, 35, 235),
+                        (cx - 12 * scale, cy - 14 * scale,
+                         24 * scale, 28 * scale))
+    pygame.draw.ellipse(surface, (52, 48, 51, 230),
+                        (cx - 11 * scale, cy - 13 * scale,
+                         22 * scale, 26 * scale))
+    pygame.draw.ellipse(surface, color,
+                        (cx - 10 * scale, cy - 12 * scale,
+                         20 * scale, 24 * scale))
+    pygame.draw.arc(surface, (171, 151, 112, 190),
+                    (cx - 9 * scale, cy - 11 * scale,
+                     18 * scale, 22 * scale), 0.5, 2.8, max(1, scale + 1))
+    pygame.draw.ellipse(surface, (166, 145, 105, 170),
+                        (cx - 8 * scale, cy - 10 * scale,
+                         16 * scale, 20 * scale), max(1, scale))
+    pygame.draw.line(surface, (196, 170, 116, 170),
+                     (cx, cy - 9 * scale), (cx, cy + 9 * scale), max(1, scale))
+    pygame.draw.line(surface, (196, 170, 116, 170),
+                     (cx - 7 * scale, cy), (cx + 7 * scale, cy), max(1, scale))
+    pygame.draw.circle(surface, (213, 182, 119, 210),
+                       (cx, cy), max(2, 2 * scale))
+    pygame.draw.line(surface, (42, 48, 55, 190),
+                     (cx - 5 * scale, cy - 3 * scale),
+                     (cx + 3 * scale, cy + 5 * scale), max(1, scale))
+
+
+def _draw_broken_drakkar(surface, x, y, flip=1):
+    wood_shadow = (28, 29, 36, 235)
+    wood_dark = (53, 43, 43, 245)
+    wood = (91, 67, 57, 235)
+    wood_light = (134, 97, 70, 185)
+    ice = (170, 193, 198, 125)
+    points = [(x, y + 18), (x + 25, y + 11), (x + 72, y + 12),
+              (x + 104, y + 21), (x + 82, y + 31), (x + 24, y + 30)]
+    pygame.draw.ellipse(surface, (13, 19, 29, 150), (x - 5, y + 23, 112, 17))
+    pygame.draw.polygon(surface, wood_shadow, points)
+    pygame.draw.polygon(surface, wood, [(x + 7, y + 19), (x + 27, y + 15),
+                                        (x + 79, y + 16), (x + 96, y + 22),
+                                        (x + 77, y + 27), (x + 25, y + 26)])
+    for plank in range(4):
+        pygame.draw.line(surface, wood_light,
+                         (x + 22 + plank * 17, y + 17),
+                         (x + 28 + plank * 16, y + 26), 2)
+    pygame.draw.line(surface, (190, 145, 100, 145),
+                     (x + 18, y + 18), (x + 77, y + 17), 2)
+    pygame.draw.line(surface, wood_shadow, (x + 24, y + 27),
+                     (x + 78, y + 28), 3)
+    pygame.draw.line(surface, wood_dark, (x + 55, y + 17),
+                     (x + 45 + 10 * flip, y - 25), 4)
+    pygame.draw.line(surface, wood, (x + 45 + 10 * flip, y - 25),
+                     (x + 73, y - 3), 3)
+    pygame.draw.line(surface, wood_light, (x + 45 + 10 * flip, y - 25),
+                     (x + 74, y - 18), 2)
+    pygame.draw.line(surface, wood_dark, (x + 12, y + 10),
+                     (x + 34, y - 7), 3)
+    pygame.draw.line(surface, wood_light, (x + 34, y - 7),
+                     (x + 45, y + 2), 2)
+    pygame.draw.polygon(surface, ice, [(x + 11, y + 17), (x + 29, y + 14),
+                                       (x + 37, y + 16), (x + 26, y + 19)])
+    pygame.draw.polygon(surface, ice, [(x + 72, y + 13), (x + 91, y + 18),
+                                       (x + 82, y + 20)])
+    pygame.draw.circle(surface, (188, 151, 105, 180), (x + 31, y + 21), 2)
+    pygame.draw.circle(surface, (188, 151, 105, 180), (x + 72, y + 20), 2)
+
+
+def _draw_torch(surface, cx, cy):
+    pygame.draw.ellipse(surface, (12, 18, 29, 200), (cx - 10, cy + 18, 20, 7))
+    pygame.draw.rect(surface, (61, 48, 42, 255), (cx - 3, cy - 2, 6, 25))
+    pygame.draw.rect(surface, (121, 76, 48, 235), (cx - 6, cy - 5, 12, 6))
+    pygame.draw.polygon(surface, (210, 82, 35, 210),
+                        [(cx, cy - 22), (cx + 7, cy - 8), (cx, cy - 3),
+                         (cx - 7, cy - 8)])
+    pygame.draw.polygon(surface, (246, 183, 77, 235),
+                        [(cx, cy - 18), (cx + 3, cy - 9), (cx, cy - 6),
+                         (cx - 3, cy - 9)])
+
+
+def _build_field_texture():
+    """Статичная основа северного поля: каменные плиты, иней и рунические следы."""
+    texture = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
+    rng = random.Random(1907)
+
+    for y in range(FIELD_H):
+        ratio = y / max(1, FIELD_H - 1)
+        color = (
+            int(18 + 13 * ratio),
+            int(27 + 17 * ratio),
+            int(43 + 22 * ratio),
+            255,
+        )
+        pygame.draw.line(texture, color, (0, y), (FIELD_W, y))
+
+    for gy in range(GRID_ROWS):
+        for gx in range(GRID_COLS):
+            x = gx * CELL
+            y = gy * CELL
+            tile_color = rng.choice([
+                (39, 51, 70, 255),
+                (42, 55, 74, 255),
+                (35, 48, 67, 255),
+                (46, 58, 76, 255),
+            ])
+            inset = 2
+            rect = (x + inset, y + inset, CELL - inset * 2, CELL - inset * 2)
+            pygame.draw.rect(texture, tile_color, rect)
+            pygame.draw.rect(texture, (17, 25, 39, 210), rect, 2)
+            pygame.draw.line(texture, (84, 99, 119, 70),
+                             (x + 7, y + 8), (x + CELL - 9, y + 8), 1)
+
+            # Ледяные пятна: неравномерные, чтобы поле не выглядело как таблица.
+            if rng.random() < 0.62:
+                for _ in range(rng.randint(1, 3)):
+                    px = x + rng.randint(8, CELL - 18)
+                    py = y + rng.randint(13, CELL - 14)
+                    pygame.draw.line(texture, (157, 188, 205, 95),
+                                     (px, py), (px + rng.randint(5, 14), py + 2), 2)
+            if rng.random() < 0.38:
+                px = x + rng.randint(10, CELL - 20)
+                py = y + rng.randint(14, CELL - 20)
+                pygame.draw.polygon(texture, (190, 211, 221, 80), [
+                    (px, py), (px + 9, py - 2), (px + 15, py + 4),
+                    (px + 6, py + 8),
+                ])
+
+            # Трещины в камне.
+            if rng.random() < 0.42:
+                px = x + rng.randint(8, CELL - 12)
+                py = y + rng.randint(12, CELL - 16)
+                points = [(px, py)]
+                for _ in range(rng.randint(2, 4)):
+                    px += rng.randint(-7, 8)
+                    py += rng.randint(4, 10)
+                    points.append((px, py))
+                pygame.draw.lines(texture, (12, 21, 34, 180), False, points, 2)
+
+            # Редкие рунические насечки на плитах.
+            if (gx * 17 + gy * 11) % 31 == 0:
+                cx = x + CELL // 2
+                cy = y + CELL // 2
+                rune = (103, 151, 170, 105)
+                pygame.draw.line(texture, rune, (cx - 9, cy + 10), (cx, cy - 11), 2)
+                pygame.draw.line(texture, rune, (cx, cy - 11), (cx + 9, cy + 10), 2)
+                pygame.draw.line(texture, rune, (cx - 5, cy), (cx + 5, cy), 1)
+
+    # Декоративные остатки старого сражения: они не участвуют в коллизиях.
+    _draw_broken_drakkar(texture, 118, FIELD_H - 134, flip=1)
+    _draw_broken_drakkar(texture, FIELD_W - 250, 126, flip=-1)
+    _draw_skeleton(texture, 5 * CELL + 28, 8 * CELL + 38, scale=1)
+    _draw_skeleton(texture, 14 * CELL + 43, 4 * CELL + 39, scale=1)
+    _draw_shield(texture, 1 * CELL + 25, 10 * CELL + 39, scale=1,
+                 color=(76, 57, 55, 235))
+    _draw_shield(texture, 17 * CELL + 42, 2 * CELL + 37, scale=1,
+                 color=(56, 75, 88, 235))
+    for torch_gx, torch_gy in _field_torches:
+        _draw_torch(texture, torch_gx * CELL + CELL // 2,
+                    torch_gy * CELL + CELL // 2)
+
+    # Тонкие швы между плитами остаются частью кэшируемой текстуры.
+    for i in range(GRID_COLS + 1):
+        x = i * CELL
+        pygame.draw.line(texture, (121, 145, 164, 52), (x, 0), (x, FIELD_H), 1)
+    for i in range(GRID_ROWS + 1):
+        y = i * CELL
+        pygame.draw.line(texture, (121, 145, 164, 52), (0, y), (FIELD_W, y), 1)
+
+    # Холодная рамка поля и затемнение углов.
+    pygame.draw.rect(texture, (112, 145, 164, 100), (3, 3, FIELD_W - 6, FIELD_H - 6), 2)
+    vignette = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
+    pygame.draw.rect(vignette, (4, 9, 20, 85), (0, 0, FIELD_W, 34))
+    pygame.draw.rect(vignette, (4, 9, 20, 65), (0, FIELD_H - 50, FIELD_W, 50))
+    pygame.draw.rect(vignette, (4, 9, 20, 50), (0, 0, 34, FIELD_H))
+    pygame.draw.rect(vignette, (4, 9, 20, 50), (FIELD_W - 34, 0, 34, FIELD_H))
+    texture.blit(vignette, (0, 0))
+    return texture
 
 
 def init_ui():
@@ -732,53 +947,45 @@ def draw_end_screen(screen, win, wave_number, max_waves, tavern_hp, max_tavern_h
 #  СЕТКА И ЧЕКПОИНТЫ
 # ============================================================
 def draw_field_background(screen):
-    """Фон поля: градиент + северное сияние + снег."""
-    import math
-    import random
+    """Детализированный фон северного каменного поля."""
+    global _field_texture, _field_texture_size
+    texture_size = (FIELD_W, FIELD_H, CELL, GRID_COLS, GRID_ROWS)
+    if _field_texture is None or _field_texture_size != texture_size:
+        _field_texture = _build_field_texture()
+        _field_texture_size = texture_size
+    screen.blit(_field_texture, (FIELD_X, FIELD_Y))
 
-    # --- Градиент (ночное небо → снежная земля) ---
-    for y in range(FIELD_H):
-        # От тёмного синего сверху до чуть светлее снизу
-        ratio = y / FIELD_H
-        r = int(20 + 15 * ratio)
-        g = int(30 + 20 * ratio)
-        b = int(50 + 25 * ratio)
-        pygame.draw.line(screen, (r, g, b),
-                         (FIELD_X, FIELD_Y + y),
-                         (FIELD_X + FIELD_W, FIELD_Y + y))
-
-    # --- Северное сияние (волнистые зелёно-фиолетовые линии) ---
+    # Живое северное сияние остаётся только атмосферным слоем и не забивает поле.
     t = pygame.time.get_ticks() / 1000.0
-    for wave in range(3):
-        offset = wave * 20
-        color = [
-            (100, 200, 150),    # зелёный
-            (100, 150, 200),    # голубой
-            (150, 100, 200),    # фиолетовый
-        ][wave]
-        alpha = 40 + 20 * wave
-        # Рисуем волну
+    aurora = pygame.Surface((FIELD_W, 185), pygame.SRCALPHA)
+    for wave, color in enumerate(((92, 181, 151), (87, 142, 205), (143, 91, 183))):
         points = []
         for x in range(0, FIELD_W + 10, 10):
-            wx = FIELD_X + x
-            wy = FIELD_Y + 30 + offset + 15 * math.sin(x / 100 + t + wave)
-            points.append((wx, wy))
-        if len(points) > 1:
-            temp = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
-            for i in range(len(points) - 1):
-                p1 = (points[i][0] - FIELD_X, points[i][1] - FIELD_Y)
-                p2 = (points[i + 1][0] - FIELD_X, points[i + 1][1] - FIELD_Y)
-                pygame.draw.line(temp, (*color, alpha), p1, p2, 8)
-            screen.blit(temp, (FIELD_X, FIELD_Y))
+            y = 30 + wave * 28 + int(13 * math.sin(x / 115 + t + wave))
+            points.append((x, y))
+        pygame.draw.lines(aurora, (*color, 32), False, points, 18)
+        pygame.draw.lines(aurora, (*color, 58), False, points, 2)
+    screen.blit(aurora, (FIELD_X, FIELD_Y))
 
-    # --- Сетка (контрастная) ---
-    for i in range(GRID_COLS + 1):
-        x = FIELD_X + i * CELL
-        y = FIELD_Y + i * CELL
-        pygame.draw.line(screen, (90, 100, 130),
-                         (x, FIELD_Y), (x, FIELD_Y + FIELD_H), 1)
-        pygame.draw.line(screen, (90, 100, 130),
-                         (FIELD_X, y), (FIELD_X + FIELD_W, y), 1)
+    # Факелы слегка мерцают поверх статичного слоя.
+    for index, (torch_gx, torch_gy) in enumerate(_field_torches):
+        phase = t * 5.0 + index * 1.7
+        pulse = int(5 * math.sin(phase))
+        tx = FIELD_X + torch_gx * CELL + CELL // 2
+        ty = FIELD_Y + torch_gy * CELL + CELL // 2
+        glow = pygame.Surface((90, 90), pygame.SRCALPHA)
+        pygame.draw.circle(glow, (213, 104, 45, 16), (45, 45), 32 + pulse)
+        pygame.draw.circle(glow, (235, 174, 76, 22), (45, 45), 16 + pulse // 2)
+        screen.blit(glow, (tx - 45, ty - 45))
+        pygame.draw.polygon(screen, (218, 91, 38),
+                            [(tx, ty - 22 - pulse // 3),
+                             (tx + 7, ty - 8), (tx, ty - 3),
+                             (tx - 7, ty - 8)])
+        pygame.draw.polygon(screen, (244, 183, 76),
+                            [(tx, ty - 17 - pulse // 4),
+                             (tx + 3, ty - 9), (tx, ty - 6),
+                             (tx - 3, ty - 9)])
+
 
 
 def draw_snow(screen):
