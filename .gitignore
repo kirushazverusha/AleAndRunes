@@ -1,6 +1,7 @@
 # Личные сохранения (Серебро, апгрейды) — не пушим
 save.json
-
+AGENT.md
+.codex
 # Кэш Python
 __pycache__/
 *.pyc

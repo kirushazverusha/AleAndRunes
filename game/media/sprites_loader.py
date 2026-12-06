@@ -578,9 +578,29 @@ def get_tower_sprite(tower_key, size=None, level=1):
     kind = rune_kind or kinds.get(key_text, "recipe")
     cache_key = ("tower", kind, int(level), tuple(size) if size else None)
     if cache_key not in _cache:
-        _cache[cache_key] = _draw_tower_pixel_art(
-            kind, size or (56, 56), level
-        )
+        atlas = get_sprite("rune-towers-atlas.png")
+        atlas_kinds = ("uruz", "isa", "eihwaz", "sowilo", "algiz")
+        if atlas is not None and kind in atlas_kinds:
+            cell_width = atlas.get_width() // len(atlas_kinds)
+            frame = atlas.subsurface((atlas_kinds.index(kind) * cell_width, 0,
+                                      cell_width, atlas.get_height()))
+            source = frame
+        else:
+            source = get_sprite(f"tower-{kind}.png")
+        if source is not None:
+            bounds = source.get_bounding_rect(min_alpha=40)
+            if bounds.width and bounds.height:
+                target = size or (56, 56)
+                scale = min(target[0] / bounds.width, target[1] / bounds.height)
+                _cache[cache_key] = pygame.transform.scale(
+                    source.subsurface(bounds),
+                    (max(1, round(bounds.width * scale)),
+                     max(1, round(bounds.height * scale))),
+                )
+            else:
+                source = None
+        if source is None:
+            _cache[cache_key] = _draw_tower_pixel_art(kind, size or (56, 56), level)
     return _cache[cache_key]
 
 

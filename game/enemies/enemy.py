@@ -386,10 +386,10 @@ class Enemy:
                 if placed_runes is not None:
                     self.find_path(placed_runes)
         else:
-            if self.animation_state != "hit":
-                self.animation_state = "walk"
-                self.walk_timer = (self.walk_timer + game_speed) % 24
-                self.animation_frame = int(self.walk_timer // 6)
+            # Вспышка попадания рисуется отдельно и не прерывает шаги.
+            self.animation_state = "walk"
+            self.walk_timer = (self.walk_timer + game_speed) % 32
+            self.animation_frame = int(self.walk_timer // 8)
             self.x += dx / dist * step
             self.y += dy / dist * step
 

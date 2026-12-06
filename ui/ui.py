@@ -46,7 +46,7 @@ font_btn = None
 font_lvl = None
 _field_texture = None
 _field_texture_size = None
-_field_torches = ((3, 2), (15, 10))
+_field_torches = ()
 
 
 def _draw_skeleton(surface, cx, cy, scale=1):
@@ -904,9 +904,27 @@ def draw_field_background(screen):
     global _field_texture, _field_texture_size
     texture_size = (FIELD_W, FIELD_H, CELL, GRID_COLS, GRID_ROWS)
     if _field_texture is None or _field_texture_size != texture_size:
-        _field_texture = _build_field_texture()
+        _field_texture = get_sprite("map-background.png", (FIELD_W, FIELD_H))
+        if _field_texture is None:
+            _field_texture = _build_field_texture()
         _field_texture_size = texture_size
     screen.blit(_field_texture, (FIELD_X, FIELD_Y))
+
+    # Сетка живёт отдельным слоем, потому что внешний фон может быть заменён.
+    grid = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
+    for i in range(GRID_COLS + 1):
+        x = i * CELL
+        pygame.draw.line(grid, (6, 12, 21, 145), (x, 0), (x, FIELD_H), 2)
+        if i < GRID_COLS:
+            pygame.draw.line(grid, (139, 165, 181, 72), (x + 1, 0),
+                             (x + 1, FIELD_H), 1)
+    for i in range(GRID_ROWS + 1):
+        y = i * CELL
+        pygame.draw.line(grid, (6, 12, 21, 145), (0, y), (FIELD_W, y), 2)
+        if i < GRID_ROWS:
+            pygame.draw.line(grid, (139, 165, 181, 72), (0, y + 1),
+                             (FIELD_W, y + 1), 1)
+    screen.blit(grid, (FIELD_X, FIELD_Y))
 
     # Живое северное сияние остаётся только атмосферным слоем и не забивает поле.
     t = pygame.time.get_ticks() / 1000.0
@@ -1571,7 +1589,9 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
     name_main, name_sub, color = "", "", COLOR_TEXT
     spr = None
     if obj_type == "wall":
-        spr = get_sprite("wall.png", (40, 40))
+        spr = get_sprite("wall-moss-v2.png", (40, 40))
+        if spr is None:
+            spr = get_sprite("wall.png", (40, 40))
         name_main, color = "Стена", COLOR_TEXT
     elif obj_type == "tower":
         spr = get_rune_sprite(data["rune"], (40, 40))

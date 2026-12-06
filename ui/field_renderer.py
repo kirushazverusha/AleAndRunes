@@ -24,6 +24,19 @@ def can_build_recipe(rkey, placed_runes):
     return bool(get_recipe_cells(rkey, placed_runes))
 
 
+def _draw_landmark_glow(screen, center, color, radius, pulse):
+    """Мягко выделяет вход и таверну поверх фоновой карты."""
+    size = radius * 2 + 20
+    glow = pygame.Surface((size, size), pygame.SRCALPHA)
+    c = size // 2
+    for step in range(5, 0, -1):
+        ring_radius = int(radius * step / 5) + pulse
+        alpha = 7 + (5 - step) * 5
+        pygame.draw.circle(glow, (*color, alpha), (c, c), ring_radius)
+    pygame.draw.circle(glow, (*color, 115), (c, c), max(4, radius // 4), 2)
+    screen.blit(glow, (center[0] - c, center[1] - c), special_flags=pygame.BLEND_RGBA_ADD)
+
+
 def draw_field(screen, state):
     """Рисует игровое поле, постройки, врагов, снаряды и эффекты."""
     ui.draw_field_background(screen)
@@ -31,16 +44,20 @@ def draw_field(screen, state):
 
     tx = FIELD_X + TAVERN_X * CELL
     ty = FIELD_Y + TAVERN_Y * CELL
+    landmarks_in_background = get_sprite("map-background.png") is not None
 
     # --- Таверна ---
-    tavern_spr = get_sprite("tavern.png", (CELL, CELL))
-    if tavern_spr:
-        screen.blit(tavern_spr, tavern_spr.get_rect(center=(tx + CELL // 2, ty + CELL // 2)))
-    else:
-        pygame.draw.rect(screen, (100, 50, 15), (tx + 2, ty + 20, CELL - 4, CELL - 22))
-        roof_points = [(tx + CELL // 2, ty + 3), (tx + 2, ty + 20), (tx + CELL - 2, ty + 20)]
-        pygame.draw.polygon(screen, (140, 60, 20), roof_points)
-        pygame.draw.polygon(screen, (80, 30, 10), roof_points, 2)
+    if not landmarks_in_background:
+        tavern_spr = get_sprite("tavern-v2.png", (CELL, CELL))
+        if tavern_spr is None:
+            tavern_spr = get_sprite("tavern.png", (CELL, CELL))
+        if tavern_spr:
+            screen.blit(tavern_spr, tavern_spr.get_rect(center=(tx + CELL // 2, ty + CELL // 2)))
+        else:
+            pygame.draw.rect(screen, (100, 50, 15), (tx + 2, ty + 20, CELL - 4, CELL - 22))
+            roof_points = [(tx + CELL // 2, ty + 3), (tx + 2, ty + 20), (tx + CELL - 2, ty + 20)]
+            pygame.draw.polygon(screen, (140, 60, 20), roof_points)
+            pygame.draw.polygon(screen, (80, 30, 10), roof_points, 2)
 
     # HP таверны сверху
     hp_ratio = state.tavern_hp / max(1, state.max_tavern_hp)
@@ -52,7 +69,24 @@ def draw_field(screen, state):
     # --- Точка спавна ---
     sx = FIELD_X + SPAWN_X * CELL + CELL // 2
     sy = FIELD_Y + SPAWN_Y * CELL + CELL // 2
-    pygame.draw.circle(screen, COLOR_SPAWN, (sx, sy), CELL // 5)
+    if not landmarks_in_background:
+        portal = get_sprite("spawn-portal.png", (CELL, CELL))
+    else:
+        portal = None
+    if portal is not None:
+        screen.blit(portal, portal.get_rect(center=(sx, sy)))
+    elif not landmarks_in_background:
+        pygame.draw.circle(screen, COLOR_SPAWN, (sx, sy), CELL // 5)
+
+    pulse = int(2 * math.sin(pygame.time.get_ticks() / 260))
+    _draw_landmark_glow(screen, (sx, sy), (46, 190, 255), CELL // 2, pulse)
+    _draw_landmark_glow(
+        screen,
+        (tx + CELL // 2, ty + CELL // 2),
+        (255, 164, 64),
+        CELL // 2,
+        -pulse,
+    )
 
     # --- Подсветка доступных рецептов ---
     highlight_set = set()
@@ -85,9 +119,10 @@ def draw_field(screen, state):
         if data["type"] == "tower":
             color = RUNE_COLORS[data["rune"]]
             lvl = data.get("level", 1)
-            spr = get_tower_sprite(data["rune"], (CELL - 8, CELL - 8), lvl)
+            spr = get_tower_sprite(data["rune"], (CELL - 6, CELL + 18), lvl)
             if spr:
-                screen.blit(spr, spr.get_rect(center=(cx, cy)))
+                pygame.draw.ellipse(screen, (19, 17, 26), (cx - 30, cy + 18, 60, 18))
+                screen.blit(spr, spr.get_rect(midbottom=(cx, cy + CELL // 2 - 3)))
             else:
                 pygame.draw.circle(screen, color, (cx, cy), radius)
                 pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius, 2)
@@ -111,9 +146,10 @@ def draw_field(screen, state):
         elif data["type"] == "recipe_tower":
             recipe = RECIPES[data["recipe"]]
             color = recipe["color"]
-            spr = get_tower_sprite(data["recipe"], (CELL - 8, CELL - 8))
+            spr = get_tower_sprite(data["recipe"], (CELL - 6, CELL + 18))
             if spr:
-                screen.blit(spr, spr.get_rect(center=(cx, cy)))
+                pygame.draw.ellipse(screen, (19, 17, 26), (cx - 30, cy + 18, 60, 18))
+                screen.blit(spr, spr.get_rect(midbottom=(cx, cy + CELL // 2 - 3)))
             pygame.draw.circle(screen, color, (cx, cy), radius + 2, 2)
 
             if recipe.get("effect") == "aura_slow":
@@ -142,7 +178,9 @@ def draw_field(screen, state):
                 pygame.draw.circle(screen, (*color, 150), (cx, cy), int(recipe["range"] * CELL), 2)
 
         else:
-            wall_spr = get_sprite("wall.png", (CELL, CELL))
+            wall_spr = get_sprite("wall-moss-v2.png", (CELL, CELL))
+            if wall_spr is None:
+                wall_spr = get_sprite("wall.png", (CELL, CELL))
             if wall_spr:
                 screen.blit(wall_spr, wall_spr.get_rect(center=(cx, cy)))
             else:
