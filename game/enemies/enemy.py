@@ -9,13 +9,15 @@ import random
 import pygame 
 from collections import deque
 
-from game.config import (
-    GRID_COLS, GRID_ROWS, CELL, HUD_TOP, FIELD_X, FIELD_Y,
-    SPAWN_X, SPAWN_Y, TAVERN_X, TAVERN_Y,
-    ENEMY_TYPES, COLOR_HP_BG, COLOR_HP_FG,
-    CHECKPOINTS, ENEMY_HP_PER_WAVE, ENEMY_SPEED_PER_WAVE,
+from game.core.config import (
+    GRID_COLS, GRID_ROWS, CELL, FIELD_X, FIELD_Y,
+    SPAWN_X, SPAWN_Y,
+    ENEMY_TYPES,
+    CHECKPOINTS,
 )
-from game.abilities.enemy_abilities import (
+from game.core.game_rules import ENEMY_SPEED_PER_WAVE
+
+from game.enemies.enemy_abilities import (
     on_enemy_init,
     on_enemy_take_damage,
     on_enemy_update,
@@ -51,16 +53,17 @@ class Enemy:
         # 0 — спавн, 1, 2, 3, ... — промежуточные, последний — таверна
         self.checkpoint_index = 0
 
-        # Скорость
+        # Скорость и здоровье (+10% от существующего HP каждую волну)
         difficulty = max(0, wave_number - 1)
-        hp_scale = 1.0 + difficulty * ENEMY_HP_PER_WAVE
+        hp_scale = 1.1 ** difficulty
         speed_scale = 1.0 + difficulty * ENEMY_SPEED_PER_WAVE
         self.base_speed = data["speed"] * speed_scale
         self.speed = self.base_speed
 
         # Здоровье
-        self.hp = data["hp"] * hp_scale
+        self.hp = round(data["hp"] * hp_scale)
         self.max_hp = self.hp
+
 
         # Внешний вид
         self.color = data["color"]
@@ -136,7 +139,7 @@ class Enemy:
         gx = int((self.x - FIELD_X) // CELL)
         gy = int((self.y - FIELD_Y) // CELL)
         # Стало (учитываем прямоугольную сетку)
-        from game.config import GRID_COLS, GRID_ROWS
+        from game.core.config import GRID_COLS, GRID_ROWS
         gx = max(0, min(GRID_COLS - 1, gx))
         gy = max(0, min(GRID_ROWS - 1, gy))
 
@@ -253,11 +256,15 @@ class Enemy:
         # Тик яда
         if not self.alive:
             if placed_runes is not None and enemies_list is not None:
-                on_enemy_death(self, {
-                    "enemies": enemies_list,
-                    "placed_runes": placed_runes,
-                    "enemy_cls": Enemy,
-                })
+                def _spawn_minion(spawn_type, x, y, checkpoint_idx):
+                    child = Enemy(spawn_type, placed_runes, self.wave_number)
+                    child.x = x
+                    child.y = y
+                    child.checkpoint_index = checkpoint_idx
+                    child.find_path(placed_runes)
+                    enemies_list.append(child)
+
+                on_enemy_death(self, _spawn_minion)
             if self.death_timer > 0:
                 self.death_timer -= game_speed
                 self.animation_frame = min(2, int((18 - self.death_timer) / 6))
@@ -376,96 +383,3 @@ class Enemy:
         if self.poison_timer > 0:
             return self.poison_dps / 60 * game_speed
         return 0
-
-    # ---------- ОТРИСОВКА ----------
-    def draw(self, surface):
-        """Рисует врага, HP-бар и индикаторы эффектов."""
-        pygame_draw_circle(surface, self.color, (int(self.x), int(self.y)), self.radius)
-        pygame_draw_circle(surface, (0, 0, 0), (int(self.x), int(self.y)), self.radius, 2)
-
-        bar_w = self.radius * 2 + 6
-        bar_h = 5
-        bar_x = int(self.x) - bar_w // 2
-        bar_y = int(self.y) - self.radius - 12
-        pygame_draw_rect(surface, COLOR_HP_BG, (bar_x, bar_y, bar_w, bar_h))
-        hp_ratio = max(0, self.hp / self.max_hp)
-        pygame_draw_rect(surface, COLOR_HP_FG, (bar_x, bar_y, int(bar_w * hp_ratio), bar_h))
-
-        # Индикатор яда — зелёная точка
-        if self.poison_timer > 0:
-            pygame_draw_circle(surface, (100, 220, 100),
-                               (int(self.x), int(self.y) - self.radius - 20), 3)
-
-        # Индикатор оглушения — жёлтая точка
-        if self.stun_timer > 0:
-            pygame_draw_circle(surface, (255, 240, 100),
-                               (int(self.x), int(self.y) - self.radius - 20), 3)
-
-        # Индикаторы особых способностей врага.
-        if "hex" in self.abilities:
-            pygame_draw_circle(surface, (180, 90, 255),
-                               (int(self.x), int(self.y) + self.radius + 8), 3)
-        if self.enraged:
-            pygame_draw_circle(surface, (255, 90, 60),
-                               (int(self.x), int(self.y) + self.radius + 16), 3)
-
-        # Снежинки Фимбулвинтера
-        # Снарядное замедление (сильное) — большая снежинка
-        if self.projectile_slow_timer > 0:
-            import random as _r
-            for k in range(3):
-                sx = int(self.x) + _r.randint(-6, 6)
-                sy = int(self.y) - self.radius - 16 + _r.randint(-4, 4)
-                pygame_draw_circle(surface, (200, 230, 255), (sx, sy), 2)
-        # Огонь под ногами (Огненный щит)
-        if self.burning_timer > 0:
-            import math as _m
-            t = pygame.time.get_ticks() / 150.0
-            base_y = int(self.y) + self.radius - 2
-            # Три языка пламени разного размера
-            for k in range(3):
-                # Смещение по X — веер
-                offset_x = (k - 1) * (self.radius // 2)
-                # Пульсация высоты
-                phase = t + k * 1.2
-                flame_h = int(self.radius * 0.9 + 4 * _m.sin(phase))
-                flame_w = self.radius // 2 + 2
-                # Рисуем треугольник пламени (сужается кверху)
-                flame_color_outer = (255, 100 + k * 30, 40)
-                flame_color_inner = (255, 200 + k * 15, 100)
-                # Внешнее пламя
-                points_outer = [
-                    (int(self.x) + offset_x - flame_w, base_y),
-                    (int(self.x) + offset_x + flame_w, base_y),
-                    (int(self.x) + offset_x, base_y - flame_h),
-                ]
-                pygame.draw.polygon(surface, flame_color_outer, points_outer)
-                # Внутреннее пламя (меньше)
-                flame_h_inner = int(flame_h * 0.6)
-                flame_w_inner = flame_w // 2
-                points_inner = [
-                    (int(self.x) + offset_x - flame_w_inner, base_y),
-                    (int(self.x) + offset_x + flame_w_inner, base_y),
-                    (int(self.x) + offset_x, base_y - flame_h_inner),
-                ]
-                pygame.draw.polygon(surface, flame_color_inner, points_inner)
-
-# ---------- ОБЁРТКИ PYGAME ----------
-_pygame_draw_circle = None
-_pygame_draw_rect = None
-
-
-def set_pygame_draw_funcs(circle_func, rect_func):
-    global _pygame_draw_circle, _pygame_draw_rect
-    _pygame_draw_circle = circle_func
-    _pygame_draw_rect = rect_func
-
-
-def pygame_draw_circle(surface, color, center, radius, width=0):
-    if _pygame_draw_circle:
-        _pygame_draw_circle(surface, color, center, radius, width)
-
-
-def pygame_draw_rect(surface, color, rect, width=0):
-    if _pygame_draw_rect:
-        _pygame_draw_rect(surface, color, rect, width)

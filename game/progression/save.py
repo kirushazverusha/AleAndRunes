@@ -10,11 +10,14 @@ import json
 import os
 
 # Импортируем настройки из config
-from game.config import UPGRADES, DEBUG
+from game.core.config import DEBUG, PROJECT_ROOT
+from game.core.game_rules import UPGRADES
+
 
 # ---------- ПУТЬ К ФАЙЛУ СОХРАНЕНИЯ ----------
-# Файл будет лежать рядом с игрой (в папке AleAndRunes)
-SAVE_FILE = "save.json"
+# Файл всегда лежит в корне проекта AleAndRunes
+SAVE_FILE = os.path.join(PROJECT_ROOT, "save.json")
+
 
 
 # ---------- СОЗДАНИЕ ПУСТОГО СОХРАНЕНИЯ ----------

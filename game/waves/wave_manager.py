@@ -5,12 +5,13 @@
 
 import random
 from collections import deque
-from game.config import (
-    GRID_SIZE, CELL, SPAWN_X, SPAWN_Y, TAVERN_X, TAVERN_Y,
-    RECIPES,
+
+from game.core.config import (
+    GRID_COLS, GRID_ROWS, CELL, SPAWN_X, SPAWN_Y, TAVERN_X, TAVERN_Y,
     CHECKPOINTS,
-    WAVES,                              # <-- ДОБАВИЛИ (таблица волн)
 )
+from game.towers.towers_setup import RECIPES
+from game.waves.waves_setup import BOSS_TYPES, WAVE_CONFIG, ENDLESS_WAVE_SETTINGS
 
 
 # ============================================================
@@ -35,7 +36,7 @@ def _bfs_path_exists(start, goal, placed_runes, extra_block=None):
         for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1),
                        (1, 1), (1, -1), (-1, 1), (-1, -1)]:
             nx, ny = cx + dx, cy + dy
-            if not (0 <= nx < GRID_SIZE and 0 <= ny < GRID_SIZE):
+            if not (0 <= nx < GRID_COLS and 0 <= ny < GRID_ROWS):
                 continue
             if (nx, ny) in visited:
                 continue
@@ -86,47 +87,38 @@ def is_path_valid(placed_runes, extra_block=None):
 # ============================================================
 def build_wave_queue(wave_num):
     """
-    Собирает очередь врагов для волны.
-    Читает из WAVES (загружено из waves.json).
-    Формат: {номер_волны: {тип_врага: количество}}.
+    Собирает очередь врагов для волны на основе game/waves/waves_setup.py.
     """
-    # --- Если волна есть в таблице — берём оттуда ---
-    if wave_num in WAVES:
-        wave_data = WAVES[wave_num]              # {"draugr": 5, "wolf": 4}
+    if wave_num in WAVE_CONFIG:
+        wave_data = WAVE_CONFIG[wave_num]
 
-        # --- Собираем очередь из счётчиков ---
-        queue = []
-        boss_first = None                        # босс (если есть)
-
-        for enemy_type, count in wave_data.items():
-            # Если это босс — запоминаем отдельно
-            if enemy_type in ("hel", "dragon", "jotun"):
-                boss_first = enemy_type
-            else:
-                # Добавляем count врагов этого типа
+        # Вариант А: Строгий порядок фаз (задан списком кортежей)
+        if isinstance(wave_data, list):
+            queue = []
+            for enemy_type, count in wave_data:
                 queue.extend([enemy_type] * count)
+            return queue
 
-        # --- Перемешиваем (кроме босса) ---
-        random.shuffle(queue)
+        # Вариант Б: Случайный порядок с боссом в конце (задан словарём)
+        if isinstance(wave_data, dict):
+            bosses = []
+            regular_enemies = []
 
-        # --- Если есть босс — ставим первым ---
-        if boss_first is not None:
-            queue.insert(0, boss_first)
+            for enemy_type, count in wave_data.items():
+                if enemy_type in BOSS_TYPES:
+                    bosses.extend([enemy_type] * count)
+                else:
+                    regular_enemies.extend([enemy_type] * count)
 
-        return queue
+            random.shuffle(regular_enemies)
+            return regular_enemies + bosses
 
-    # --- Для волн, которых нет в таблице (если MAX_WAVES > 10) ---
-    queue = []
-    count = 10 + wave_num
-    for i in range(count):
-        r = random.randint(1, 100)
-        if r <= 50:
-            queue.append("draugr")
-        elif r <= 80:
-            queue.append("wolf")
-        else:
-            queue.append("troll")
-    return queue
+    # Если волны нет в WAVE_CONFIG — генерируем бесконечную волну по весам
+    count = ENDLESS_WAVE_SETTINGS["base_count"] + wave_num
+    enemy_types = list(ENDLESS_WAVE_SETTINGS["weights"].keys())
+    enemy_weights = list(ENDLESS_WAVE_SETTINGS["weights"].values())
+
+    return random.choices(enemy_types, weights=enemy_weights, k=count)
 
 
 def can_start_wave(tower_placed, wave_in_progress, enemies_to_spawn, enemies, wave_number, max_waves):

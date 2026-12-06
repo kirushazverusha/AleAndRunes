@@ -5,10 +5,7 @@
 
 import os
 import pygame
-
-# Корень проекта — на уровень выше папки game/.
-# Благодаря этому звуки находятся даже если игру запустили не из корня.
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from game.core.config import MUSIC_DIR, SOUNDS_DIR
 
 
 class SoundManager:
@@ -17,7 +14,7 @@ class SoundManager:
         self.sounds = {}
         self.last_played = {}
         self.music_playing = False
-        self.music_path = os.path.join(PROJECT_ROOT, "assets", "music", "menu_theme.wav")
+        self.music_path = os.path.join(MUSIC_DIR, "menu_theme.wav")
 
         # Общая громкость (0..1) — стартуем с дефолта,
         # main.py сразу перезапишет значениями из сохранения
@@ -53,7 +50,7 @@ class SoundManager:
             return
 
         for name in ["click", "shot", "death", "tavern_hit", "coin", "win", "lose"]:
-            path = os.path.join(PROJECT_ROOT, "assets", "sounds", f"{name}.wav")
+            path = os.path.join(SOUNDS_DIR, f"{name}.wav")
             try:
                 self.sounds[name] = pygame.mixer.Sound(path)
                 self.sounds[name].set_volume(self.volumes.get(name, 1.0) * self.sfx_volume)

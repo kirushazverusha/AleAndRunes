@@ -1,0 +1,257 @@
+# ============================================================
+#  FIELD_RENDERER.PY — отрисовка игрового поля, башен, врагов и эффектов
+#  Расположение: ui/field_renderer.py
+# ============================================================
+
+import math
+import pygame
+
+from game.core.config import (
+    WIDTH, HEIGHT, CELL,
+    FIELD_W, FIELD_H, FIELD_X, FIELD_Y,
+    TAVERN_X, TAVERN_Y, SPAWN_X, SPAWN_Y,
+    COLOR_SPAWN, COLOR_WALL, COLOR_WALL_BORDER,
+    COLOR_HIGHLIGHT,
+    get_font,
+)
+from game.towers.towers_setup import RUNE_COLORS, RECIPES
+from game.towers.runes import get_all_recipe_cells, get_recipe_cells
+from game.media.sprites_loader import get_sprite, get_enemy_sprite, get_tower_sprite
+from ui import ui
+
+
+def can_build_recipe(rkey, placed_runes):
+    return bool(get_recipe_cells(rkey, placed_runes))
+
+
+def draw_field(screen, state):
+    """Рисует игровое поле, постройки, врагов, снаряды и эффекты."""
+    ui.draw_field_background(screen)
+    ui.draw_checkpoints(screen)
+
+    tx = FIELD_X + TAVERN_X * CELL
+    ty = FIELD_Y + TAVERN_Y * CELL
+
+    # --- Таверна ---
+    tavern_spr = get_sprite("tavern.png", (CELL, CELL))
+    if tavern_spr:
+        screen.blit(tavern_spr, tavern_spr.get_rect(center=(tx + CELL // 2, ty + CELL // 2)))
+    else:
+        pygame.draw.rect(screen, (100, 50, 15), (tx + 2, ty + 20, CELL - 4, CELL - 22))
+        roof_points = [(tx + CELL // 2, ty + 3), (tx + 2, ty + 20), (tx + CELL - 2, ty + 20)]
+        pygame.draw.polygon(screen, (140, 60, 20), roof_points)
+        pygame.draw.polygon(screen, (80, 30, 10), roof_points, 2)
+
+    # HP таверны сверху
+    hp_ratio = state.tavern_hp / max(1, state.max_tavern_hp)
+    hp_color = (200, 255, 200) if hp_ratio > 0.5 else \
+               (255, 230, 100) if hp_ratio > 0.25 else (255, 100, 100)
+    hp_surf = get_font(14, bold=True).render(str(state.tavern_hp), True, hp_color)
+    screen.blit(hp_surf, hp_surf.get_rect(center=(tx + CELL // 2, ty - 8)))
+
+    # --- Точка спавна ---
+    sx = FIELD_X + SPAWN_X * CELL + CELL // 2
+    sy = FIELD_Y + SPAWN_Y * CELL + CELL // 2
+    pygame.draw.circle(screen, COLOR_SPAWN, (sx, sy), CELL // 5)
+
+    # --- Подсветка доступных рецептов ---
+    highlight_set = set()
+    for rkey in RECIPES:
+        if can_build_recipe(rkey, state.placed_runes):
+            highlight_set.update(get_all_recipe_cells(rkey, state.placed_runes))
+
+    selected_cell = state.choice_panel_selected
+    info_cell = state.info_cell if state.info_panel_open else None
+    pulse = int(3 + 3 * math.sin(pygame.time.get_ticks() / 200))
+    font_lvl = get_font(16, bold=True)
+
+    # --- Стены и башни ---
+    for (gx, gy), data in state.placed_runes.items():
+        cx = FIELD_X + gx * CELL + CELL // 2
+        cy = FIELD_Y + gy * CELL + CELL // 2
+        radius = CELL // 2 - 4
+
+        if (gx, gy) in highlight_set:
+            if (gx, gy) == selected_cell:
+                pygame.draw.circle(screen, (255, 255, 100), (cx, cy), radius + 6 + pulse, 3)
+                pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius + 4, 3)
+            else:
+                pygame.draw.circle(screen, COLOR_HIGHLIGHT, (cx, cy), radius + 4)
+                pygame.draw.circle(screen, (255, 255, 200), (cx, cy), radius + 4, 2)
+
+        if (gx, gy) == info_cell:
+            pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius + 5, 3)
+
+        if data["type"] == "tower":
+            color = RUNE_COLORS[data["rune"]]
+            lvl = data.get("level", 1)
+            spr = get_tower_sprite(data["rune"], (CELL - 8, CELL - 8), lvl)
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(cx, cy)))
+            else:
+                pygame.draw.circle(screen, color, (cx, cy), radius)
+                pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius, 2)
+
+            lvl_s = font_lvl.render(str(lvl), True, (255, 255, 255))
+            badge_center = (cx + radius - 8, cy + radius - 8)
+            pygame.draw.circle(screen, (28, 24, 34), badge_center, 10)
+            screen.blit(lvl_s, lvl_s.get_rect(center=badge_center))
+
+            if state.info_panel_open and state.info_cell == (gx, gy):
+                rng = state.rune_stats[data["rune"]][lvl]["range"]
+                pygame.draw.circle(screen, (*color, 150), (cx, cy), int(rng * CELL), 2)
+
+        elif data["type"] == "recipe_tower":
+            recipe = RECIPES[data["recipe"]]
+            color = recipe["color"]
+            spr = get_tower_sprite(data["recipe"], (CELL - 8, CELL - 8))
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(cx, cy)))
+            pygame.draw.circle(screen, color, (cx, cy), radius + 2, 2)
+
+            if recipe.get("effect") == "aura_slow":
+                range_px = int(recipe["range"] * CELL)
+                s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
+                pygame.draw.circle(s, (120, 200, 255, 25), (range_px, range_px), range_px)
+                pygame.draw.circle(s, (120, 200, 255, 80), (range_px, range_px), range_px, 2)
+                screen.blit(s, (cx - range_px, cy - range_px))
+
+            if recipe.get("effect") == "aura_damage":
+                range_px = int(recipe["range"] * CELL)
+                aura_pulse = int(30 + 15 * math.sin(pygame.time.get_ticks() / 200))
+                s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
+                pygame.draw.circle(s, (255, 140, 60, aura_pulse), (range_px, range_px), range_px)
+                pygame.draw.circle(s, (255, 200, 100, 120), (range_px, range_px), range_px, 2)
+                screen.blit(s, (cx - range_px, cy - range_px))
+
+            if state.info_panel_open and state.info_cell == (gx, gy):
+                pygame.draw.circle(screen, (*color, 150), (cx, cy), int(recipe["range"] * CELL), 2)
+
+        else:
+            wall_spr = get_sprite("wall.png", (CELL, CELL))
+            if wall_spr:
+                screen.blit(wall_spr, wall_spr.get_rect(center=(cx, cy)))
+            else:
+                pygame.draw.circle(screen, COLOR_WALL, (cx, cy), radius)
+                pygame.draw.circle(screen, COLOR_WALL_BORDER, (cx, cy), radius, 2)
+
+    # --- Превью радиуса из DEBUG или из руки ---
+    mx, my = pygame.mouse.get_pos()
+    if FIELD_Y <= my < FIELD_Y + FIELD_H and FIELD_X <= mx < FIELD_X + FIELD_W:
+        gx = (mx - FIELD_X) // CELL
+        gy = (my - FIELD_Y) // CELL
+        cx = FIELD_X + gx * CELL + CELL // 2
+        cy = FIELD_Y + gy * CELL + CELL // 2
+
+        if state.debug_open and state.debug_selected is not None:
+            sel = state.debug_selected
+            if sel["kind"] == "rune":
+                rng = state.rune_stats[sel["rune"]][sel["level"]].get("range", 0)
+                color = RUNE_COLORS[sel["rune"]]
+            else:
+                rng = RECIPES[sel["rkey"]]["range"]
+                color = RECIPES[sel["rkey"]]["color"]
+            temp = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            pygame.draw.circle(temp, (*color, 150), (cx, cy), int(rng * CELL), 2)
+            screen.blit(temp, (0, 0))
+
+        elif (0 <= state.selected_rune_index < len(state.hand_runes)
+              and not state.wave_in_progress
+              and not state.choice_panel_open
+              and not state.info_panel_open):
+            rune = state.hand_runes[state.selected_rune_index]
+            rng = state.rune_stats[rune["type"]][rune["level"]]["range"]
+            color = RUNE_COLORS[rune["type"]]
+            temp = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            pygame.draw.circle(temp, (*color, 150), (cx, cy), int(rng * CELL), 2)
+            screen.blit(temp, (0, 0))
+
+    # --- Враги ---
+    for e in state.enemies:
+        try:
+            etype = getattr(e, "type_key", "") or getattr(e, "name", "")
+            ex, ey = int(e.x), int(e.y)
+            visual_size = max(90, min(180, int(getattr(e, "radius", 14) * 7.0)))
+            animation = getattr(e, "animation_state", "idle")
+            animation_frame = getattr(e, "animation_frame", 0)
+            spr = get_enemy_sprite(
+                etype, (visual_size, visual_size), animation, animation_frame,
+                getattr(e, "facing", -1)
+            )
+            draw_y = ey
+            if animation == "death":
+                draw_y += int((18 - getattr(e, "death_timer", 0)) * 1.5)
+                if spr:
+                    spr = spr.copy()
+                    spr.set_alpha(max(40, int(255 * e.death_timer / 18)))
+
+            pygame.draw.ellipse(screen, (24, 25, 34),
+                                (ex - visual_size // 3, draw_y + visual_size // 3,
+                                 visual_size * 2 // 3, max(4, visual_size // 8)))
+            if spr:
+                screen.blit(spr, spr.get_rect(center=(ex, draw_y)))
+            else:
+                r = CELL // 2 - 6
+                pygame.draw.circle(screen, getattr(e, "color", (170, 90, 110)), (ex, ey), r)
+                pygame.draw.circle(screen, (230, 170, 190), (ex, ey), r, 2)
+
+            if getattr(e, "hit_flash_timer", 0) > 0:
+                flash = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
+                pygame.draw.circle(flash, (255, 255, 255, 105),
+                                   (visual_size // 2, visual_size // 2),
+                                   max(8, visual_size // 3))
+                screen.blit(flash, (ex - visual_size // 2, ey - visual_size // 2))
+
+            # Полоска HP
+            max_hp = getattr(e, "max_hp", 1) or 1
+            hp = max(0, getattr(e, "hp", 0))
+            bar_w = max(32, visual_size - 4)
+            bx = ex - bar_w // 2
+            by = ey - visual_size // 2 - 8
+            pygame.draw.rect(screen, (60, 60, 60), (bx, by, bar_w, 5))
+            pygame.draw.rect(screen, (200, 60, 60), (bx, by, int(bar_w * hp / max_hp), 5))
+            # Индикаторы эффектов
+            if getattr(e, "slow_timer", 0) > 0 or getattr(e, "projectile_slow_timer", 0) > 0:
+                s = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
+                pygame.draw.circle(s, (120, 180, 255, 110),
+                                   (visual_size // 2, visual_size // 2), visual_size // 2 - 2)
+                screen.blit(s, (ex - visual_size // 2, ey - visual_size // 2))
+
+            if getattr(e, "poison_timer", 0) > 0:
+                s = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
+                pygame.draw.circle(s, (120, 220, 120, 110),
+                                   (visual_size // 2, visual_size // 2), visual_size // 2 - 2)
+                screen.blit(s, (ex - visual_size // 2, ey - visual_size // 2))
+
+            if getattr(e, "mark_timer", 0) > 0:
+                pygame.draw.circle(screen, (255, 190, 80), (ex, ey - visual_size // 2 + 2), 4)
+            if "hex" in getattr(e, "abilities", set()):
+                pygame.draw.circle(screen, (180, 90, 255), (ex, ey + visual_size // 2 - 2), 4)
+            if getattr(e, "enraged", False):
+                pygame.draw.circle(screen, (255, 90, 60), (ex, ey - visual_size // 2 + 2), 4)
+        except Exception:
+            pygame.draw.circle(screen, (255, 80, 80), (int(e.x), int(e.y)), 8)
+
+    # --- Снаряды, молнии, цифры урона и взрывы ---
+    for p in state.projectiles:
+        p.draw(screen, pygame.draw.circle)
+
+    for le in state.lightning_effects:
+        pts = le.get("points") or le.get("segments") or []
+        if len(pts) >= 2:
+            points = [(int(x), int(y)) for x, y in pts]
+            pygame.draw.lines(screen, (80, 66, 120), False, points, 7)
+            pygame.draw.lines(screen, le.get("color", (255, 230, 120)), False, points, 3)
+
+    for ft in state.floating_texts:
+        ft.draw(screen)
+
+    for s in state.splash_effects[:]:
+        alpha = int(180 * (s["timer"] / 12))
+        radius = max(1, int(s["radius"] * (1 - s["timer"] / 24)))
+        surface = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+        pygame.draw.circle(surface, (*s["color"], alpha), (radius, radius), radius)
+        screen.blit(surface, (s["x"] - radius, s["y"] - radius))
+        s["timer"] -= 1
+        if s["timer"] <= 0:
+            state.splash_effects.remove(s)

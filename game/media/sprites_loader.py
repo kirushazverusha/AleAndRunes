@@ -9,12 +9,10 @@
 
 import os
 import pygame
+from game.core.config import IMAGES_DIR as SPRITES_DIR
 
-# Корень проекта (на уровень выше папки game/),
-# чтобы assets/ находился и при запуске из любой папки
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPRITES_DIR = os.path.join(BASE_DIR, "assets", "images")
 _cache = {}
+
 
 # Мост «название руны → имя файла».
 # Ключи — ровно как в RUNE_STATS (русские).

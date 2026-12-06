@@ -4,7 +4,7 @@
 # ============================================================
 
 import random
-from game.config import MODE_CARD_SELECT, MODE_PLAYING
+from game.core.config import MODE_CARD_SELECT, MODE_PLAYING
 
 
 def _card_delta(st, key, requested, cap):

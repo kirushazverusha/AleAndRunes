@@ -5,7 +5,7 @@
 
 import math
 import random
-from game.config import CELL
+from game.core.config import CELL
 
 # ------------------------------------------------------------
 # 1. НАСТРОЙКИ БАЛАНСА АБИЛОК (правьте цифры здесь)
@@ -109,32 +109,28 @@ def on_enemy_update(enemy, final_slow_factor, game_speed, context):
     return final_slow_factor * speed_mult
 
 
-def on_enemy_death(enemy, context):
+def on_enemy_death(enemy, spawn_minion=None):
     """
     Срабатывает один раз в момент гибели врага.
-    context содержит {"enemies": ..., "placed_runes": ..., "enemy_cls": ...}.
+    spawn_minion(enemy_type, x, y, checkpoint_index) — колбэк для призыва миньонов.
     """
     if getattr(enemy, "death_abilities_done", False):
         return
     enemy.death_abilities_done = True
 
     # Распад большой крысы на мелких
-    if "split_rats" in enemy.abilities:
+    if "split_rats" in enemy.abilities and spawn_minion is not None:
         cfg = ABILITY_SETTINGS["split_rats"]
-        enemies_list = context["enemies"]
-        placed_runes = context["placed_runes"]
-        enemy_cls = context["enemy_cls"]
         offsets = [(-8, -6), (8, -6), (0, 8)]
 
         for i in range(cfg["count"]):
-            child = enemy_cls(cfg["spawn_type"], placed_runes, enemy.wave_number)
             ox, oy = offsets[i % len(offsets)]
-            child.x = enemy.x + ox
-            child.y = enemy.y + oy
-            child.checkpoint_index = enemy.checkpoint_index
-            child.find_path(placed_runes)
-            enemies_list.append(child)
-
+            spawn_minion(
+                cfg["spawn_type"],
+                enemy.x + ox,
+                enemy.y + oy,
+                enemy.checkpoint_index,
+            )
 
 def get_tower_debuff_factor(tower_cx, tower_cy, enemies):
     """Влияние вражеских аур на скорость атаки башни."""

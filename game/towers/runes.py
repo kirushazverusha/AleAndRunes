@@ -8,7 +8,8 @@
 import random
 
 # Из config импортируем константы
-from game.config import RUNE_COLORS, WAVE_LEVEL_CHANCES, RECIPES
+from game.towers.towers_setup import RUNE_COLORS, RECIPES
+from game.core.game_rules import WAVE_LEVEL_CHANCES
 
 
 # ---------- СЛУЧАЙНЫЙ УРОВЕНЬ РУНЫ ----------

@@ -4,18 +4,18 @@
 # ============================================================
 
 # Импортируем настройки
-from game.config import (
-    UPGRADES,                       # все апгрейды
-    SILVER_PER_WAVE,                # Серебро за волну
-    SILVER_WIN_BONUS,               # бонус за победу
-    SILVER_LOSE_BONUS,              # бонус за поражение
-    MAX_TAVERN_HP_LIMIT,            # лимит HP таверны
-    MAX_WAVES,                      # всего волн (10)
-    DEBUG,                          # флаг отладочного вывода
+from game.core.config import DEBUG  # флаг вывода отладочных сообщений в консоль
+from game.core.game_rules import (
+    UPGRADES,                                    # словарь всех постоянных улучшений из лавки
+    SILVER_PER_WAVE,                             # награда серебром за каждую пройденную волну
+    SILVER_WIN_BONUS,                            # бонус серебра за полную победу в забеге
+    SILVER_LOSE_BONUS,                           # утешительный бонус серебра при поражении
+    MAX_TAVERN_HP_CAP as MAX_TAVERN_HP_LIMIT,    # абсолютный предел прокачки макс. здоровья таверны
+    MAX_WAVES,                                   # общее количество волн до победы
 )
 
 # Импортируем функции сохранения
-from game.save import add_silver, save_game, get_upgrade_bonuses
+from game.progression.save import add_silver, save_game, get_upgrade_bonuses
 
 
 # ---------- ПРИМЕНЕНИЕ БОНУСОВ К ЗАБЕГУ ----------

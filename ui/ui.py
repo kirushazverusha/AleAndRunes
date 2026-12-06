@@ -7,7 +7,7 @@ import math
 import random
 import pygame
 
-from game.config import (
+from game.core.config import (
     WIDTH, HEIGHT,
     FIELD_W, FIELD_H, FIELD_X, FIELD_Y,
     FIELD_AREA_W, FIELD_AREA_H,
@@ -24,15 +24,17 @@ from game.config import (
     COLOR_BTN_START, COLOR_BTN_START_HOVER, COLOR_BTN_DISABLED,
     COLOR_CARD_BG, COLOR_CARD_BORDER, COLOR_CARD_HOVER, COLOR_OVERLAY,
     COLOR_HIGHLIGHT, COLOR_SPEED, COLOR_ERROR, COLOR_GRID,
-    RUNE_COLORS, RECIPES, RUNE_STATS, RUNE_EFFECTS,
     CHECKPOINTS,
     TAVERN_X, TAVERN_Y, SPAWN_X, SPAWN_Y,
-    EFFECT_NAMES, EFFECT_DESCRIPTIONS,      # ← ДОБАВИТЬ
-    get_effect_description, get_effect_short_name,  # ← ДОБАВИТЬ
-    get_font,                                          # шрифты с фолбэком
+    get_font,
 )
-from game.sprites_loader import get_rune_sprite, get_sprite
-from game.game_rules import TARGET_MODES
+from game.towers.towers_setup import (
+    RUNE_COLORS, RECIPES, RUNE_STATS, RUNE_EFFECTS,
+    EFFECT_NAMES, EFFECT_DESCRIPTIONS,
+    get_effect_description, get_effect_short_name,
+)
+from game.media.sprites_loader import get_rune_sprite, get_sprite
+from game.core.game_rules import TARGET_MODES
 
 # Шрифты
 font_small = None
@@ -1371,7 +1373,7 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
     hovered = -1
 
     for i, (ukey, rect) in enumerate(zip(upgrades_list, rects)):
-        from game.config import UPGRADES
+        from game.core.game_rules import UPGRADES
         upgrade = UPGRADES[ukey]
         current_level = save_data["upgrades"].get(ukey, 0)
         max_level = upgrade["max_level"]
