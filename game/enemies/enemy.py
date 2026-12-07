@@ -236,7 +236,8 @@ class Enemy:
 
     def apply_aura_slow(self, factor):
         """Аура Фимбулвинтера — обновляется каждый кадр, пока враг в ауре."""
-        self.aura_slow_factor = factor
+        # Несколько аур складываются по самому сильному замедлению.
+        self.aura_slow_factor = min(self.aura_slow_factor, factor)
         self.aura_slow_timer = 2         # живёт 2 кадра (если не обновят — сбросится)
 
     def apply_projectile_slow(self, factor, duration):
@@ -300,6 +301,14 @@ class Enemy:
                 self.animation_frame = 0
         if self.hit_flash_timer > 0:
             self.hit_flash_timer -= game_speed
+
+        # Аура применяется после обновления врагов, поэтому её состояние
+        # живёт до следующего кадра и сбрасывается, если враг вышел из радиуса.
+        if self.aura_slow_timer > 0:
+            self.aura_slow_timer -= game_speed
+        if self.aura_slow_timer <= 0:
+            self.aura_slow_timer = 0
+            self.aura_slow_factor = 1.0
 
         if self.poison_timer > 0:
             self.poison_timer -= game_speed

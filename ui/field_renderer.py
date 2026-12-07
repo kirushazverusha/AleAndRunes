@@ -64,6 +64,79 @@ def _draw_landmark_glow(screen, center, color, radius, pulse):
     )
 
 
+def _draw_status_icons(screen, enemy, center_x, top_y):
+    """Компактно показывает все активные состояния врага одним рядом."""
+    statuses = []
+    if (getattr(enemy, "shield_active_timer", 0) > 0
+            or getattr(enemy, "nix_invulnerable", False)):
+        statuses.append(("shield", (255, 220, 90)))
+    if getattr(enemy, "stun_timer", 0) > 0:
+        statuses.append(("stun", (255, 245, 180)))
+    if (getattr(enemy, "slow_timer", 0) > 0
+            or getattr(enemy, "projectile_slow_timer", 0) > 0
+            or getattr(enemy, "aura_slow_timer", 0) > 0):
+        statuses.append(("slow", (120, 200, 255)))
+    if getattr(enemy, "poison_timer", 0) > 0:
+        statuses.append(("poison", (120, 220, 120)))
+    if getattr(enemy, "mark_timer", 0) > 0:
+        statuses.append(("mark", (255, 190, 80)))
+    if getattr(enemy, "burning_timer", 0) > 0:
+        statuses.append(("burn", (255, 130, 60)))
+    if getattr(enemy, "enraged", False):
+        statuses.append(("enrage", (255, 90, 60)))
+
+    if not statuses:
+        return
+
+    size = 16
+    gap = 1
+    row_width = len(statuses) * size + (len(statuses) - 1) * gap
+    left = center_x - row_width // 2
+    for index, (kind, color) in enumerate(statuses):
+        x = left + index * (size + gap)
+        rect = pygame.Rect(x, top_y, size, size)
+        pygame.draw.rect(screen, (24, 25, 34), rect, border_radius=3)
+        pygame.draw.rect(screen, (235, 230, 214), rect, 1, border_radius=3)
+        pygame.draw.rect(screen, color, rect.inflate(-2, -2), 1, border_radius=2)
+        cx, cy = rect.center
+        if kind == "shield":
+            shield = [(cx, cy - 5), (cx + 5, cy - 2), (cx + 3, cy + 3),
+                      (cx, cy + 5), (cx - 3, cy + 3), (cx - 5, cy - 2)]
+            pygame.draw.polygon(screen, color, shield)
+            pygame.draw.line(screen, (255, 250, 210), (cx, cy - 3), (cx, cy + 3), 1)
+            pygame.draw.line(screen, (255, 250, 210), (cx - 2, cy), (cx + 2, cy), 1)
+        elif kind == "stun":
+            bolt = [(cx - 1, cy - 6), (cx + 4, cy - 1), (cx + 1, cy - 1),
+                    (cx + 2, cy + 6), (cx - 4, cy), (cx - 1, cy)]
+            pygame.draw.polygon(screen, color, bolt)
+            pygame.draw.line(screen, (255, 255, 235), (cx - 1, cy - 4), (cx + 2, cy - 1), 1)
+        elif kind == "slow":
+            pygame.draw.line(screen, color, (cx, cy - 6), (cx, cy + 6), 1)
+            pygame.draw.line(screen, color, (cx - 5, cy - 3), (cx + 5, cy + 3), 1)
+            pygame.draw.line(screen, color, (cx - 5, cy + 3), (cx + 5, cy - 3), 1)
+            pygame.draw.polygon(screen, (220, 245, 255), [(cx, cy - 3), (cx + 3, cy),
+                                                           (cx, cy + 3), (cx - 3, cy)])
+        elif kind == "poison":
+            drop = [(cx, cy - 6), (cx + 5, cy), (cx + 3, cy + 5),
+                    (cx, cy + 6), (cx - 3, cy + 5), (cx - 5, cy)]
+            pygame.draw.polygon(screen, color, drop)
+            pygame.draw.circle(screen, (215, 255, 205), (cx - 2, cy - 1), 1)
+        elif kind == "mark":
+            pygame.draw.polygon(screen, color, [(cx, cy - 6), (cx + 5, cy),
+                                                (cx, cy + 6), (cx - 5, cy)], 2)
+            pygame.draw.line(screen, color, (cx - 3, cy), (cx + 3, cy), 1)
+            pygame.draw.line(screen, color, (cx, cy - 3), (cx, cy + 3), 1)
+        elif kind == "burn":
+            pygame.draw.polygon(screen, color, [(cx, cy - 6), (cx + 5, cy + 4),
+                                                (cx, cy + 2), (cx - 4, cy + 5)])
+            pygame.draw.polygon(screen, (255, 225, 120), [(cx, cy - 1), (cx + 2, cy + 3),
+                                                           (cx, cy + 2), (cx - 1, cy + 3)])
+        else:
+            pygame.draw.line(screen, color, (cx - 5, cy + 3), (cx, cy - 3), 2)
+            pygame.draw.line(screen, color, (cx, cy - 3), (cx + 5, cy + 3), 2)
+            pygame.draw.line(screen, (255, 175, 120), (cx - 3, cy + 3), (cx, cy), 1)
+
+
 def draw_field(screen, state):
     """Рисует игровое поле, постройки, врагов, снаряды и эффекты."""
     ui.draw_field_background(screen)
@@ -300,25 +373,9 @@ def draw_field(screen, state):
             by = ey - visual_size // 2 + bounds.top - 8
             pygame.draw.rect(screen, (60, 60, 60), (bx, by, bar_w, 5))
             pygame.draw.rect(screen, (200, 60, 60), (bx, by, int(bar_w * hp / max_hp), 5))
-            # Индикаторы эффектов
-            if getattr(e, "slow_timer", 0) > 0 or getattr(e, "projectile_slow_timer", 0) > 0:
-                s = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
-                pygame.draw.circle(s, (120, 180, 255, 110),
-                                   (visual_size // 2, visual_size // 2), visual_size // 2 - 2)
-                screen.blit(s, (ex - visual_size // 2, ey - visual_size // 2))
-
-            if getattr(e, "poison_timer", 0) > 0:
-                s = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
-                pygame.draw.circle(s, (120, 220, 120, 110),
-                                   (visual_size // 2, visual_size // 2), visual_size // 2 - 2)
-                screen.blit(s, (ex - visual_size // 2, ey - visual_size // 2))
-
-            if getattr(e, "mark_timer", 0) > 0:
-                pygame.draw.circle(screen, (255, 190, 80), (ex, ey - visual_size // 2 + 2), 4)
+            _draw_status_icons(screen, e, ex, by - 16)
             if "hex" in getattr(e, "abilities", set()):
                 pygame.draw.circle(screen, (180, 90, 255), (ex, ey + visual_size // 2 - 2), 4)
-            if getattr(e, "enraged", False):
-                pygame.draw.circle(screen, (255, 90, 60), (ex, ey - visual_size // 2 + 2), 4)
             # Золотой щит неуязвимости Хёгбуя
             if getattr(e, "shield_active_timer", 0) > 0:
                 pygame.draw.circle(screen, (255, 220, 90), (ex, ey), visual_size // 3, 2)
