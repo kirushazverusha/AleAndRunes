@@ -95,11 +95,11 @@ ENEMY_ASSET_FILES = {
 ENEMY_SHEET_FILES = {
     "wolf": "wolf-sheet.png",
     "draugr": "draugr-sheet.png",
-    "troll": "troll-sheet.png",
+    "troll": "troll-sheet-hd.png",
     "seer": "seer-sheet.png",
-    "hel": "hel-sheet.png",
-    "dragon": "dragon-sheet.png",
-    "jotun": "jotun-sheet.png",
+    "hel": "hel-sheet-hd.png",
+    "dragon": "dragon-sheet-hd.png",
+    "jotun": "jotun-sheet-hd.png",
 }
 
 
