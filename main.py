@@ -50,6 +50,9 @@ from game.media.floating_text import FloatingText
 
 from ui import ui
 from ui.field_renderer import draw_field
+from game.core.damage_stats import record_damage        # воронка статистики урона
+from ui.damage_panel import draw_damage_panel, handle_damage_panel_click, PANEL_RECT  # панель по Q
+
 
 
 # ============================================================
@@ -189,68 +192,88 @@ def start_new_run():
     state.game_mode = MODE_PLAYING
 
 
+
 # ============================================================
 #  КОЛБЭКИ УРОНА И СТАРТ ВОЛНЫ
 # ============================================================
-def damage_callback(damage, source_type, source_key, target=None):
-    state.total_damage += damage
-    if source_type == "rune":
+_current_tower_cell = None   # клетка башни, чьё действие обрабатывается сейчас (ауры и т.п.)
+
+def damage_callback(damage, source_type, source_key, target=None, source_cell=None):
+    """Единая точка учёта урона снарядов: обновляет старую статистику,
+    пишет в новую (панель Q) и рисует всплывающую цифру."""
+    state.total_damage += damage                    # общий счётчик урона за забег
+    if source_type == "rune":                       # урон руны — в старую статистику по рунам
         state.damage_stats[source_key] += damage
-    elif source_type == "recipe":
+    elif source_type == "recipe":                   # урон рецепта — в свою статистику
         state.recipe_damage_stats[source_key] = (
             state.recipe_damage_stats.get(source_key, 0) + damage
         )
+    # Пишем урон в панель по клавише Q (клетка может быть None — запись пропустится)
+    record_damage(state, damage, source_type, source_key, source_cell, target)
 
+    # Всплывающая цифра урона над врагом (цвет по источнику)
     if target is not None:
-        if source_type == "rune":
+        if source_type == "rune":                   # руны: зелёный — Эйваз (яд), синий — Иса (лёд), белый — остальные
             color = (120, 220, 120) if source_key == "Эйваз" else \
                     (120, 180, 240) if source_key == "Иса" else (255, 255, 255)
         else:
-            color = (255, 220, 100)
+            color = (255, 220, 100)                 # рецепты — тёплый золотой
         state.floating_texts.append(FloatingText(target.x, target.y - 20, str(int(damage)), color))
 
 
-def splash_callback(x, y, radius_cells, damage, recipe_key, exclude, damage_school="physical"):
-    radius_px = radius_cells * CELL
-    recipe = RECIPES.get(recipe_key, {})
-    state.splash_effects.append({
+def splash_callback(x, y, radius_cells, damage, recipe_key, exclude,
+                    damage_school="physical", source_cell=None):
+    """Сплэш-урон рецептов по площади. source_cell — клетка башни-стрелка
+    (новый параметр, нужен для атрибуции урона в панели Q)."""
+    radius_px = radius_cells * CELL                 # переводим радиус из клеток в пиксели
+    recipe = RECIPES.get(recipe_key, {})            # описание рецепта — берём цвет эффекта
+    state.splash_effects.append({                   # визуальный круг взрыва (отрисовка его уже умеет)
         "x": x,
         "y": y,
         "radius": radius_px,
-        "timer": 12,
+        "timer": 12,                                # живёт 12 кадров
         "color": recipe.get("color", (255, 190, 90)),
     })
-    for e in state.enemies:
-        if not e.alive or e is exclude:
+    for e in state.enemies:                         # обходим всех врагов
+        if not e.alive or e is exclude:             # мёртвых и прямую цель (уже получила удар) — пропускаем
             continue
-        if math.hypot(e.x - x, e.y - y) <= radius_px:
-            dealt = e.take_damage(damage * 0.5, damage_school, delivery="splash")
-            state.total_damage += dealt
-            state.recipe_damage_stats[recipe_key] = (
+        if math.hypot(e.x - x, e.y - y) <= radius_px:   # враг в радиусе взрыва
+            dealt = e.take_damage(damage * 0.5, damage_school, delivery="splash")  # сплэш = 50% урона
+            state.total_damage += dealt             # общий счётчик
+            state.recipe_damage_stats[recipe_key] = (   # старая статистика рецептов
                 state.recipe_damage_stats.get(recipe_key, 0) + dealt
             )
+            record_damage(state, dealt, "recipe", recipe_key, source_cell, e)  # в панель Q
             if e.hp <= 0:
-                e.alive = False
+                e.alive = False                     # добитые сплэшем враги умирают
 
 
 def aura_damage_callback(damage, *args):
+    """Урон от аур (Иса, Фимбулвинтер, Огненный щит и т.д.) стекается сюда."""
     if not isinstance(damage, (int, float)):
-        return
-    state.total_damage += damage
+        return                                          # страховка: урона нет — делать нечего
+    state.total_damage += damage                        # общий счётчик урона за забег
+
+    # Достаём из аргументов: тип источника, его имя и объект врага-цели
     source_type = next((a for a in args if a in ("recipe", "rune")), "recipe")
     source_key = next((a for a in args if isinstance(a, str) and a not in ("recipe", "rune")), None)
     target = next((a for a in args if hasattr(a, "x") and hasattr(a, "y")), None)
 
     if source_key:
-        if source_type == "rune":
+        if source_type == "rune":                       # аура руны — в статистику рун
             state.damage_stats[source_key] = state.damage_stats.get(source_key, 0) + damage
-        else:
+        else:                                           # аура рецепта — в статистику рецептов
             state.recipe_damage_stats[source_key] = (
                 state.recipe_damage_stats.get(source_key, 0) + damage
             )
-    if target is not None and random.random() < 0.10:
+
+    # Пишем урон ауры в панель Q. Клетку берём из глобальной _current_tower_cell —
+    # ауры тикают синхронно внутри цикла башен в update_logic, там она успевает обновиться
+    record_damage(state, damage, source_type, source_key, _current_tower_cell, target)
+
+    if target is not None and random.random() < 0.10:   # всплывающие цифры аур — только для 10% тиков
         color = (120, 180, 240) if source_key == "Иса" else (255, 140, 60)
-        shown_dmg = max(1, round(damage * 10))
+        shown_dmg = max(1, round(damage * 10))          # аура бьёт мелкими тиками, показываем ×10
         state.floating_texts.append(
             FloatingText(target.x, target.y - 20, str(shown_dmg), color)
         )
@@ -388,6 +411,10 @@ def handle_keydown(event):
         state.debug_open = not state.debug_open
         if not state.debug_open:
             state.debug_selected = None
+    elif event.key == pygame.K_q:
+        state.dmg_panel_open = not state.dmg_panel_open   # тоггл: Q — открыть/закрыть
+        state.dmg_panel_scroll = 0                        # при каждом открытии скролл в начало
+
 
     elif event.key == pygame.K_m:
         sound.toggle()
@@ -418,6 +445,11 @@ def set_volume_from_mouse(slider, mouse_x):
 def handle_click(event):
     mx, my = event.pos
     mode = state.game_mode
+    # --- Панель статистики урона (Q): клики по кнопкам фильтра не должны «проваливаться» на поле ---
+    if state.dmg_panel_open and mode in (MODE_PLAYING, MODE_RECIPES):
+        if PANEL_RECT.collidepoint((mx, my)):       # клик внутрь панели
+            handle_damage_panel_click(state, mx, my)  # листаем фильтр волн (если попал по ◀ ▶)
+            return None                              # клик поглощён — дальше не обрабатываем
 
     # --- DEBUG-панель ---
     if state.debug_open:
@@ -710,6 +742,7 @@ def handle_click(event):
 #  ОБНОВЛЕНИЕ ИГРОВОЙ ЛОГИКИ
 # ============================================================
 def update_logic(gs=None):
+    global _current_tower_cell 
     if gs is None:
         gs = state.game_speed
 
@@ -745,7 +778,11 @@ def update_logic(gs=None):
                 state.recipe_damage_stats[k] = state.recipe_damage_stats.get(k, 0) + dealt_poison
             else:
                 state.damage_stats["Эйваз"] += dealt_poison
-
+            record_damage(state, dealt_poison,                    # НОВОЕ: яд в панель Q
+                          e.poison_source_type or "rune",         # источник яда (по умолчанию — руна)
+                          e.poison_source_key or "Эйваз",         # какая руна/рецепт (по умолчанию — Эйваз)
+                          getattr(e, "poison_source_cell", None),  # чья клетка (у старых врагов поля нет)
+                          e)
             if int(e.poison_timer) % 30 == 0:
                 state.floating_texts.append(
                     FloatingText(e.x, e.y - 20, str(int(dealt_poison * 30)), (120, 220, 120), duration=40)
@@ -765,6 +802,7 @@ def update_logic(gs=None):
     for (gx, gy), data in list(state.placed_runes.items()):
         tower_cx = FIELD_X + gx * CELL + CELL // 2
         tower_cy = FIELD_Y + gy * CELL + CELL // 2
+        _current_tower_cell = (gx, gy)  # НОВОЕ: запоминаем клетку — аура ниже запишет урон ей
 
         if data["type"] == "tower":
             lvl = data.get("level", 1)
@@ -807,7 +845,8 @@ def update_logic(gs=None):
         if target:
             new_proj = Projectile(
                 tower_cx, tower_cy, target, color, dmg,
-                source_type, source_key, damage_school=damage_school
+                source_type, source_key, damage_school=damage_school,
+                source_cell=(gx, gy),   # НОВОЕ: снаряд знает клетку своей башни — урон запишется ей
             )
             new_proj.visual_level = data.get("level", 1)
             if source_type == "rune":
@@ -963,13 +1002,19 @@ while running:
             state.volume_drag = None
             save.save_game(save_data)
         elif event.type == pygame.MOUSEWHEEL:
-            if state.debug_open:
+            # Панель урона (Q): если открыта и курсор над ней — крутим её список
+            if state.dmg_panel_open and PANEL_RECT.collidepoint(pygame.mouse.get_pos()):
+                state.dmg_panel_scroll = max(0, state.dmg_panel_scroll - event.y * 30)
+            # Иначе — как раньше: debug-панель слева
+            elif state.debug_open:
                 mx, my = pygame.mouse.get_pos()
                 if pygame.Rect(DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H).collidepoint((mx, my)):
                     state.debug_scroll = max(0, state.debug_scroll - event.y * 30)
+            # И выбор разрешения в настройках
             elif state.game_mode == MODE_SETTINGS and state.resolution_open:
                 max_scroll = max(0, len(RESOLUTIONS) - ui.DROPDOWN_VISIBLE)
                 state.resolution_scroll = max(0, min(state.resolution_scroll - event.y, max_scroll))
+
 
     sound.update_music(state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_SETTINGS, MODE_PAUSE))
 
@@ -1021,6 +1066,9 @@ while running:
         ui.draw_next_wave_banner(screen, build_next_wave_text())
 
     ui.draw_stats_panel(screen, state.damage_stats, state.recipe_damage_stats, state.total_damage)
+        # НОВОЕ: панель урона рисуется ПОСЛЕ блока статистики — то есть поверх него
+    if state.dmg_panel_open and state.game_mode in (MODE_PLAYING, MODE_RECIPES):
+        draw_damage_panel(screen, state)
 
     hud_state = {
         "wave_number": state.wave_number,

@@ -90,47 +90,60 @@ def on_tower_aura_tick(tower_cx, tower_cy, recipe, source_key, enemies,
 
 
 def on_projectile_hit(projectile, target, impact_damage, recipe, splash_callback):
-    """Применяет эффекты рун и рецептов при попадании снаряда в цель."""
+    """Применяет эффекты рун и рецептов при попадании снаряда в цель.
+
+    projectile — снаряд (знает источник и клетку-стрелка);
+    target     — враг, в которого попали;
+    recipe     — описание рецепта ({} для рунных снарядов);
+    splash_callback — колбэк main.py для сплэш-урона.
+    """
+    # --- Руны: у снаряда руны свои свойства (замедление/яд), рецептов-эффектов нет ---
     if projectile.source_type == "rune":
-        if projectile.slow_factor is not None:
+        if projectile.slow_factor is not None:            # снаряд замедляет цель (если такой эффект у руны)
             target.apply_slow(projectile.slow_factor, projectile.slow_duration)
-        if projectile.poison_dps is not None:
+        if projectile.poison_dps is not None:             # снаряд травит цель (Яд Эйваза)
             target.apply_poison(
                 projectile.poison_dps,
                 projectile.poison_duration,
-                source_type="rune",
-                source_key=projectile.source_key,
+                source_type="rune",                       # источник — руна
+                source_key=projectile.source_key,         # какая руна
+                source_cell=getattr(projectile, "source_cell", None),  # с какой клетки (может не быть у старых снарядов)
             )
-        return
+        return                                            # для рун остальное не применяется
 
+    # --- Рецепты: эффекты читаем из описания рецепта ---
     if projectile.source_type == "recipe":
+        # Эффекты могут быть списком, кортежем или одной строкой — нормализуем к списку
         raw_eff = recipe.get("effects") or recipe.get("effect")
         effects = list(raw_eff) if isinstance(raw_eff, (list, tuple, set)) else ([raw_eff] if raw_eff else [])
 
-        if "splash" in effects:
-            radius = recipe.get("splash_radius", 1.5)
+        if "splash" in effects:                           # сплэш: урон по площади вокруг точки попадания
+            radius = recipe.get("splash_radius", 1.5)     # радиус в клетках
             splash_callback(
-                target.x, target.y,
+                target.x, target.y,                       # центр взрыва — место попадания
                 radius, impact_damage,
-                projectile.source_key, target,
+                projectile.source_key, target,            # ключ рецепта и цель (не бить её дважды)
                 projectile.damage_school,
+                getattr(projectile, "source_cell", None), # НОВОЕ: клетка башни — для атрибуции урона
             )
-        if "slow" in effects:
+        if "slow" in effects:                             # замедление от рецепта
             target.apply_slow(
                 recipe.get("slow_factor", 0.5),
                 recipe.get("slow_duration", 120)
             )
-        if "poison" in effects:
+        if "poison" in effects:                           # яд от рецепта (Йормунганд)
             target.apply_poison(
                 recipe.get("poison_dps", 9),
                 recipe.get("poison_duration", 200),
                 source_type="recipe",
                 source_key=projectile.source_key,
+                source_cell=getattr(projectile, "source_cell", None),
             )
-        if "stun" in effects:
+        if "stun" in effects:                             # оглушение (Мьёльнир)
             target.apply_stun(recipe.get("stun_duration", 60))
-        if "mark" in effects:
+        if "mark" in effects:                             # метка (Метка Норн)
             target.apply_mark(
                 recipe.get("mark_duration", 180),
                 recipe.get("mark_damage_factor", 1.2),
             )
+

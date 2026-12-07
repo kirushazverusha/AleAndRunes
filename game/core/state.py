@@ -104,6 +104,14 @@ class GameState:
     debug_hovered: int = -1
     debug_items: list = field(default_factory=list)
 
+        # --- Статистика урона по башням (панель по клавише Q) ---
+    damage_records: dict = field(default_factory=dict)   # {(cx,cy): {kind, key, level, waves: {...}}}
+    damage_history: list = field(default_factory=list)   # архив: руны, израсходованные в рецепты
+    dmg_panel_open: bool = False                         # открыта ли панель прямо сейчас
+    dmg_panel_scroll: int = 0                            # сдвиг прокрутки списка в панели
+    dmg_panel_wave_filter: int = 0                       # 0 — показывать все волны, иначе номер волны
+
+
     # Совместимость со старым синтаксисом state["ключ"] и проверки "ключ" in state
     def __contains__(self, key):
         return isinstance(key, str) and hasattr(self, key)

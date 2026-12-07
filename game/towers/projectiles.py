@@ -13,7 +13,7 @@ class Projectile:
     """Снаряд, летящий к цели."""
 
     def __init__(self, x, y, target, color, damage, source_type, source_key,
-                 damage_school="physical"):
+                 damage_school="physical", source_cell=None):
         self.x = x
         self.y = y
         self.target = target
@@ -22,6 +22,7 @@ class Projectile:
         self.source_type = source_type
         self.source_key = source_key
         self.damage_school = damage_school  # "physical", "magic" или "hybrid"
+        self.source_cell = source_cell      # НОВОЕ: запоминаем, откуда прилетел снаряд — для атрибуции урона
         self.visual_level = 1
         self.speed = 8
         self.alive = True
@@ -32,7 +33,7 @@ class Projectile:
         self.poison_duration = 0
 
     def update(self, game_speed, enemies, damage_callback, splash_callback,
-               lightning_list=None):
+               lightning_list=None,source_cell=None):
         if not self.target.alive:
             self.alive = False
             return False
@@ -57,7 +58,9 @@ class Projectile:
                 self.alive = False
                 return False
 
-            damage_callback(dealt, self.source_type, self.source_key, self.target)
+            damage_callback(dealt, self.source_type, self.source_key,
+                            self.target, self.source_cell)   # 5-й аргумент: чья башня попала
+
             on_projectile_hit(self, self.target, impact_damage, recipe, splash_callback)
 
             if self.target.hp <= 0:

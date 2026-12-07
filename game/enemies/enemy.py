@@ -89,7 +89,8 @@ class Enemy:
         self.poison_dps = 0
          # Источник яда (кто наложил — руна или рецепт)
         self.poison_source_type = None    # "rune" или "recipe"
-        self.poison_source_key = None     # "Эйваз" или "jormungandr"       
+        self.poison_source_key = None     # "Эйваз" или "jormungandr"  
+        self.poison_source_cell = None    # НОВОЕ: клетка башни, наложившей яд — для статистики урона     
         self.stun_timer = 0
         self.hit_flash_timer = 0
         self.frozen = False              # флаг заморозки
@@ -243,13 +244,17 @@ class Enemy:
         self.projectile_slow_factor = factor
         self.projectile_slow_timer = duration
 
-    def apply_poison(self, dps, duration, source_type=None, source_key=None):
-        # Если новый яд сильнее — перезаписываем источник
-        if dps >= self.poison_dps:
-            self.poison_source_type = source_type
+    def apply_poison(self, dps, duration, source_type=None, source_key=None, source_cell=None):
+        """Накладывает/обновляет яд. Если новый яд НЕ СЛАБЕЕ текущего —
+        источник перезаписывается (урон запишется новому башне).
+        Сила яда берётся по максимуму из двух."""
+        if dps >= self.poison_dps:                # новый яд сильнее (или равен) — он «главный»
+            self.poison_source_type = source_type # запоминаем, кто источник
             self.poison_source_key = source_key
-        self.poison_dps = max(self.poison_dps, dps)
-        self.poison_timer = max(self.poison_timer, duration)
+            self.poison_source_cell = source_cell # и с какой клетки
+        self.poison_dps = max(self.poison_dps, dps)        # сила яда — максимум из двух
+        self.poison_timer = max(self.poison_timer, duration)  # длительность — тоже максимум
+
 
     def apply_stun(self, duration):
         duration = on_enemy_apply_effect(self, "stun", duration)
