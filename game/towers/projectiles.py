@@ -59,7 +59,8 @@ class Projectile:
                 return False
 
             damage_callback(dealt, self.source_type, self.source_key,
-                            self.target, self.source_cell)   # 5-й аргумент: чья башня попала
+                            self.target, self.source_cell)
+
 
             on_projectile_hit(self, self.target, impact_damage, recipe, splash_callback)
 

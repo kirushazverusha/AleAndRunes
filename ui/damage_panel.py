@@ -122,51 +122,55 @@ def _entry_title_color(data):
     rune = data.get("rune") or data.get("key", "?") # у архива поле называется "key"
     return f"{rune} ур.{data.get('level', 1)}", RUNE_COLORS.get(rune, COLOR_BAR)
 
-
-
 def _draw_entry(surf, entry, x, y, w, max_total, small_f, tiny_f):
-    """Рисует одну запись: название, цифру урона, полоску-долю, топ-целей и убийства."""
+    """Рисует одну запись: название, цифру урона, полоску-долю, топ-целей,
+    счётчик убийств и пометку для израсходованных рун."""
     title, color = _entry_title_color(entry["data"])
-    gx, gy = entry["cell"]                                 # клетка башни (столбец, строка)
+    gx, gy = entry["cell"]                                     # клетка башни (столбец, строка)
 
     # Строка 1: название + клетка слева, число урона справа
     line1 = small_f.render(f"{title} ({gx},{gy})", True, COLOR_TITLE)
     surf.blit(line1, (x, y))
-    dmg_txt = small_f.render(str(int(entry["total"])), True,      # урон без дробей
+    dmg_txt = small_f.render(str(int(entry["total"])), True,   # урон без дробей
                              COLOR_BAR if entry["total"] > 0 else COLOR_DIM)  # ноль — приглушённо
-    surf.blit(dmg_txt, (x + w - dmg_txt.get_width(), y))          # прижимаем цифру к правому краю
+    surf.blit(dmg_txt, (x + w - dmg_txt.get_width(), y))       # цифра прижата к правому краю
 
-    # Строка 2: полоска — доля этой башни от лидера (сразу видно, кто тащит)
+    # Строка 2: полоска — доля этой башни от лидера
     bar_y = y + 22
-    pygame.draw.rect(surf, COLOR_BAR_BG, (x, bar_y, w, 8), border_radius=3)  # тёмная подложка
+    pygame.draw.rect(surf, COLOR_BAR_BG, (x, bar_y, w, 8), border_radius=3)   # тёмная подложка
     if max_total > 0 and entry["total"] > 0:
-        bw = max(3, int(w * entry["total"] / max_total))          # ширина полоски; минимум 3px, чтобы был виден
+        bw = max(3, int(w * entry["total"] / max_total))       # минимум 3px, чтобы полоска была видна
         pygame.draw.rect(surf, color, (x, bar_y, bw, 8), border_radius=3)
 
-    # Строки 3+: топ-3 цели по урону и счётчик убийств
     ty = bar_y + 14
-    top = sorted(entry["targets"].items(), key=lambda kv: -kv[1])[:3]  # три самые «больно бившиеся» цели
+
+    # Строка 3: топ-3 цели по урону
+    top = sorted(entry["targets"].items(), key=lambda kv: -kv[1])[:3]
     if top:
-        parts = [f"{ENEMY_TYPES.get(et, {}).get('name', et)} {int(d)}" for et, d in top]  # человеческие имена
+        parts = [f"{ENEMY_TYPES.get(et, {}).get('name', et)} {int(d)}" for et, d in top]
         tl = tiny_f.render(" · ".join(parts), True, COLOR_TEXT)
         surf.blit(tl, (x, ty))
         ty += 17
+
+    # Строка 4: счётчик убийств
     if entry["kills"]:
         kl = tiny_f.render(f"убито: {entry['kills']}", True, COLOR_KILL)
         surf.blit(kl, (x, ty))
         ty += 17
-        if entry.get("archived"):                       # руна израсходована — поясняем, куда делась
-            if entry.get("absorbed_by"):
-                rname = RECIPES.get(entry["absorbed_by"], {}).get("name", entry["absorbed_by"])
-                note = tiny_f.render(f"собрана в: {rname}", True, COLOR_DIM)
-        else:
+
+    # Пометка для архивных записей: note создаётся в ОБЕИХ ветках — краш невозможен
+    if entry.get("archived"):
+        if entry.get("absorbed_by"):        # знаем, во что руна была собрана
+            rname = RECIPES.get(entry["absorbed_by"], {}).get("name", entry["absorbed_by"])
+            note = tiny_f.render(f"собрана в: {rname}", True, COLOR_DIM)
+        else:                               # клетка опустела: башню удалили или руны ушли в рецепт
             note = tiny_f.render("руна израсходована в рецепт", True, COLOR_DIM)
         surf.blit(note, (x, ty))
-        ty += 17
-
-    if entry["total"] == 0 and not entry["kills"]:
+    elif entry["total"] == 0 and not entry["kills"]:
         nt = tiny_f.render("(урона не наносит)", True, COLOR_DIM)  # ауры без урона не «теряются»
         surf.blit(nt, (x, ty))
+
+
 
 
 def draw_damage_panel(screen, state):
