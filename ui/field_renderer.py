@@ -15,7 +15,7 @@ from game.core.config import (
     COLOR_HIGHLIGHT,
     get_font,
 )
-from game.towers.towers_setup import RUNE_COLORS, RECIPES
+from game.towers.towers_setup import RUNE_COLORS, RECIPES, RUNE_COMBAT_PROPS
 from game.towers.runes import get_all_recipe_cells, get_recipe_cells
 from game.media.sprites_loader import get_sprite, get_enemy_sprite, get_tower_sprite
 from ui import ui
@@ -29,6 +29,17 @@ def can_build_recipe(rkey, placed_runes):
 def _hit_flash(sprite):
     return pygame.mask.from_surface(sprite).to_surface(
         setcolor=(255, 244, 220, 115), unsetcolor=(0, 0, 0, 0))
+
+
+@lru_cache(maxsize=512)
+def _status_outline(sprite, color):
+    """Кэширует тонкий контур силуэта для статусного свечения."""
+    surface = pygame.Surface(sprite.get_size(), pygame.SRCALPHA)
+    points = pygame.mask.from_surface(sprite).outline()
+    if len(points) > 2:
+        pygame.draw.lines(surface, (*color, 85), True, points, 4)
+        pygame.draw.lines(surface, (*color, 190), True, points, 1)
+    return surface
 
 
 @lru_cache(maxsize=256)
@@ -135,6 +146,56 @@ def _draw_status_icons(screen, enemy, center_x, top_y):
             pygame.draw.line(screen, color, (cx - 5, cy + 3), (cx, cy - 3), 2)
             pygame.draw.line(screen, color, (cx, cy - 3), (cx + 5, cy + 3), 2)
             pygame.draw.line(screen, (255, 175, 120), (cx - 3, cy + 3), (cx, cy), 1)
+
+
+def _enemy_in_area_damage_range(enemy, state):
+    """Проверяет, находится ли враг в радиусе ауры, которая наносит урон."""
+    for (gx, gy), data in state.placed_runes.items():
+        if data.get("type") == "tower":
+            rune = data.get("rune")
+            level = data.get("level", 1)
+            stats = state.rune_stats.get(rune, {}).get(level, {})
+            combat = RUNE_COMBAT_PROPS.get(rune, {})
+            if combat.get("attack_mode") != "aura" or stats.get("damage", 0) <= 0:
+                continue
+            radius = stats.get("range", 0) * CELL
+        elif data.get("type") == "recipe_tower":
+            recipe = RECIPES.get(data.get("recipe"), {})
+            if recipe.get("attack_mode") != "aura" or recipe.get("damage", 0) <= 0:
+                continue
+            radius = recipe.get("range", 0) * CELL
+        else:
+            continue
+
+        tower_x = FIELD_X + gx * CELL + CELL // 2
+        tower_y = FIELD_Y + gy * CELL + CELL // 2
+        if math.hypot(enemy.x - tower_x, enemy.y - tower_y) <= radius:
+            return True
+    return False
+
+
+def _draw_enemy_status_outline(screen, enemy, sprite, center_x, center_y, state):
+    """Подсвечивает силуэт врага только внутри зоны аурного урона."""
+    if sprite is None or not _enemy_in_area_damage_range(enemy, state):
+        return
+    if (getattr(enemy, "shield_active_timer", 0) > 0
+            or getattr(enemy, "nix_invulnerable", False)):
+        color = (255, 220, 90)
+    elif getattr(enemy, "stun_timer", 0) > 0:
+        color = (255, 245, 180)
+    elif getattr(enemy, "burning_timer", 0) > 0:
+        color = (255, 130, 60)
+    elif getattr(enemy, "poison_timer", 0) > 0:
+        color = (120, 220, 120)
+    elif (getattr(enemy, "slow_timer", 0) > 0
+          or getattr(enemy, "projectile_slow_timer", 0) > 0
+          or getattr(enemy, "aura_slow_timer", 0) > 0):
+        color = (120, 200, 255)
+    elif getattr(enemy, "mark_timer", 0) > 0:
+        color = (255, 190, 80)
+    else:
+        return
+    screen.blit(_status_outline(sprite, color), sprite.get_rect(center=(center_x, center_y)))
 
 
 def draw_field(screen, state):
@@ -323,7 +384,15 @@ def draw_field(screen, state):
             screen.blit(temp, (0, 0))
 
     # --- Враги ---
-    for e in state.enemies:
+    # Рисуем отстающих первыми, чтобы лидер маршрута оставался сверху.
+    enemies_for_draw = sorted(
+        state.enemies,
+        key=lambda enemy: (
+            getattr(enemy, "checkpoint_index", 0),
+            -len(getattr(enemy, "path", ())),
+        ),
+    )
+    for e in enemies_for_draw:
         try:
             etype = getattr(e, "type_key", "") or getattr(e, "name", "")
             ex, ey = int(e.x), int(e.y)
@@ -353,6 +422,8 @@ def draw_field(screen, state):
                 r = CELL // 2 - 6
                 pygame.draw.circle(screen, getattr(e, "color", (170, 90, 110)), (ex, ey), r)
                 pygame.draw.circle(screen, (230, 170, 190), (ex, ey), r, 2)
+
+            _draw_enemy_status_outline(screen, e, spr, ex, draw_y, state)
 
             if getattr(e, "hit_flash_timer", 0) > 0:
                 if spr:

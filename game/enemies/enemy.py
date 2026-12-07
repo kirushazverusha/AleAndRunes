@@ -79,6 +79,7 @@ class Enemy:
         self.animation_frame = 0
         self.animation_timer = 0
         self.walk_timer = 0
+        self.idle_timer = 0
         self.death_timer = 0
         self.facing = -1  # Canva sheets смотрят влево по умолчанию
 
@@ -299,6 +300,9 @@ class Enemy:
             if self.animation_timer <= 0:
                 self.animation_state = "idle"
                 self.animation_frame = 0
+        if self.type_key == "draugr" and self.animation_state == "idle":
+            self.idle_timer = (self.idle_timer + game_speed) % 32
+            self.animation_frame = int(self.idle_timer // 8)
         if self.hit_flash_timer > 0:
             self.hit_flash_timer -= game_speed
 
@@ -405,8 +409,10 @@ class Enemy:
             if self.animation_state != "hit":
                 self.animation_state = "walk"
             walk_speed = max(0.6, min(1.8, self.speed))
-            self.walk_timer = (self.walk_timer + game_speed * walk_speed) % 32
-            self.animation_frame = int(self.walk_timer // 8)
+            walk_frames = 4
+            frame_ticks = 8
+            self.walk_timer = (self.walk_timer + game_speed * walk_speed) % (walk_frames * frame_ticks)
+            self.animation_frame = int(self.walk_timer // frame_ticks)
             self.x += dx / dist * step
             self.y += dy / dist * step
 

@@ -93,22 +93,24 @@ ENEMY_ASSET_FILES = {
 }
 
 ENEMY_SHEET_FILES = {
-    "wolf": "wolf-sheet.png",
-    "draugr": "draugr-sheet.png",
-    "troll": "troll-sheet-hd.png",
-    "seer": "seer-sheet.png",
-    "hel": "hel-sheet-hd.png",
-    "dragon": "dragon-sheet-hd.png",
-    "jotun": "jotun-sheet-hd.png",
+    "wolf": "wolf-sheet-v2.png",
+    "draugr": "draugr-sheet-v2.png",
+    "troll": "troll-sheet-v2.png",
+    "seer": "seer-sheet-v2.png",
+    "hel": "hel-sheet-v2.png",
+    "dragon": "dragon-sheet-v2.png",
+    "jotun": "jotun-sheet-v2.png",
 }
+
+ENEMY_SHEET_COLUMNS = {"draugr": 4}
 
 
 @lru_cache(maxsize=32)
-def _enemy_sheet_bounds(sheet):
-    cell_w, cell_h = sheet.get_width() // 4, sheet.get_height() // 4
+def _enemy_sheet_bounds(sheet, columns):
+    cell_w, cell_h = sheet.get_width() // columns, sheet.get_height() // 4
     bounds = pygame.Rect(0, 0, 0, 0)
     for row in range(4):
-        for col in range(4):
+        for col in range(columns):
             cell = sheet.subsurface((col * cell_w, row * cell_h, cell_w, cell_h))
             frame_bounds = cell.get_bounding_rect(min_alpha=1)
             if frame_bounds.width and frame_bounds.height:
@@ -124,15 +126,16 @@ def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
     target = size or (32, 32)
     sheet = get_sprite(ENEMY_SHEET_FILES.get(kind, ""))
     if sheet is not None:
-        cell_w = max(1, sheet.get_width() // 4)
+        columns = ENEMY_SHEET_COLUMNS.get(kind, 4)
+        cell_w = max(1, sheet.get_width() // columns)
         cell_h = max(1, sheet.get_height() // 4)
         rows = {"idle": 0, "walk": 1, "hit": 2, "death": 3}
         row = rows.get(animation, 0)
-        col = int(frame) % 4
+        col = int(frame) % columns
         base = sheet.subsurface(
             (col * cell_w, row * cell_h, cell_w, cell_h)
         ).copy()
-        bounds = _enemy_sheet_bounds(sheet)
+        bounds = _enemy_sheet_bounds(sheet, columns)
         if bounds.width and bounds.height:
             base = base.subsurface(bounds).copy()
 

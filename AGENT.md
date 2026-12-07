@@ -110,6 +110,13 @@ wood, stone, iron and magical runes.
 All newly generated assets must follow
 the established Nordic Dark Fantasy direction.
 
+### Walk animation assets
+
+- Разводить кадры walk нужно не только положением ног.
+- В соседних кадрах должны заметно меняться корпус, высота тела, плечи, руки, оружие, голова и вторичные элементы вроде плаща.
+- Крайние фазы шага должны иметь разные силуэты, а стопы должны оставаться на общей линии земли.
+- Перед подключением sheet проверять читаемость полного цикла в маленьком игровом размере.
+
 
 # Command for test in python
 D:\python\python.exe main.py
