@@ -35,6 +35,7 @@ from game.towers.tower_effects import process_aura_tick
 
 from game.enemies.enemy import Enemy
 from game.enemies.enemy_abilities import get_tower_debuff_factor
+from game.waves.waves_setup import BOSS_TYPES
 from game.waves.wave_manager import build_wave_queue, can_start_wave
 from game.progression.cards_logic import show_cards, should_show_cards
 from game.progression.pantheon import PATRON_GODS, WEATHER_EVENTS, apply_patron_to_state, roll_wave_weather
@@ -209,6 +210,7 @@ def start_wave():
 
     state.spawn_queue = build_wave_queue(state.wave_number, override_wave=state.debug_override_wave)
     state.debug_override_wave = None
+    sound.boss_wave = any(key in BOSS_TYPES for key in state.spawn_queue)
     state.enemies_to_spawn = len(state.spawn_queue)
     state.wave_total = len(state.spawn_queue)
     state.wave_tavern_damage = 0
@@ -222,6 +224,7 @@ def start_wave():
     state.wave_rewarded = False
     state.wave_in_progress = True
     state.selected_rune_index = -1
+    sound.play("wave_start", pygame.time.get_ticks())
 
 APP_CONTEXT = {
     "save_data": save_data,
@@ -337,7 +340,7 @@ def update_logic(gs=None):
                 tower_cx, tower_cy, source_type, source_key, (gx, gy),
                 combat_stats, state.enemies,
                 lambda d, st, sk, tgt=None, sc=None: aura_damage_callback(state, d, st, sk, tgt, sc),
-                gs
+                gs, effect_callback=lambda effect: sound.play("effect_" + effect, pygame.time.get_ticks())
             )
             continue
 
@@ -373,7 +376,7 @@ def update_logic(gs=None):
             new_proj.extra_crit_chance = (
                 god_cfg.get("global_crit_bonus", 0.0) + w_cfg.get("global_crit_bonus", 0.0)
             )
-            sound.play("shot", pygame.time.get_ticks())
+            sound.play_attack(source_type, source_key, pygame.time.get_ticks())
             state.projectiles.append(new_proj)
             state.tower_cooldowns[(gx, gy)] = cd_max
 
@@ -383,7 +386,7 @@ def update_logic(gs=None):
             gs, state.enemies,
             lambda d, st, sk, tgt=None, sc=None: damage_callback(state, d, st, sk, tgt, sc),
             lambda x, y, r, d, rk, ex, ds="physical", sc=None: splash_callback(state, x, y, r, d, rk, ex, ds, sc),
-            state.lightning_effects
+            state.lightning_effects, hit_callback=sound.play_impact
         ):
             state.projectiles.remove(p)
 
@@ -532,7 +535,13 @@ while running:
                 max_scroll = max(0, len(RESOLUTIONS) - menu_screens.DROPDOWN_VISIBLE)
                 state.resolution_scroll = max(0, min(state.resolution_scroll - event.y, max_scroll))
 
-    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
+    sound.update_music(
+        None if state.game_mode in (MODE_WIN, MODE_LOSE)
+        else "menu" if state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_BESTIARY)
+        or (state.game_mode == MODE_SETTINGS and state.settings_from != "pause")
+        else "boss" if state.wave_in_progress and getattr(sound, "boss_wave", False)
+        else "battle" if state.wave_in_progress else "battle_rest"
+    )
     discord_rpc.update(state)
     if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
         update_logic(delta_frames * state.game_speed)

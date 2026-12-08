@@ -33,7 +33,7 @@ class Projectile:
         self.extra_crit_chance = 0.0
 
     def update(self, game_speed, enemies, damage_callback, splash_callback,
-               lightning_list=None):
+               lightning_list=None, hit_callback=None):
         if not self.target.alive:
             self.alive = False
             return False
@@ -45,6 +45,7 @@ class Projectile:
 
         if dist < step:
             impact_damage = self.damage
+            empowered = False
             raw_eff = self.combat_stats.get("effects") or self.combat_stats.get("effect")
             effs = list(raw_eff) if isinstance(raw_eff, (list, tuple, set)) else ([raw_eff] if raw_eff else [])
 
@@ -52,6 +53,7 @@ class Projectile:
                 threshold = self.combat_stats.get("execute_threshold", 0.35)
                 if self.target.hp <= self.target.max_hp * threshold:
                     impact_damage *= self.combat_stats.get("execute_multiplier", 2.0)
+                    empowered = True
 
             total_crit = self.extra_crit_chance + (
                 self.combat_stats.get("crit_chance", 0.10) if "crit" in effs else 0.0
@@ -68,10 +70,13 @@ class Projectile:
             damage_callback(dealt, self.source_type, self.source_key,
                             self.target, self.source_cell)
 
+            previous_stun = self.target.stun_timer
             on_projectile_hit(
                 self, self.target, impact_damage, self.combat_stats,
                 splash_callback, enemies, damage_callback, lightning_list
             )
+            if hit_callback:
+                hit_callback(self, empowered, self.target.hp > 0 and self.target.stun_timer > previous_stun)
 
             if self.target.hp <= 0:
                 self.target.alive = False
