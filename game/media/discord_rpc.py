@@ -71,7 +71,7 @@ class DiscordRPC:
                 details=details,
                 state=status_text,
                 start=self.start_time,
-                large_image="logo",
+                large_image="3097122",
                 large_text="Ale & Runes",
             )
         except Exception:
