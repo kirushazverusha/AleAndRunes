@@ -5,6 +5,7 @@
 
 import os
 import json
+from functools import lru_cache
 import pygame
 
 # Корень проекта и пути к ресурсам (assets)
@@ -119,11 +120,12 @@ MODE_LOSE = "lose"
 MODE_RECIPES = "recipes"
 MODE_PREPARE = "prepare"
 MODE_SHOP = "shop"
-MODE_INFO = "info"
+MODE_BESTIARY = "bestiary"
 MODE_SETTINGS = "settings"
 
 
 # ---------- ШРИФТЫ С ФОЛБЭКОМ ----------
+@lru_cache(maxsize=32)
 def get_font(size, bold=False):
     """Возвращает шрифт с поддержкой кириллицы и безопасным фолбэком."""
     pygame.font.init()

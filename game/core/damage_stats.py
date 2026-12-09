@@ -93,3 +93,37 @@ def record_damage(state, damage, source_type, source_key, source_cell, target=No
         # Добивающий удар: take_damage уже вычла HP до нуля, проверяем
         if getattr(target, "hp", 1) <= 0:
             wave_rec["kills"] += 1                  # убийство засчитывается башне, чей удар оказался смертельным
+
+
+def get_aggregated_stats(state):
+    """Возвращает (sources, total_damage) из единой базы damage_records + damage_history.
+    sources — список (display_name, damage, color), отсортированный по убыванию урона."""
+    from game.towers.towers_setup import RECIPES, RUNE_COLORS
+
+    totals = {}
+    all_records = list(state.damage_records.values()) + list(state.damage_history)
+    for rec in all_records:
+        kind = rec.get("kind")
+        key = rec.get("key")
+        if not key:
+            continue
+        dmg = sum(w.get("total", 0.0) for w in rec.get("waves", {}).values())
+        if dmg <= 0:
+            continue
+        totals[(kind, key)] = totals.get((kind, key), 0.0) + dmg
+
+    sources = []
+    for (kind, key), dmg in totals.items():
+        if kind == "recipe":
+            recipe = RECIPES.get(key, {})
+            name = recipe.get("name", key)
+            color = recipe.get("color", (255, 220, 100))
+        else:
+            name = key
+            color = RUNE_COLORS.get(key, (200, 200, 200))
+        sources.append((name, dmg, color))
+
+    sources.sort(key=lambda x: x[1], reverse=True)
+    return sources, state.total_damage
+
+

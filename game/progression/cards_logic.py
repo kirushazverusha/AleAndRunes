@@ -70,8 +70,37 @@ def apply_max_hp(st, amount=10):
     delta = _card_delta(st, "max_hp", amount, 30)
     st["max_tavern_hp"] = min(999, st["max_tavern_hp"] + delta)
     st["tavern_hp"] += delta
+def apply_declarative_card(st, spec):
+    """Универсальный обработчик карт, заданных словарём параметров."""
+    stat = spec["stat"]
+    mode = spec.get("mode", "add")  # "add" или "pct"
+    amount = spec["amount"]
+    cap = spec.get("cap")
+    delta = _card_delta(st, spec.get("cap_key", stat), amount, cap) if cap is not None else amount
+    if delta <= 0:
+        return
+
+    for rune_type in st["rune_stats"]:
+        for lvl in st["rune_stats"][rune_type]:
+            stats = st["rune_stats"][rune_type][lvl]
+            if stat in stats and stats[stat] > 0:
+                if mode == "pct":
+                    val = stats[stat] * (1 + delta / 100)
+                    stats[stat] = max(1, int(val)) if isinstance(stats[stat], int) else val
+                else:
+                    stats[stat] += delta
+
+    for recipe in st.get("recipe_stats", {}).values():
+        if stat in recipe and recipe[stat] > 0:
+            if mode == "pct":
+                val = recipe[stat] * (1 + delta / 100)
+                recipe[stat] = max(1, int(val)) if isinstance(recipe[stat], int) else val
+            else:
+                recipe[stat] += delta
 
 
+# Чтобы добавить новую карту, достаточно дописать кортеж в CARDS_POOL
+# (можно передать функцию или словарь {"stat": ..., "mode": "pct"|"add", "amount": ..., "cap": ...})
 CARDS_POOL = [
     ("Ярость Уруза",    "+3% урона всем башням (лимит +15%)",  apply_damage_boost, "permanent", 3),
     ("Взор Хеймдалля",  "+0.2 к радиусу башен (лимит +0.6)",  apply_range_boost,  "permanent", 0.2),
@@ -83,16 +112,18 @@ CARDS_POOL = [
 
 
 def show_cards(st):
-    st["active_cards"] = random.sample(CARDS_POOL, 3)
+    st["active_cards"] = random.sample(CARDS_POOL, min(3, len(CARDS_POOL)))
     st["game_mode"] = MODE_CARD_SELECT
 
 
 def pick_card(st, index):
     if 0 <= index < len(st["active_cards"]):
-        name, desc, func, ctype, amount = st["active_cards"][index]
-        func(st, amount)
+        name, desc, handler, ctype, amount = st["active_cards"][index]
+        if isinstance(handler, dict):
+            apply_declarative_card(st, handler)
+        else:
+            handler(st, amount)
     st["game_mode"] = MODE_PLAYING
-
 
 def should_show_cards(wave_number):
     """Возвращает True на 5-й волне и далее каждые 10 волн (5, 15, 25, 35...)."""

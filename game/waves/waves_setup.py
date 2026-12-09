@@ -8,9 +8,9 @@
 # "big_rat" (Бол. крыса), "berserker" (Берсерк), "aptergang" (Аптерганг), "haugbui" (Хёгбуй), "einherjar" (Эйнхерий),
 # "warg" (Варг), "fossegrim" (Фоссегрим), "nix" (Никс), "lindworm" (Линдворм), "jotun" (Йотун)
 # Боссы:   "hel" (Хель), "dragon" (Дракон)
+from game.core.config import ENEMY_TYPES
 
-
-BOSS_TYPES = {"hel", "dragon", "jotun"}
+BOSS_TYPES = {key for key, data in ENEMY_TYPES.items() if data.get("is_boss", False)}
 
 # ------------------------------------------------------------
 # 1. НАСТРОЙКА ОБЫЧНЫХ ВОЛН
@@ -19,26 +19,14 @@ BOSS_TYPES = {"hel", "dragon", "jotun"}
 # Формат [(враг, кол-во)] -> враги выйдут СТРОГО ПО ОЧЕРЕДИ (фазами).
 
 WAVE_CONFIG = {
-    1: {"wolf": 5},                      # Только 4 драугра
-    2: {"draugr": 3},                         # Только 5 волков
-
-    # Примеры волн со строгим порядком фаз (можете менять под себя):
-    3: {"fossegrim": 5, "nix": 2},            # Выйдут вперемешку
-    4: [                                    # Выйдут строго по очереди:
-        ("haugbui", 2),
-        ("einherjar", 3),
-        ("aptergang", 4),
-    ],
-    5: [
-        ("wolf", 1),
-        ("draugr", 5),
-        ("seer", 2),
-        ("troll", 2),
-        ("dragon", 1),                      # Босс в самом конце
-        ("jotun", 1),
-        ("hel", 1),
-    ],
-    10: {"hel": 1},
+    1: {"small_rat": 6},
+    2: {"draugr": 4, "aptergang": 4},
+    3: {"big_rat": 4, "troll": 1},
+    4: {"berserker": 4, "haugbui": 2},
+    5: {"nix": 2, "fossegrim": 6},
+    6: {"einherjar": 8},
+    7: {"wolf": 8, "lindworm": 6},
+    10: {"jotun": 8, "dragon": 2, "hel": 1},
 }
 
 # ------------------------------------------------------------

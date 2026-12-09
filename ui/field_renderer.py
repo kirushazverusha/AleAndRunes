@@ -47,6 +47,15 @@ def _sprite_bounds(sprite):
     return sprite.get_bounding_rect()
 
 
+@lru_cache(maxsize=32)
+def _aura_circle_surface(radius_px, fill_rgba, border_rgba, border_width=2):
+    """Кэшированный круг ауры башни."""
+    surface = pygame.Surface((radius_px * 2, radius_px * 2), pygame.SRCALPHA)
+    pygame.draw.circle(surface, fill_rgba, (radius_px, radius_px), radius_px)
+    pygame.draw.circle(surface, border_rgba, (radius_px, radius_px), radius_px, border_width)
+    return surface
+
+
 @lru_cache(maxsize=16)
 def _ground_shadow(width, height):
     """Кэшированная мягкая контактная тень под объектом."""
@@ -296,9 +305,7 @@ def draw_field(screen, state):
 
             if data["rune"] == "Иса":
                 range_px = int(state.rune_stats["Иса"][lvl]["range"] * CELL)
-                s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
-                pygame.draw.circle(s, (120, 200, 255, 22), (range_px, range_px), range_px)
-                pygame.draw.circle(s, (120, 200, 255, 70), (range_px, range_px), range_px, 1)
+                s = _aura_circle_surface(range_px, (120, 200, 255, 22), (120, 200, 255, 70), 1)
                 screen.blit(s, (cx - range_px, cy - range_px))
 
             if state.info_panel_open and state.info_cell == (gx, gy):
@@ -317,24 +324,18 @@ def draw_field(screen, state):
 
             if recipe.get("effect") == "aura_slow":
                 range_px = int(recipe["range"] * CELL)
-                s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
-                pygame.draw.circle(s, (120, 200, 255, 25), (range_px, range_px), range_px)
-                pygame.draw.circle(s, (120, 200, 255, 80), (range_px, range_px), range_px, 2)
+                s = _aura_circle_surface(range_px, (120, 200, 255, 25), (120, 200, 255, 80), 2)
                 screen.blit(s, (cx - range_px, cy - range_px))
 
             if recipe.get("effect") == "aura_damage":
                 range_px = int(recipe["range"] * CELL)
                 aura_pulse = int(30 + 15 * math.sin(pygame.time.get_ticks() / 200))
-                s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
-                pygame.draw.circle(s, (255, 140, 60, aura_pulse), (range_px, range_px), range_px)
-                pygame.draw.circle(s, (255, 200, 100, 120), (range_px, range_px), range_px, 2)
+                s = _aura_circle_surface(range_px, (255, 140, 60, aura_pulse), (255, 200, 100, 120), 2)
                 screen.blit(s, (cx - range_px, cy - range_px))
 
             if recipe.get("effect") == "mark":
                 range_px = int(recipe["range"] * CELL)
-                s = pygame.Surface((range_px * 2, range_px * 2), pygame.SRCALPHA)
-                pygame.draw.circle(s, (190, 110, 230, 24), (range_px, range_px), range_px)
-                pygame.draw.circle(s, (190, 110, 230, 80), (range_px, range_px), range_px, 2)
+                s = _aura_circle_surface(range_px, (190, 110, 230, 24), (190, 110, 230, 80), 2)
                 screen.blit(s, (cx - range_px, cy - range_px))
 
             if state.info_panel_open and state.info_cell == (gx, gy):
@@ -434,7 +435,7 @@ def draw_field(screen, state):
                                        (visual_size // 2, visual_size // 2), CELL // 2 - 6)
                 screen.blit(flash, (ex - visual_size // 2, draw_y - visual_size // 2))
 
-            # Полоска HP
+            # Полоска HP и числовое значение над ней
             max_hp = getattr(e, "max_hp", 1) or 1
             hp = max(0, getattr(e, "hp", 0))
             bounds = _sprite_bounds(spr) if spr else pygame.Rect(
@@ -444,7 +445,18 @@ def draw_field(screen, state):
             by = ey - visual_size // 2 + bounds.top - 8
             pygame.draw.rect(screen, (60, 60, 60), (bx, by, bar_w, 5))
             pygame.draw.rect(screen, (200, 60, 60), (bx, by, int(bar_w * hp / max_hp), 5))
-            _draw_status_icons(screen, e, ex, by - 16)
+
+            hp_val = math.ceil(hp) if hp > 0 else 0
+            hp_font = get_font(12, bold=True)
+            hp_str = str(hp_val)
+            hp_shadow = hp_font.render(hp_str, True, (15, 18, 24))
+            hp_label = hp_font.render(hp_str, True, (240, 240, 230))
+            hp_rect = hp_label.get_rect(midbottom=(ex, by - 2))
+            screen.blit(hp_shadow, hp_rect.move(1, 1))
+            screen.blit(hp_label, hp_rect)
+
+            _draw_status_icons(screen, e, ex, hp_rect.top - 17)
+
             if "hex" in getattr(e, "abilities", set()):
                 pygame.draw.circle(screen, (180, 90, 255), (ex, ey + visual_size // 2 - 2), 4)
             # Золотой щит неуязвимости Хёгбуя

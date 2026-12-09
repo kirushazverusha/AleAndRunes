@@ -117,14 +117,13 @@ def _enemy_sheet_bounds(sheet, columns):
                 bounds = bounds.union(frame_bounds) if bounds.width else frame_bounds
     return bounds.inflate(4, 4).clip(pygame.Rect(0, 0, cell_w, cell_h))
 
-
 def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
-    """Берёт кадр из Canva sprite-sheet; одиночный PNG — fallback."""
-    fname = ENEMY_ASSET_FILES.get(kind)
-    if not fname:
-        return None
+    """Берёт кадр из sprite-sheet или одиночного PNG (поддерживает автопоиск по ключу)."""
     target = size or (32, 32)
-    sheet = get_sprite(ENEMY_SHEET_FILES.get(kind, ""))
+    sheet_name = ENEMY_SHEET_FILES.get(kind) or f"{kind}-sheet-v2.png"
+    sheet = get_sprite(sheet_name)
+    if sheet is None:
+        sheet = get_sprite(f"{kind}-sheet.png")
     if sheet is not None:
         columns = ENEMY_SHEET_COLUMNS.get(kind, 4)
         cell_w = max(1, sheet.get_width() // columns)
@@ -153,7 +152,12 @@ def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
             base = pygame.transform.flip(base, True, False)
         return base
 
-    base = get_sprite(fname, target)
+    base = None
+    for cand in (ENEMY_ASSET_FILES.get(kind), f"{kind}-v2.png", f"{kind}.png"):
+        if cand:
+            base = get_sprite(cand, target)
+            if base is not None:
+                break
     if base is None:
         return None
 
@@ -403,10 +407,16 @@ def _draw_enemy_pixel_art(kind, size, animation="idle", frame=0):
         pygame.draw.rect(surface, (255, 215, 70, 255), (24, 12, 2, 2))
 
     else:
-
-        pygame.draw.circle(surface, (170, 90, 110, 255), (16, 16), 9)
-        pygame.draw.circle(surface, (230, 170, 190, 255), (16, 16), 9, 2)
-
+        from game.core.config import ENEMY_TYPES
+        base_col = ENEMY_TYPES.get(kind, {}).get("color", (170, 90, 110))
+        r, g, b = base_col[0], base_col[1], base_col[2]
+        dark_col = (max(0, r - 55), max(0, g - 55), max(0, b - 55), 255)
+        light_col = (min(255, r + 45), min(255, g + 45), min(255, b + 45), 255)
+        # Универсальный пиксельный силуэт воина для новых монстров без отдельного арта
+        pygame.draw.polygon(surface, dark_col, [(9, 25), (11, 10), (16, 6), (21, 10), (23, 25)])
+        pygame.draw.polygon(surface, (r, g, b, 255), [(11, 24), (12, 11), (16, 8), (20, 11), (21, 24)])
+        pygame.draw.rect(surface, light_col, (13, 10, 2, 2))
+        pygame.draw.rect(surface, light_col, (17, 10, 2, 2))
     if kind != "draugr":
         if animation == "walk":
             step = 1 if frame else -1
@@ -659,7 +669,8 @@ def get_enemy_sprite(etype, size=None, animation="idle", frame=0, facing=-1):
         kind = "nix"
     elif "lindworm" in e or "линдворм" in e:
         kind = "lindworm"
-
+    elif e:
+        kind = e.strip()
 
     if kind:
         asset_key = ("asset_enemy", kind, animation, int(frame),
@@ -671,37 +682,14 @@ def get_enemy_sprite(etype, size=None, animation="idle", frame=0, facing=-1):
         if _cache[asset_key] is not None:
             return _cache[asset_key]
 
-        sprite_animation = animation
-        sprite_frame = frame
-        key = ("procedural_enemy", kind, sprite_animation,
-               sprite_frame, tuple(size) if size else None)
+        key = ("procedural_enemy", kind, animation,
+               frame, tuple(size) if size else None)
         if key not in _cache:
             _cache[key] = _draw_enemy_pixel_art(
-                kind, size or (32, 32), sprite_animation, sprite_frame
+                kind, size or (32, 32), animation, frame
             )
         return _cache[key]
-    if "seer" in e or "провидец" in e:
-        key = ("generated_seer", tuple(size) if size else None)
-        if key not in _cache:
-            target_size = size or (16, 16)
-            surface = pygame.Surface(target_size, pygame.SRCALPHA)
-            px = max(1, target_size[0] // 16)
 
-            def block(x, y, w, h, color):
-                pygame.draw.rect(surface, color,
-                                 (x * px, y * px, w * px, h * px))
-
-            # Пиксельный силуэт в той же ограниченной палитре, что и враги.
-            block(4, 1, 8, 2, (55, 35, 85, 255))
-            block(2, 3, 12, 9, (75, 45, 115, 255))
-            block(3, 4, 10, 8, (110, 65, 155, 255))
-            block(4, 6, 8, 4, (35, 25, 55, 255))
-            block(5, 7, 2, 1, (220, 180, 255, 255))
-            block(9, 7, 2, 1, (220, 180, 255, 255))
-            block(4, 11, 3, 2, (55, 35, 85, 255))
-            block(9, 11, 3, 2, (55, 35, 85, 255))
-            _cache[key] = surface
-        return _cache[key]
     fname = ENEMY_SPRITE_FILES.get(e)
     if not fname:  # мягкий поиск: "босс Хель", "jotun dragon" и т. п.
         if any(w in e for w in ("boss", "босс", "hel", "хель")):

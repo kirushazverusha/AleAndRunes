@@ -93,10 +93,12 @@
     "name": "Дракон",
     "speed": 0.6,
     "hp": 800,
-    "color": [150, 30, 30],
+    "color":[200, 50, 50],
     "radius": 24,
-    "reward": 100
-},
+    "reward": 100,
+    "is_boss": true,
+    "abilities": ["flying", "magic_resist_25"]
+  },
   "aptergang": {
     "name": "Аптерганг",
     "hp": 75,

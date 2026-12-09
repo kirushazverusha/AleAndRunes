@@ -13,7 +13,7 @@ class Projectile:
     """Снаряд, летящий к цели."""
 
     def __init__(self, x, y, target, color, damage, source_type, source_key,
-                 damage_school="physical", source_cell=None):
+                 damage_school="physical", source_cell=None, combat_stats=None):
         self.x = x
         self.y = y
         self.target = target
@@ -21,19 +21,17 @@ class Projectile:
         self.damage = damage
         self.source_type = source_type
         self.source_key = source_key
-        self.damage_school = damage_school  # "physical", "magic" или "hybrid"
-        self.source_cell = source_cell      # НОВОЕ: запоминаем, откуда прилетел снаряд — для атрибуции урона
+        self.damage_school = damage_school
+        self.source_cell = source_cell
+        self.combat_stats = combat_stats if combat_stats is not None else (
+            RECIPES.get(source_key, {}) if source_type == "recipe" else {}
+        )
         self.visual_level = 1
         self.speed = 8
         self.alive = True
 
-        self.slow_factor = None
-        self.slow_duration = 0
-        self.poison_dps = None
-        self.poison_duration = 0
-
     def update(self, game_speed, enemies, damage_callback, splash_callback,
-               lightning_list=None,source_cell=None):
+               lightning_list=None):
         if not self.target.alive:
             self.alive = False
             return False
@@ -45,11 +43,10 @@ class Projectile:
 
         if dist < step:
             impact_damage = self.damage
-            recipe = RECIPES.get(self.source_key, {}) if self.source_type == "recipe" else {}
-            if recipe.get("effect") == "execute":
-                threshold = recipe.get("execute_threshold", 0.35)
+            if self.combat_stats.get("effect") == "execute":
+                threshold = self.combat_stats.get("execute_threshold", 0.35)
                 if self.target.hp <= self.target.max_hp * threshold:
-                    impact_damage *= recipe.get("execute_multiplier", 2.0)
+                    impact_damage *= self.combat_stats.get("execute_multiplier", 2.0)
 
             dealt = self.target.take_damage(
                 impact_damage, self.damage_school, delivery="projectile"
@@ -57,12 +54,10 @@ class Projectile:
             if dealt <= 0:
                 self.alive = False
                 return False
-
             damage_callback(dealt, self.source_type, self.source_key,
                             self.target, self.source_cell)
 
-
-            on_projectile_hit(self, self.target, impact_damage, recipe, splash_callback)
+            on_projectile_hit(self, self.target, impact_damage, self.combat_stats, splash_callback)
 
             if self.target.hp <= 0:
                 self.target.alive = False

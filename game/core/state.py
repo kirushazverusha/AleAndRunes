@@ -39,10 +39,6 @@ class GameState:
     lightning_effects: list = field(default_factory=list)
 
     # Статистика
-    damage_stats: dict = field(default_factory=lambda: {
-        "Уруз": 0, "Иса": 0, "Эйваз": 0, "Совело": 0, "Альгиз": 0
-    })
-    recipe_damage_stats: dict = field(default_factory=dict)
     total_damage: float = 0.0
 
     # Волны и спавн
@@ -98,11 +94,21 @@ class GameState:
     resolution_open: bool = False
     resolution_scroll: int = 0
 
+    bestiary_tab: str = "monsters"
+    bestiary_selected: Any = None
+    bestiary_scroll: int = 0
+
+    debug_menu_open: bool = False
     debug_open: bool = False
     debug_scroll: int = 0
     debug_selected: Any = None
     debug_hovered: int = -1
     debug_items: list = field(default_factory=list)
+
+    bestiary_wave_builder: bool = False
+    debug_custom_wave: list = field(default_factory=list)
+    debug_override_wave: Any = None
+
 
         # --- Статистика урона по башням (панель по клавише Q) ---
     damage_records: dict = field(default_factory=dict)   # {(cx,cy): {kind, key, level, waves: {...}}}

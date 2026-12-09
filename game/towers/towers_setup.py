@@ -19,6 +19,17 @@ RUNE_EFFECTS = {
     "Альгиз": "Аура ускорения союзных башен",
 }
 
+SCHOOL_LABELS = {
+    "physical": "Физический",
+    "magic":    "Магический",
+    "hybrid":   "50% физ / 50% маг",
+}
+
+MODE_LABELS = {
+    "projectile": "Снаряды",
+    "aura":       "Аура",
+}
+
 # Для каждой руны указываем способ атаки ("projectile" / "aura") и тип урона ("physical" / "magic" / "hybrid")
 RUNE_COMBAT_PROPS = {
     "Уруз":   {"attack_mode": "projectile", "damage_school": "physical"},

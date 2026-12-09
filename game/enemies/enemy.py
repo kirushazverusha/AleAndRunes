@@ -94,8 +94,6 @@ class Enemy:
         self.poison_source_cell = None    # НОВОЕ: клетка башни, наложившей яд — для статистики урона     
         self.stun_timer = 0
         self.hit_flash_timer = 0
-        self.frozen = False              # флаг заморозки
-        self.frozen_timer = 0            # таймер заморозки
         # Аура Фимбулвинтера (отдельно от снаряда)
         self.aura_slow_timer = 0         # сколько кадров ещё «в ауре»
         self.aura_slow_factor = 1.0      # сила ауры
@@ -154,11 +152,8 @@ class Enemy:
         """Возвращает текущую клетку врага (по позиции)."""
         gx = int((self.x - FIELD_X) // CELL)
         gy = int((self.y - FIELD_Y) // CELL)
-        # Стало (учитываем прямоугольную сетку)
-        from game.core.config import GRID_COLS, GRID_ROWS
         gx = max(0, min(GRID_COLS - 1, gx))
         gy = max(0, min(GRID_ROWS - 1, gy))
-
         return (gx, gy)
 
     def find_path(self, placed_runes):
@@ -198,14 +193,15 @@ class Enemy:
                 if (nx, ny) in visited:
                     continue
 
-                occupied = (nx, ny) in placed_runes
+                is_flying = "flying" in getattr(self, "abilities", set())
+                occupied = (not is_flying) and ((nx, ny) in placed_runes)
                 is_special = (nx, ny) == goal or (nx, ny) == start
                 is_checkpoint = (nx, ny) in CHECKPOINTS
 
                 if occupied and not is_special and not is_checkpoint:
                     continue
 
-                if dx != 0 and dy != 0:
+                if not is_flying and dx != 0 and dy != 0:
                     side1 = (cx + dx, cy)
                     side2 = (cx, cy + dy)
                     if (side1 in placed_runes) and (side2 in placed_runes):
@@ -287,13 +283,13 @@ class Enemy:
 
                 on_enemy_death(self, _spawn_minion)
             if self.death_timer > 0:
-                self.death_timer -= game_speed
+                self.death_timer -= 1.0
                 self.animation_frame = min(3, int((24 - self.death_timer) / 6))
                 return True
             return False
 
         if self.animation_timer > 0:
-            self.animation_timer -= game_speed
+            self.animation_timer -= 1.0
             if self.animation_state == "hit":
                 progress = int(6 - max(0, self.animation_timer))
                 self.animation_frame = min(3, max(0, progress - 1))
@@ -301,10 +297,10 @@ class Enemy:
                 self.animation_state = "idle"
                 self.animation_frame = 0
         if self.type_key == "draugr" and self.animation_state == "idle":
-            self.idle_timer = (self.idle_timer + game_speed) % 32
+            self.idle_timer = (self.idle_timer + 1.0) % 32
             self.animation_frame = int(self.idle_timer // 8)
         if self.hit_flash_timer > 0:
-            self.hit_flash_timer -= game_speed
+            self.hit_flash_timer -= 1.0
 
         # Аура применяется после обновления врагов, поэтому её состояние
         # живёт до следующего кадра и сбрасывается, если враг вышел из радиуса.
@@ -411,7 +407,7 @@ class Enemy:
             walk_speed = max(0.6, min(1.8, self.speed))
             walk_frames = 4
             frame_ticks = 8
-            self.walk_timer = (self.walk_timer + game_speed * walk_speed) % (walk_frames * frame_ticks)
+            self.walk_timer = (self.walk_timer + walk_speed) % (walk_frames * frame_ticks)
             self.animation_frame = int(self.walk_timer // frame_ticks)
             self.x += dx / dist * step
             self.y += dy / dist * step

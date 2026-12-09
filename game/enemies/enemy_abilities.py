@@ -48,6 +48,12 @@ ABILITY_SETTINGS = {
     "phys_resist_25": {
         "damage_multiplier": 0.75,     # Варг: сопротивление физ. урону 25%
     },
+    "magic_resist_25": {
+        "damage_multiplier": 0.75,     # Сопротивление маг. урону 25%
+    },
+    "flying": {
+        "aura_damage_multiplier": 0.50, # Летающие: -50% урона от аур
+    },
     "nix_bond": {
         "heal_per_sec": 1.0,           # Никс: лечит всех Фоссегримов на 1 HP/сек
     },
@@ -59,6 +65,55 @@ ABILITY_SETTINGS = {
     },
 }
 
+# Единый реестр описаний способностей (подставляет цифры прямо из настроек баланса)
+ABILITY_DESCRIPTIONS = {
+    "slow_immune":         lambda c: "Иммунитет к замедлению",
+    "stun_immune":         lambda c: "Иммунитет к оглушению",
+    "regen":               lambda c: f"Регенерация {c.get('hp_percent_per_sec', 0.01) * 100:g}% макс. HP/сек",
+    "split_rats":          lambda c: f"При смерти призывает {c.get('count', 3)} малых крыс",
+    "fast":                lambda c: "Высокая скорость передвижения",
+    "evasive":             lambda c: f"{int(c.get('dodge_chance', 0.2) * 100)}% уклонение от снарядов (с {c.get('min_wave', 4)} волны)",
+    "tank":                lambda c: "Повышенный запас здоровья",
+    "armor":               lambda c: f"Броня: -{int((1 - c.get('damage_multiplier', 0.7)) * 100)}% входящего урона (кроме яда)",
+    "boss":                lambda c: "Босс волны",
+    "enrage":              lambda c: f"Ярость: +{int((c.get('speed_multiplier', 1.75) - 1) * 100)}% скорости при HP < {int(c.get('hp_threshold', 0.3) * 100)}%",
+    "hex":                 lambda c: f"Проклятие: -{int((1 - c.get('default_attack_factor', 0.7)) * 100)}% скорости атаки башен в радиусе {c.get('range_cells', 2.0):g} кл.",
+    "poison_resist":       lambda c: f"Сопротивление яду: -{int((1 - c.get('damage_multiplier', 0.5)) * 100)}% урона от яда",
+    "periodic_shield":     lambda c: f"Каждые {c.get('cooldown_frames', 360) / 60:g} сек получает щит неуязвимости на {c.get('duration_frames', 60) / 60:g} сек",
+    "projectile_dodge_25": lambda c: f"{int(c.get('dodge_chance', 0.25) * 100)}% уклонение от снарядов",
+    "phys_resist_25":      lambda c: f"Сопротивление физ. урону {int((1 - c.get('damage_multiplier', 0.75)) * 100)}%",
+    "magic_resist_25":     lambda c: f"Сопротивление маг. урону {int((1 - c.get('damage_multiplier', 0.75)) * 100)}%",
+    "flying":              lambda c: f"Полёт: игнорирует стены и башни на пути, -{int((1 - c.get('aura_damage_multiplier', 0.5)) * 100)}% урона от аур",
+    "nix_bond":            lambda c: f"Неуязвим, пока жив Фоссегрим; лечит его на {c.get('heal_per_sec', 1.0):g} HP/сек",
+    "lindworm_scales":     lambda c: (
+        f"Чешуя: -{int((1 - c.get('base_magic_mult', 0.75)) * 100)}% маг. урона "
+        f"(-{int((1 - c.get('low_hp_magic_mult', 0.5)) * 100)}% и {int(c.get('low_hp_splash_dodge', 0.25) * 100)}% уклон от сплэша при HP < {int(c.get('low_hp_threshold', 0.5) * 100)}%)"
+    ),
+}
+
+
+def get_ability_description(ability_key, enemy_data=None):
+    """Возвращает готовое описание способности с учётом параметров врага в enemies.json."""
+    if enemy_data:
+        custom = enemy_data.get("ability_descriptions", {}).get(ability_key)
+        if custom:
+            return custom
+    cfg = dict(ABILITY_SETTINGS.get(ability_key, {}))
+    if enemy_data:
+        cfg.update(enemy_data.get("ability_params", {}).get(ability_key, {}))
+    formatter = ABILITY_DESCRIPTIONS.get(ability_key)
+    return formatter(cfg) if formatter else ability_key
+
+def get_ability_cfg(enemy, ability_key):
+    """Возвращает настройки способности с учётом переопределений в enemies.json."""
+    base = ABILITY_SETTINGS.get(ability_key, {})
+    overrides = getattr(enemy, "ability_params", {}).get(ability_key)
+    if not overrides:
+        return base
+    merged = dict(base)
+    merged.update(overrides)
+    return merged
+
 
 # ------------------------------------------------------------
 # 2. УНИВЕРСАЛЬНЫЕ ХУКИ
@@ -66,23 +121,22 @@ ABILITY_SETTINGS = {
 def on_enemy_init(enemy, data):
     """Срабатывает при создании врага."""
     enemy.abilities = set(data.get("abilities", []))
+    enemy.ability_params = data.get("ability_params", {})
     enemy.enraged = False
     enemy.death_abilities_done = False
     enemy.hex_attack_factor = data.get(
         "hex_attack_factor",
-        ABILITY_SETTINGS["hex"]["default_attack_factor"]
+        get_ability_cfg(enemy, "hex").get("default_attack_factor", 0.7)
     )
 
-    # Таймеры для Хёгбуя (отсчёт 6 сек начинается сразу при появлении)
-    enemy.shield_cd_timer = ABILITY_SETTINGS["periodic_shield"]["cooldown_frames"]
+    shield_cfg = get_ability_cfg(enemy, "periodic_shield")
+    enemy.shield_cd_timer = shield_cfg.get("cooldown_frames", 360.0)
     enemy.shield_active_timer = 0.0
-
-    # Флаг неуязвимости Никса (обновляется каждый кадр)
     enemy.nix_invulnerable = False
 
-    if enemy.wave_number < ABILITY_SETTINGS["evasive"]["min_wave"]:
+    evasive_cfg = get_ability_cfg(enemy, "evasive")
+    if enemy.wave_number < evasive_cfg.get("min_wave", 4):
         enemy.abilities.discard("evasive")
-
 
 def on_enemy_take_damage(enemy, amount, damage_school="physical", delivery="direct"):
     """Срабатывает перед получением урона с учётом школы и доставки."""
@@ -94,22 +148,30 @@ def on_enemy_take_damage(enemy, amount, damage_school="physical", delivery="dire
 
     # Уклонение от снарядов (Волк и Эйнхерий)
     if delivery == "projectile":
-        if "evasive" in enemy.abilities and random.random() < ABILITY_SETTINGS["evasive"]["dodge_chance"]:
+        if "evasive" in enemy.abilities and random.random() < get_ability_cfg(enemy, "evasive")["dodge_chance"]:
             return 0
-        if "projectile_dodge_25" in enemy.abilities and random.random() < ABILITY_SETTINGS["projectile_dodge_25"]["dodge_chance"]:
+        if "projectile_dodge_25" in enemy.abilities and random.random() < get_ability_cfg(enemy, "projectile_dodge_25")["dodge_chance"]:
             return 0
 
     # Броня Тролля
     if "armor" in enemy.abilities and delivery != "poison":
-        amount *= ABILITY_SETTINGS["armor"]["damage_multiplier"]
+        amount *= get_ability_cfg(enemy, "armor")["damage_multiplier"]
+
+    # Летающие: -50% урона от аур
+    if "flying" in enemy.abilities and delivery == "aura":
+        amount *= get_ability_cfg(enemy, "flying")["aura_damage_multiplier"]
 
     # Варг: сопротивление физическому урону 25%
     if "phys_resist_25" in enemy.abilities and damage_school == "physical":
-        amount *= ABILITY_SETTINGS["phys_resist_25"]["damage_multiplier"]
+        amount *= get_ability_cfg(enemy, "phys_resist_25")["damage_multiplier"]
+
+    # Сопротивление магическому урону 25%
+    if "magic_resist_25" in enemy.abilities and damage_school == "magic":
+        amount *= get_ability_cfg(enemy, "magic_resist_25")["damage_multiplier"]
 
     # Линдворм: сопротивление магии + уклонение от сплэша при HP < 50%
     if "lindworm_scales" in enemy.abilities:
-        cfg = ABILITY_SETTINGS["lindworm_scales"]
+        cfg = get_ability_cfg(enemy, "lindworm_scales")
         is_low_hp = enemy.max_hp > 0 and (enemy.hp / enemy.max_hp) < cfg["low_hp_threshold"]
 
         if is_low_hp and delivery == "splash":
@@ -143,12 +205,12 @@ def on_enemy_update(enemy, final_slow_factor, game_speed, context):
 
     # Регенерация здоровья (Йотун)
     if "regen" in enemy.abilities and 0 < enemy.hp < enemy.max_hp:
-        regen_per_sec = enemy.max_hp * ABILITY_SETTINGS["regen"]["hp_percent_per_sec"]
+        regen_per_sec = enemy.max_hp * get_ability_cfg(enemy, "regen")["hp_percent_per_sec"]
         enemy.hp = min(enemy.max_hp, enemy.hp + (regen_per_sec / 60.0) * game_speed)
 
     # Хёгбуй: цикл 6 сек ожидания -> 1 сек иммунитета -> снова 6 сек ожидания
     if "periodic_shield" in enemy.abilities:
-        cfg = ABILITY_SETTINGS["periodic_shield"]
+        cfg = get_ability_cfg(enemy, "periodic_shield")
         if enemy.shield_active_timer > 0:
             enemy.shield_active_timer -= game_speed
             if enemy.shield_active_timer <= 0:
@@ -167,7 +229,7 @@ def on_enemy_update(enemy, final_slow_factor, game_speed, context):
         ]
         enemy.nix_invulnerable = len(fossegrims) > 0
         if fossegrims:
-            heal_tick = (ABILITY_SETTINGS["nix_bond"]["heal_per_sec"] / 60.0) * game_speed
+            heal_tick = (get_ability_cfg(enemy, "nix_bond")["heal_per_sec"] / 60.0) * game_speed
             for f in fossegrims:
                 if 0 < f.hp < f.max_hp:
                     f.hp = min(f.max_hp, f.hp + heal_tick)
@@ -175,7 +237,7 @@ def on_enemy_update(enemy, final_slow_factor, game_speed, context):
     # Ярость берсерка
     speed_mult = 1.0
     if "enrage" in enemy.abilities:
-        cfg = ABILITY_SETTINGS["enrage"]
+        cfg = get_ability_cfg(enemy, "enrage")
         if not enemy.enraged and enemy.hp > 0:
             if (enemy.hp / enemy.max_hp) < cfg["hp_threshold"]:
                 enemy.enraged = True
@@ -194,7 +256,7 @@ def on_enemy_death(enemy, spawn_minion=None):
     enemy.death_abilities_done = True
 
     if "split_rats" in enemy.abilities and spawn_minion is not None:
-        cfg = ABILITY_SETTINGS["split_rats"]
+        cfg = get_ability_cfg(enemy, "split_rats")
         offsets = [(-8, -6), (8, -6), (0, 8)]
 
         for i in range(cfg["count"]):

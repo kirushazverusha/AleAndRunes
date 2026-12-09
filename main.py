@@ -18,7 +18,7 @@ from game.core.config import (
     ENEMY_TYPES, CHECKPOINTS,
     MODE_PLAYING, MODE_CARD_SELECT,
     MODE_PAUSE, MODE_WIN, MODE_LOSE,
-    MODE_RECIPES, MODE_PREPARE, MODE_SHOP, MODE_SETTINGS,
+    MODE_RECIPES, MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS,
     COLOR_BG,
 )
 from game.core.game_rules import (
@@ -27,12 +27,10 @@ from game.core.game_rules import (
     STARTING_TOWERS_LIMIT, TARGET_MODES, RESOLUTIONS,
 )
 from game.core.state import GameState
-
 from game.towers.towers_setup import RUNE_STATS, RECIPES, RUNE_COLORS, RUNE_COMBAT_PROPS
 from game.towers.runes import generate_hand, get_recipe_cells, find_available_recipe
 from game.towers.projectiles import Projectile, find_target
-from game.towers.tower_effects import on_rune_aura_tick, on_tower_aura_tick
-
+from game.towers.tower_effects import process_aura_tick
 
 from game.enemies.enemy import Enemy
 from game.enemies.enemy_abilities import get_tower_debuff_factor
@@ -48,11 +46,11 @@ from game.progression import save, meta
 from game.media.sound import SoundManager
 from game.media.floating_text import FloatingText
 
-from ui import ui
+from ui import ui, menu_screens
 from ui.field_renderer import draw_field
-from game.core.damage_stats import record_damage        # воронка статистики урона
-from ui.damage_panel import draw_damage_panel, handle_damage_panel_click, PANEL_RECT  # панель по Q
 
+from game.core.damage_stats import record_damage, get_aggregated_stats
+from ui.damage_panel import draw_damage_panel, handle_damage_panel_click, PANEL_RECT
 
 
 # ============================================================
@@ -196,94 +194,63 @@ def start_new_run():
 # ============================================================
 #  КОЛБЭКИ УРОНА И СТАРТ ВОЛНЫ
 # ============================================================
-_current_tower_cell = None   # клетка башни, чьё действие обрабатывается сейчас (ауры и т.п.)
-
 def damage_callback(damage, source_type, source_key, target=None, source_cell=None):
-    """Единая точка учёта урона снарядов: обновляет старую статистику,
-    пишет в новую (панель Q) и рисует всплывающую цифру."""
-    state.total_damage += damage                    # общий счётчик урона за забег
-    if source_type == "rune":                       # урон руны — в старую статистику по рунам
-        state.damage_stats[source_key] += damage
-    elif source_type == "recipe":                   # урон рецепта — в свою статистику
-        state.recipe_damage_stats[source_key] = (
-            state.recipe_damage_stats.get(source_key, 0) + damage
-        )
-    # Пишем урон в панель по клавише Q (клетка может быть None — запись пропустится)
+    """Единая точка учёта урона снарядов."""
+    state.total_damage += damage
     record_damage(state, damage, source_type, source_key, source_cell, target)
 
-    # Всплывающая цифра урона над врагом (цвет по источнику)
     if target is not None:
-        if source_type == "rune":                   # руны: зелёный — Эйваз (яд), синий — Иса (лёд), белый — остальные
+        if source_type == "rune":
             color = (120, 220, 120) if source_key == "Эйваз" else \
                     (120, 180, 240) if source_key == "Иса" else (255, 255, 255)
         else:
-            color = (255, 220, 100)                 # рецепты — тёплый золотой
+            color = (255, 220, 100)
         state.floating_texts.append(FloatingText(target.x, target.y - 20, str(int(damage)), color))
 
 
 def splash_callback(x, y, radius_cells, damage, recipe_key, exclude,
                     damage_school="physical", source_cell=None):
-    """Сплэш-урон рецептов по площади. source_cell — клетка башни-стрелка
-    (новый параметр, нужен для атрибуции урона в панели Q)."""
-    radius_px = radius_cells * CELL                 # переводим радиус из клеток в пиксели
-    recipe = RECIPES.get(recipe_key, {})            # описание рецепта — берём цвет эффекта
-    state.splash_effects.append({                   # визуальный круг взрыва (отрисовка его уже умеет)
+    """Сплэш-урон рецептов по площади."""
+    radius_px = radius_cells * CELL
+    recipe = RECIPES.get(recipe_key, {})
+    state.splash_effects.append({
         "x": x,
         "y": y,
         "radius": radius_px,
-        "timer": 12,                                # живёт 12 кадров
+        "timer": 12,
         "color": recipe.get("color", (255, 190, 90)),
     })
-    for e in state.enemies:                         # обходим всех врагов
-        if not e.alive or e is exclude:             # мёртвых и прямую цель (уже получила удар) — пропускаем
+    for e in state.enemies:
+        if not e.alive or e is exclude:
             continue
-        if math.hypot(e.x - x, e.y - y) <= radius_px:   # враг в радиусе взрыва
-            dealt = e.take_damage(damage * 0.5, damage_school, delivery="splash")  # сплэш = 50% урона
-            state.total_damage += dealt             # общий счётчик
-            state.recipe_damage_stats[recipe_key] = (   # старая статистика рецептов
-                state.recipe_damage_stats.get(recipe_key, 0) + dealt
-            )
-            record_damage(state, dealt, "recipe", recipe_key, source_cell, e)  # в панель Q
+        if math.hypot(e.x - x, e.y - y) <= radius_px:
+            dealt = e.take_damage(damage * 0.5, damage_school, delivery="splash")
+            state.total_damage += dealt
+            record_damage(state, dealt, "recipe", recipe_key, source_cell, e)
             if e.hp <= 0:
-                e.alive = False                     # добитые сплэшем враги умирают
+                e.alive = False
 
 
-def aura_damage_callback(damage, *args):
-    """Урон от аур (Иса, Фимбулвинтер, Огненный щит и т.д.) стекается сюда."""
-    if not isinstance(damage, (int, float)):
-        return                                          # страховка: урона нет — делать нечего
-    state.total_damage += damage                        # общий счётчик урона за забег
+def aura_damage_callback(damage, source_type, source_key, target=None, source_cell=None):
+    """Урон от аур стекается сюда."""
+    if not isinstance(damage, (int, float)) or damage <= 0:
+        return
+    state.total_damage += damage
+    record_damage(state, damage, source_type, source_key, source_cell, target)
 
-    # Достаём из аргументов: тип источника, его имя и объект врага-цели
-    source_type = next((a for a in args if a in ("recipe", "rune")), "recipe")
-    source_key = next((a for a in args if isinstance(a, str) and a not in ("recipe", "rune")), None)
-    target = next((a for a in args if hasattr(a, "x") and hasattr(a, "y")), None)
-
-    if source_key:
-        if source_type == "rune":                       # аура руны — в статистику рун
-            state.damage_stats[source_key] = state.damage_stats.get(source_key, 0) + damage
-        else:                                           # аура рецепта — в статистику рецептов
-            state.recipe_damage_stats[source_key] = (
-                state.recipe_damage_stats.get(source_key, 0) + damage
-            )
-
-    # Пишем урон ауры в панель Q. Клетку берём из глобальной _current_tower_cell —
-    # ауры тикают синхронно внутри цикла башен в update_logic, там она успевает обновиться
-    record_damage(state, damage, source_type, source_key, _current_tower_cell, target)
-
-    if target is not None and random.random() < 0.10:   # всплывающие цифры аур — только для 10% тиков
+    if target is not None and random.random() < 0.10:
         color = (120, 180, 240) if source_key == "Иса" else (255, 140, 60)
-        shown_dmg = max(1, round(damage * 10))          # аура бьёт мелкими тиками, показываем ×10
+        shown_dmg = max(1, round(damage * 10))
         state.floating_texts.append(
             FloatingText(target.x, target.y - 20, str(shown_dmg), color)
         )
-
 
 def start_wave():
     if state.wave_number >= MAX_WAVES:
         return
     state.wave_number += 1
-    state.spawn_queue = build_wave_queue(state.wave_number)
+    state.spawn_queue = build_wave_queue(state.wave_number, override_wave=state.debug_override_wave)
+    state.debug_override_wave = None
     state.enemies_to_spawn = len(state.spawn_queue)
     state.wave_total = len(state.spawn_queue)
     state.wave_tavern_damage = 0
@@ -381,11 +348,20 @@ def get_aura_bonus(cell, placed_runes):
 # ============================================================
 def handle_keydown(event):
     if event.key == pygame.K_ESCAPE:
+        if state.debug_menu_open:
+            state.debug_menu_open = False
+            return
+        if state.debug_open:
+            state.debug_open = False
+            state.debug_selected = None
+            return
         if state.info_panel_open:
             state.info_panel_open = False
             state.info_cell = None
         if state.choice_panel_open:
             close_choice_panel()
+        elif state.game_mode == MODE_CARD_SELECT:
+            state.game_mode = MODE_PLAYING
         elif state.game_mode == MODE_SETTINGS:
             if state.resolution_open:
                 state.resolution_open = False
@@ -402,23 +378,32 @@ def handle_keydown(event):
                 state.game_mode = MODE_PAUSE
         elif state.game_mode == MODE_SHOP:
             state.game_mode = MODE_PREPARE
+        elif state.game_mode == MODE_BESTIARY:
+            if state.bestiary_wave_builder:
+                state.bestiary_wave_builder = False
+                state.game_mode = MODE_PLAYING
+            elif state.bestiary_selected is not None:
+                state.bestiary_selected = None
+            else:
+                state.game_mode = MODE_PREPARE
 
     elif event.key == pygame.K_f:
         state.speed_level_index = (state.speed_level_index + 1) % len(SPEED_LEVELS)
         state.game_speed = SPEED_LEVELS[state.speed_level_index]
-
     elif event.key == pygame.K_d:
         state.debug_open = not state.debug_open
         if not state.debug_open:
             state.debug_selected = None
+    elif event.key == pygame.K_c:
+        if state.game_mode == MODE_CARD_SELECT:
+            state.game_mode = MODE_PLAYING
+        elif state.game_mode in (MODE_PLAYING, MODE_RECIPES):
+            show_cards(state)
     elif event.key == pygame.K_q:
         state.dmg_panel_open = not state.dmg_panel_open   # тоггл: Q — открыть/закрыть
         state.dmg_panel_scroll = 0                        # при каждом открытии скролл в начало
-
-
     elif event.key == pygame.K_m:
         sound.toggle()
-
     elif event.key == pygame.K_SPACE:
         if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
             if can_start_wave(state.tower_placed, state.wave_in_progress,
@@ -450,6 +435,42 @@ def handle_click(event):
         if PANEL_RECT.collidepoint((mx, my)):       # клик внутрь панели
             handle_damage_panel_click(state, mx, my)  # листаем фильтр волн (если попал по ◀ ▶)
             return None                              # клик поглощён — дальше не обрабатываем
+
+    # --- Выпадающее меню кнопки 'Дебаг' (проверяем ПЕРЕД debug_open, так как они перекрываются) ---
+    if state.debug_menu_open and mode in (MODE_PLAYING, MODE_RECIPES, MODE_CARD_SELECT):
+        if event.button == 1:
+            for item in ui.get_debug_dropdown_items():
+                if item["rect"].collidepoint(mx, my):
+                    act = item["action"]
+                    if act == "toggle_towers":
+                        state.debug_open = not state.debug_open
+                        if not state.debug_open:
+                            state.debug_selected = None
+                    elif act == "toggle_cards":
+                        if state.game_mode == MODE_CARD_SELECT:
+                            state.game_mode = MODE_PLAYING
+                        else:
+                            show_cards(state)
+                    elif act == "build_wave":
+                        state.debug_menu_open = False
+                        if state.bestiary_wave_builder:
+                            state.bestiary_wave_builder = False
+                            state.game_mode = MODE_PLAYING
+                        else:
+                            state.bestiary_tab = "monsters"
+                            state.bestiary_selected = None
+                            state.bestiary_scroll = 0
+                            state.bestiary_wave_builder = True
+                            state.debug_custom_wave = list(state.debug_override_wave) if state.debug_override_wave else []
+                            state.game_mode = MODE_BESTIARY
+                    return None
+
+            debug_btn = next((b for b in ui.get_hud_buttons() if b["action"] == "debug_menu"), None)
+            if debug_btn and debug_btn["rect"].collidepoint(mx, my):
+                state.debug_menu_open = False
+                return None
+
+            state.debug_menu_open = False
 
     # --- DEBUG-панель ---
     if state.debug_open:
@@ -485,13 +506,17 @@ def handle_click(event):
 
     # --- Меню подготовки ---
     if mode == MODE_PREPARE:
-        button = next((b for b in ui.get_prepare_buttons() if b["rect"].collidepoint(mx, my)), None)
+        button = next((b for b in menu_screens.get_prepare_buttons() if b["rect"].collidepoint(mx, my)), None)
         if event.button == 1 and button:
             action = button["action"]
             if action == "start_run":
                 start_new_run()
             elif action == "shop":
                 state.game_mode = MODE_SHOP
+            elif action == "bestiary":
+                state.bestiary_selected = None
+                state.bestiary_scroll = 0
+                state.game_mode = MODE_BESTIARY
             elif action == "settings":
                 state.settings_from = "menu"
                 state.game_mode = MODE_SETTINGS
@@ -502,13 +527,75 @@ def handle_click(event):
     # --- Лавка ---
     if mode == MODE_SHOP:
         if event.button == 1:
-            if ui.get_shop_back_button()["rect"].collidepoint(mx, my):
+            if menu_screens.get_shop_back_button()["rect"].collidepoint(mx, my):
                 state.game_mode = MODE_PREPARE
                 return None
-            for i, rect in enumerate(ui.get_shop_upgrade_rects(len(state.shop_upgrades))):
+            for i, rect in enumerate(menu_screens.get_shop_upgrade_rects(len(state.shop_upgrades))):
                 if rect.collidepoint(mx, my):
                     save.buy_upgrade(save_data, state.shop_upgrades[i])
                     break
+        return None
+
+    # --- Бестиарий и Конструктор волны ---
+    if mode == MODE_BESTIARY:
+        if state.bestiary_wave_builder:
+            if event.button == 1:
+                for btn in menu_screens.get_wave_builder_buttons():
+                    if btn["rect"].collidepoint(mx, my):
+                        act = btn["action"]
+                        if act == "apply":
+                            state.debug_override_wave = list(state.debug_custom_wave) if state.debug_custom_wave else None
+                            state.bestiary_wave_builder = False
+                            state.game_mode = MODE_PLAYING
+                            if state.debug_override_wave:
+                                state.wave_message = f"Кастомная волна готова ({len(state.debug_override_wave)} вр.)"
+                                state.wave_message_timer = 120
+                        elif act == "clear":
+                            state.debug_custom_wave = []
+                            state.debug_override_wave = None
+                        elif act == "cancel":
+                            state.bestiary_wave_builder = False
+                            state.game_mode = MODE_PLAYING
+                        return None
+
+                visible_items, _ = menu_screens.get_bestiary_grid_items("monsters", state.bestiary_scroll)
+                for item in visible_items:
+                    if item["rect"].collidepoint(mx, my):
+                        state.debug_custom_wave.append(item["key"])
+                        return None
+
+            elif event.button == 3:
+                visible_items, _ = menu_screens.get_bestiary_grid_items("monsters", state.bestiary_scroll)
+                for item in visible_items:
+                    if item["rect"].collidepoint(mx, my) and item["key"] in state.debug_custom_wave:
+                        idx = len(state.debug_custom_wave) - 1 - state.debug_custom_wave[::-1].index(item["key"])
+                        state.debug_custom_wave.pop(idx)
+                        return None
+            return None
+
+        if event.button == 1:
+            if menu_screens.get_bestiary_back_button()["rect"].collidepoint(mx, my):
+                state.bestiary_selected = None
+                state.game_mode = MODE_PREPARE
+                return None
+
+            for btn in menu_screens.get_bestiary_tab_buttons():
+                if btn["rect"].collidepoint(mx, my):
+                    state.bestiary_tab = btn["tab"]
+                    state.bestiary_selected = None
+                    state.bestiary_scroll = 0
+                    return None
+
+            clicked_card = False
+            visible_items, _ = menu_screens.get_bestiary_grid_items(state.bestiary_tab, state.bestiary_scroll)
+            for item in visible_items:
+                if item["rect"].collidepoint(mx, my):
+                    state.bestiary_selected = None if state.bestiary_selected == item["key"] else item["key"]
+                    clicked_card = True
+                    break
+
+            if not clicked_card:
+                state.bestiary_selected = None
         return None
 
     # --- Настройки ---
@@ -516,7 +603,7 @@ def handle_click(event):
         if event.button == 1:
             res_labels = get_resolution_labels()
             if state.resolution_open:
-                for item in ui.get_resolution_items(res_labels, scroll=state.resolution_scroll):
+                for item in menu_screens.get_resolution_items(res_labels, scroll=state.resolution_scroll):
                     if item["rect"].collidepoint((mx, my)):
                         idx = item["idx"]
                         save_data["settings"]["resolution"] = idx
@@ -526,13 +613,13 @@ def handle_click(event):
                         return None
                 state.resolution_open = False
 
-            for slider in ui.get_settings_sliders():
+            for slider in menu_screens.get_settings_sliders():
                 if slider["rect"].inflate(20, 40).collidepoint((mx, my)):
                     state.volume_drag = slider["action"]
                     set_volume_from_mouse(slider, mx)
                     return None
 
-            button = next((b for b in ui.get_settings_buttons() if b["rect"].collidepoint(mx, my)), None)
+            button = next((b for b in menu_screens.get_settings_buttons() if b["rect"].collidepoint(mx, my)), None)
             if button:
                 action = button["action"]
                 if action == "resolution":
@@ -611,8 +698,8 @@ def handle_click(event):
                     break
         return None
 
-    # --- Верхний HUD (общий для боя и книги рецептов) ---
-    if mode in (MODE_PLAYING, MODE_RECIPES) and event.button == 1:
+    # --- Верхний HUD (общий для боя, книги рецептов и экрана карт) ---
+    if mode in (MODE_PLAYING, MODE_RECIPES, MODE_CARD_SELECT) and event.button == 1:
         if mode == MODE_RECIPES and ui.get_recipes_back_button()["rect"].collidepoint(mx, my):
             state.game_mode = MODE_PLAYING
             return None
@@ -628,6 +715,8 @@ def handle_click(event):
                 state.game_mode = MODE_PAUSE
             elif action == "recipes":
                 state.game_mode = MODE_PLAYING if mode == MODE_RECIPES else MODE_RECIPES
+            elif action == "debug_menu":
+                state.debug_menu_open = not state.debug_menu_open
             elif action == "speed":
                 state.speed_level_index = (state.speed_level_index + 1) % len(SPEED_LEVELS)
                 state.game_speed = SPEED_LEVELS[state.speed_level_index]
@@ -742,10 +831,8 @@ def handle_click(event):
 #  ОБНОВЛЕНИЕ ИГРОВОЙ ЛОГИКИ
 # ============================================================
 def update_logic(gs=None):
-    global _current_tower_cell 
     if gs is None:
         gs = state.game_speed
-
     # Спавн врагов из очереди
     if state.spawn_queue and state.enemies_to_spawn > 0:
         state.spawn_timer -= gs
@@ -773,15 +860,10 @@ def update_logic(gs=None):
         if poison_tick > 0:
             dealt_poison = e.take_damage(poison_tick, "poison")
             state.total_damage += dealt_poison
-            if e.poison_source_type == "recipe" and e.poison_source_key:
-                k = e.poison_source_key
-                state.recipe_damage_stats[k] = state.recipe_damage_stats.get(k, 0) + dealt_poison
-            else:
-                state.damage_stats["Эйваз"] += dealt_poison
-            record_damage(state, dealt_poison,                    # НОВОЕ: яд в панель Q
-                          e.poison_source_type or "rune",         # источник яда (по умолчанию — руна)
-                          e.poison_source_key or "Эйваз",         # какая руна/рецепт (по умолчанию — Эйваз)
-                          getattr(e, "poison_source_cell", None),  # чья клетка (у старых врагов поля нет)
+            record_damage(state, dealt_poison,
+                          e.poison_source_type or "rune",
+                          e.poison_source_key or "Эйваз",
+                          getattr(e, "poison_source_cell", None),
                           e)
             if int(e.poison_timer) % 30 == 0:
                 state.floating_texts.append(
@@ -802,35 +884,35 @@ def update_logic(gs=None):
     for (gx, gy), data in list(state.placed_runes.items()):
         tower_cx = FIELD_X + gx * CELL + CELL // 2
         tower_cy = FIELD_Y + gy * CELL + CELL // 2
-        _current_tower_cell = (gx, gy)  # НОВОЕ: запоминаем клетку — аура ниже запишет урон ей
 
         if data["type"] == "tower":
             lvl = data.get("level", 1)
             rune_type = data["rune"]
-            stats = state.rune_stats[rune_type][lvl]
-            if on_rune_aura_tick(tower_cx, tower_cy, rune_type, stats, state.enemies, aura_damage_callback, gs):
-                continue
-            dmg = stats.get("damage", 0)
-            rng = stats.get("range", 0)
-            attack_speed = stats.get("attack_speed", 0) * (1 + get_aura_bonus((gx, gy), state.placed_runes))
-            color = RUNE_COLORS[rune_type]
+            combat_stats = state.rune_stats[rune_type][lvl]
+            props = RUNE_COMBAT_PROPS[rune_type]
             source_type, source_key = "rune", rune_type
-            damage_school = RUNE_COMBAT_PROPS[rune_type]["damage_school"]
-
+            color = RUNE_COLORS[rune_type]
+            attack_mode = props.get("attack_mode", "projectile")
+            damage_school = props.get("damage_school", "physical")
         elif data["type"] == "recipe_tower":
-            recipe = state.recipe_stats[data["recipe"]]
-            dmg = recipe["damage"]
-            rng = recipe["range"]
-            attack_speed = recipe["attack_speed"] * (1 + get_aura_bonus((gx, gy), state.placed_runes))
-            color = recipe["color"]
+            combat_stats = state.recipe_stats[data["recipe"]]
             source_type, source_key = "recipe", data["recipe"]
-            damage_school = recipe.get("damage_school", "physical")
-
-            if on_tower_aura_tick(tower_cx, tower_cy, recipe, source_key, state.enemies, aura_damage_callback, gs):
-                continue
+            color = combat_stats["color"]
+            attack_mode = combat_stats.get("attack_mode", "projectile")
+            damage_school = combat_stats.get("damage_school", "physical")
         else:
             continue
 
+        if attack_mode == "aura":
+            process_aura_tick(
+                tower_cx, tower_cy, source_type, source_key, (gx, gy),
+                combat_stats, state.enemies, aura_damage_callback, gs
+            )
+            continue
+
+        dmg = combat_stats.get("damage", 0)
+        rng = combat_stats.get("range", 0)
+        attack_speed = combat_stats.get("attack_speed", 0) * (1 + get_aura_bonus((gx, gy), state.placed_runes))
         attack_speed *= get_tower_debuff_factor(tower_cx, tower_cy, state.enemies)
         if attack_speed <= 0:
             continue
@@ -846,16 +928,9 @@ def update_logic(gs=None):
             new_proj = Projectile(
                 tower_cx, tower_cy, target, color, dmg,
                 source_type, source_key, damage_school=damage_school,
-                source_cell=(gx, gy),   # НОВОЕ: снаряд знает клетку своей башни — урон запишется ей
+                source_cell=(gx, gy), combat_stats=combat_stats,
             )
             new_proj.visual_level = data.get("level", 1)
-            if source_type == "rune":
-                if source_key == "Иса":
-                    new_proj.slow_factor = stats.get("slow_factor", 1.0)
-                    new_proj.slow_duration = 120
-                elif source_key == "Эйваз":
-                    new_proj.poison_dps = stats.get("poison_dps", 0)
-                    new_proj.poison_duration = 300
             sound.play("shot", pygame.time.get_ticks())
             state.projectiles.append(new_proj)
             state.tower_cooldowns[(gx, gy)] = cd_max
@@ -884,6 +959,7 @@ def update_logic(gs=None):
         state.wave_message_timer -= 1
     if state.error_message_timer > 0:
         state.error_message_timer -= 1
+    if state.tavern_flash > 0:
         state.tavern_flash = max(0.0, state.tavern_flash - 0.05)
 
     if state.tavern_hp <= 0:
@@ -924,23 +1000,6 @@ def update_logic(gs=None):
 # ============================================================
 #  ПОМОЩНИКИ ИНТЕРФЕЙСА
 # ============================================================
-def build_next_wave_text():
-    next_num = state.wave_number + 1
-    if next_num > MAX_WAVES or next_num not in WAVE_CONFIG:
-        return ""
-    wave_data = WAVE_CONFIG[next_num]
-    items = wave_data if isinstance(wave_data, list) else list(wave_data.items())
-
-    parts, bosses = [], []
-    for etype, cnt in items:
-        name = ENEMY_TYPES.get(etype, {}).get("name", etype)
-        if etype in BOSS_TYPES:
-            bosses.append(f"БОСС: {name}" + (f" ×{cnt}" if cnt > 1 else ""))
-        else:
-            parts.append(f"{name} ×{cnt}")
-    return ", ".join(bosses + parts)
-
-
 def any_hover_interactive():
     mxh, myh = pygame.mouse.get_pos()
     mode = state.game_mode
@@ -995,28 +1054,28 @@ while running:
             if handle_click(event) == "quit":
                 running = False
         elif event.type == pygame.MOUSEMOTION and state.volume_drag:
-            for slider in ui.get_settings_sliders():
+            for slider in menu_screens.get_settings_sliders():
                 if slider["action"] == state.volume_drag:
                     set_volume_from_mouse(slider, event.pos[0])
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and state.volume_drag:
             state.volume_drag = None
             save.save_game(save_data)
         elif event.type == pygame.MOUSEWHEEL:
-            # Панель урона (Q): если открыта и курсор над ней — крутим её список
             if state.dmg_panel_open and PANEL_RECT.collidepoint(pygame.mouse.get_pos()):
                 state.dmg_panel_scroll = max(0, state.dmg_panel_scroll - event.y * 30)
-            # Иначе — как раньше: debug-панель слева
             elif state.debug_open:
                 mx, my = pygame.mouse.get_pos()
                 if pygame.Rect(DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H).collidepoint((mx, my)):
                     state.debug_scroll = max(0, state.debug_scroll - event.y * 30)
-            # И выбор разрешения в настройках
+            elif state.game_mode == MODE_BESTIARY:
+                max_scroll = menu_screens.get_bestiary_max_scroll(state.bestiary_tab)
+                state.bestiary_scroll = max(0, min(state.bestiary_scroll - event.y * 45, max_scroll))
+                state.bestiary_selected = None
             elif state.game_mode == MODE_SETTINGS and state.resolution_open:
-                max_scroll = max(0, len(RESOLUTIONS) - ui.DROPDOWN_VISIBLE)
+                max_scroll = max(0, len(RESOLUTIONS) - menu_screens.DROPDOWN_VISIBLE)
                 state.resolution_scroll = max(0, min(state.resolution_scroll - event.y, max_scroll))
 
-
-    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_SETTINGS, MODE_PAUSE))
+    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
 
     if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
         update_logic(delta_frames * state.game_speed)
@@ -1062,10 +1121,8 @@ while running:
             state.wave_in_progress, state.wave_number, placed_tower_count
         )
 
-    if state.game_mode in (MODE_PLAYING, MODE_RECIPES) and not state.wave_in_progress:
-        ui.draw_next_wave_banner(screen, build_next_wave_text())
-
-    ui.draw_stats_panel(screen, state.damage_stats, state.recipe_damage_stats, state.total_damage)
+    agg_sources, agg_total = get_aggregated_stats(state)
+    ui.draw_stats_panel(screen, agg_sources, agg_total)
         # НОВОЕ: панель урона рисуется ПОСЛЕ блока статистики — то есть поверх него
     if state.dmg_panel_open and state.game_mode in (MODE_PLAYING, MODE_RECIPES):
         draw_damage_panel(screen, state)
@@ -1086,22 +1143,32 @@ while running:
 
     mode = state.game_mode
     if mode == MODE_PREPARE:
-        state.hovered_prepare = ui.draw_prepare_screen(screen, save_data["silver"])
+        state.hovered_prepare = menu_screens.draw_prepare_screen(screen, save_data["silver"])
         ui.set_hand_cursor(state.hovered_prepare >= 0)
         end_frame()
         continue
 
     if mode == MODE_SHOP:
-        state.hovered_shop = ui.draw_shop_screen(
+        state.hovered_shop = menu_screens.draw_shop_screen(
             screen, save_data, state.shop_upgrades, save.get_upgrade_price
         )
         ui.set_hand_cursor(state.hovered_shop >= 0)
         end_frame()
         continue
 
+    if mode == MODE_BESTIARY:
+        hovered_bestiary, _ = menu_screens.draw_bestiary_screen(
+            screen, state.bestiary_tab, state.bestiary_selected, state.bestiary_scroll,
+            wave_builder=state.bestiary_wave_builder,
+            custom_wave=state.debug_custom_wave,
+        )
+        ui.set_hand_cursor(hovered_bestiary)
+        end_frame()
+        continue
+
     if mode == MODE_SETTINGS:
         fs = save_data["settings"]["fullscreen"]
-        state.hovered_settings = ui.draw_settings_screen(
+        state.hovered_settings = menu_screens.draw_settings_screen(
             screen, fs, sound.music_volume, sound.sfx_volume,
             dropdown_open=state.resolution_open,
             res_labels=get_resolution_labels(),
@@ -1115,6 +1182,9 @@ while running:
 
     if mode == MODE_CARD_SELECT:
         state.hovered_card = ui.draw_cards(screen, state.active_cards)
+
+    if state.debug_menu_open and mode in (MODE_PLAYING, MODE_RECIPES, MODE_CARD_SELECT):
+        ui.draw_debug_dropdown(screen, state)
     elif mode == MODE_PAUSE:
         state.hovered_menu_button = ui.draw_pause_menu(screen)
     elif mode == MODE_RECIPES:
@@ -1123,15 +1193,14 @@ while running:
         state.hovered_end_button = ui.draw_end_screen(
             screen, True, state.wave_number, MAX_WAVES,
             state.tavern_hp, state.max_tavern_hp,
-            state.damage_stats, state.recipe_damage_stats, state.total_damage
+            agg_sources, agg_total
         )
     elif mode == MODE_LOSE:
         state.hovered_end_button = ui.draw_end_screen(
             screen, False, state.wave_number, MAX_WAVES,
             state.tavern_hp, state.max_tavern_hp,
-            state.damage_stats, state.recipe_damage_stats, state.total_damage
+            agg_sources, agg_total
         )
-
     ui.set_hand_cursor(any_hover_interactive())
     end_frame()
 

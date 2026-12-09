@@ -5,14 +5,12 @@
 
 import random
 from collections import deque
-
 from game.core.config import (
     GRID_COLS, GRID_ROWS, CELL, SPAWN_X, SPAWN_Y, TAVERN_X, TAVERN_Y,
-    CHECKPOINTS,
+    CHECKPOINTS, ENEMY_TYPES,
 )
 from game.towers.towers_setup import RECIPES
 from game.waves.waves_setup import BOSS_TYPES, WAVE_CONFIG, ENDLESS_WAVE_SETTINGS
-
 
 # ============================================================
 #  ПРОВЕРКА ПУТИ (BFS)
@@ -85,10 +83,14 @@ def is_path_valid(placed_runes, extra_block=None):
 # ============================================================
 #  ВОЛНЫ
 # ============================================================
-def build_wave_queue(wave_num):
+def build_wave_queue(wave_num, override_wave=None):
     """
     Собирает очередь врагов для волны на основе game/waves/waves_setup.py.
+    Если передан override_wave — использует ТОЛЬКО его, игнорируя стандартную волну.
     """
+    if override_wave:
+        return list(override_wave)
+
     if wave_num in WAVE_CONFIG:
         wave_data = WAVE_CONFIG[wave_num]
 
@@ -113,13 +115,26 @@ def build_wave_queue(wave_num):
             random.shuffle(regular_enemies)
             return regular_enemies + bosses
 
-    # Если волны нет в WAVE_CONFIG — генерируем бесконечную волну по весам
-    count = ENDLESS_WAVE_SETTINGS["base_count"] + wave_num
-    enemy_types = list(ENDLESS_WAVE_SETTINGS["weights"].keys())
-    enemy_weights = list(ENDLESS_WAVE_SETTINGS["weights"].values())
+    # Если волны нет в WAVE_CONFIG — автоматически собираем пул из всех врагов ENEMY_TYPES
+    count = ENDLESS_WAVE_SETTINGS.get("base_count", 10) + wave_num
+    custom_weights = ENDLESS_WAVE_SETTINGS.get("weights", {})
+    default_weight = ENDLESS_WAVE_SETTINGS.get("default_weight", 10)
+
+    enemy_types = []
+    enemy_weights = []
+    for etype, data in ENEMY_TYPES.items():
+        if etype in BOSS_TYPES or data.get("summon_only", False):
+            continue
+        w = data.get("spawn_weight", custom_weights.get(etype, default_weight))
+        if w > 0:
+            enemy_types.append(etype)
+            enemy_weights.append(w)
+
+    if not enemy_types:
+        enemy_types = list(ENEMY_TYPES.keys())
+        enemy_weights = [1] * len(enemy_types)
 
     return random.choices(enemy_types, weights=enemy_weights, k=count)
-
 
 def can_start_wave(tower_placed, wave_in_progress, enemies_to_spawn, enemies, wave_number, max_waves):
     """Можно ли запустить волну (для кнопки «Старт»)."""
