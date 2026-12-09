@@ -45,6 +45,7 @@ from game.progression import save, meta
 
 from game.media.sound import SoundManager
 from game.media.floating_text import FloatingText
+from game.media.discord_rpc import DiscordRPC
 
 from ui import ui, menu_screens
 from ui.field_renderer import draw_field
@@ -159,6 +160,7 @@ sound = SoundManager()
 sound.set_music_volume(save_data.get("settings", {}).get("music_volume", 0.5))
 sound.set_sfx_volume(save_data.get("settings", {}).get("sfx_volume", 0.8))
 
+discord_rpc = DiscordRPC("1580316781854331043")  # <-- вставь сюда Application ID из Discord Developer Portal
 
 # ============================================================
 #  СОЗДАНИЕ И СБРОС СОСТОЯНИЯ ИГРЫ
@@ -1076,7 +1078,7 @@ while running:
                 state.resolution_scroll = max(0, min(state.resolution_scroll - event.y, max_scroll))
 
     sound.update_music(state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
-
+    discord_rpc.update(state)
     if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
         update_logic(delta_frames * state.game_speed)
 
@@ -1204,8 +1206,5 @@ while running:
     ui.set_hand_cursor(any_hover_interactive())
     end_frame()
 
+discord_rpc.close()
 pygame.quit()
-
-
-
-
