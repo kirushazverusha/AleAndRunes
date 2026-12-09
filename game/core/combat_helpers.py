@@ -13,10 +13,13 @@ from game.towers.runes import get_recipe_cells
 from game.towers.projectiles import find_target
 from game.media.floating_text import FloatingText
 
-def damage_callback(state, damage, source_type, source_key, target=None, source_cell=None, shown_damage=None):
+def damage_callback(state, damage, source_type, source_key, target=None, source_cell=None, shown_damage=None,
+                    hit_callback=None):
     """Единая точка учёта урона снарядов и периодического урона."""
     state.total_damage += damage
     record_damage(state, damage, source_type, source_key, source_cell, target)
+    if hit_callback is not None:
+        hit_callback(target, damage, "projectile")
 
     if target is not None:
         if source_type == "rune":
@@ -29,7 +32,7 @@ def damage_callback(state, damage, source_type, source_key, target=None, source_
 
 
 def splash_callback(state, x, y, radius_cells, damage, recipe_key, exclude,
-                    damage_school="physical", source_cell=None):
+                    damage_school="physical", source_cell=None, hit_callback=None):
     """Сплэш-урон рецептов по площади."""
     radius_px = radius_cells * CELL
     recipe = RECIPES.get(recipe_key, {})
@@ -47,6 +50,8 @@ def splash_callback(state, x, y, radius_cells, damage, recipe_key, exclude,
             dealt = e.take_damage(damage * 0.5, damage_school, delivery="splash")
             state.total_damage += dealt
             record_damage(state, dealt, "recipe", recipe_key, source_cell, e)
+            if hit_callback is not None:
+                hit_callback(e, dealt, "splash")
             if e.hp <= 0:
                 e.alive = False
 

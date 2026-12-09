@@ -28,7 +28,8 @@ class SoundTests(unittest.TestCase):
             self.sound = self.module.SoundManager()
 
     def test_unique_voices_and_assets(self):
-        voices = list(self.module.RUNE_VOICES.values()) + list(self.module.RECIPES)
+        voices = list(self.module.RUNE_VOICES.values()) + [
+            key for key in self.module.RECIPES if key not in self.module.SILENT_RECIPES]
         self.assertEqual(len(voices), len(set(voices)))
         contents = set()
         for voice in voices:
@@ -49,9 +50,18 @@ class SoundTests(unittest.TestCase):
             with wave.open(str(file)) as audio:
                 self.assertEqual(audio.getnchannels(), 2)
                 self.assertEqual(audio.getsampwidth(), 2)
-                self.assertEqual(audio.getframerate(), 32000)
+                self.assertEqual(audio.getframerate(), 48000 if name == 'menu_theme' else 32000)
                 self.assertGreater(audio.getnframes() / audio.getframerate(), 40)
         self.assertEqual(len(contents), len(files))
+
+    def test_new_recipes_are_silent_even_when_they_stun(self):
+        self.sound.play = Mock()
+        for key in self.module.SILENT_RECIPES:
+            self.sound.play_attack('recipe', key, 0)
+            self.sound.play_impact(SimpleNamespace(source_type='recipe', source_key=key), True, True)
+            self.assertNotIn('attack_' + key, self.sound.sounds)
+            self.assertNotIn('impact_' + key, self.sound.sounds)
+        self.sound.play.assert_not_called()
 
     def test_playlist_crossfade_and_mute(self):
         self.sound.update_music('battle')
@@ -89,6 +99,15 @@ class SoundTests(unittest.TestCase):
         self.sound.play('attack_uruz', 100)
         effect.play.assert_called_once()
 
+    def test_effect_is_dropped_when_no_mixer_channel_is_free(self):
+        effect = Mock()
+        self.sound.sounds['attack_uruz'] = effect
+        self.sound.effect_channels = [Mock()]
+        self.sound.effect_channels[0].get_busy.return_value = True
+        self.sound.play('attack_uruz', 0)
+        effect.play.assert_not_called()
+        self.assertEqual(self.sound.last_played['attack_uruz'], -130)
+
     def test_enemy_reaction_is_sparse_and_family_specific(self):
         self.sound.play = Mock()
         enemy = SimpleNamespace(type_key='wolf', max_hp=100, hp=80)
@@ -114,27 +133,19 @@ class SoundTests(unittest.TestCase):
         channel = self.sound.aura_channels['isa']
         self.now = 125
         self.sound.update_auras({('rune', 'Иса')})
-        self.assertEqual(self.sound.aura_levels['isa'], 0.5)
-        channel.play.assert_called_once()
+        self.assertEqual(self.sound.aura_levels['isa'], 0)
+        channel.play.assert_not_called()
         self.now = 250
         self.sound.update_auras({('rune', 'Иса')})
-        channel.play.assert_called_once()
-        self.assertEqual(self.sound.aura_levels['isa'], 1)
+        channel.play.assert_not_called()
+        self.assertEqual(self.sound.aura_levels['isa'], 0)
         self.now = 375
         self.sound.update_auras(set())
-        self.assertEqual(self.sound.aura_levels['isa'], 0.5)
+        self.assertEqual(self.sound.aura_levels['isa'], 0)
         self.now = 500
         self.sound.update_auras(set())
         self.assertEqual(self.sound.aura_levels['isa'], 0)
         channel.stop.assert_called()
-        self.sound.toggle()
-        self.now = 750
-        self.sound.update_auras({('rune', 'Иса')})
-        self.assertEqual(self.sound.aura_levels['isa'], 0)
-        self.sound.toggle()
-        self.now = 1000
-        self.sound.update_auras({('rune', 'Иса')})
-        self.assertEqual(channel.play.call_count, 2)
 
     def test_all_loaded_audio_exists_and_sowilo_is_short(self):
         for name in self.sound.volumes:

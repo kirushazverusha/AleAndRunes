@@ -34,6 +34,16 @@ class AttackEventTests(unittest.TestCase):
     def projectile(self, key):
         return self.projectiles.Projectile(0, 0, self.enemy, (255, 255, 255), 10, 'recipe', key)
 
+    def test_audio_callback_preserves_critical_damage_and_armor_piercing(self):
+        stats = {'effect': ['crit', 'armor_pierce'], 'crit_chance': 1,
+                 'crit_mult': 2, 'armor_pierce': 0.5}
+        projectile = self.projectiles.Projectile(100, 0, self.enemy, (255, 255, 255),
+                                                10, 'recipe', 'gungnir', combat_stats=stats)
+        self.enemy.take_damage = Mock(return_value=20)
+        projectile.update(1, [], Mock(), Mock(), hit_callback=self.hit)
+        self.enemy.take_damage.assert_called_once_with(20, 'physical', delivery='projectile', armor_pierce=0.5)
+        self.hit.assert_called_once_with(projectile, False, False)
+
     def test_impact_only_when_projectile_reaches_target(self):
         projectile = self.projectile('stonebreaker')
         projectile.update(1, [], Mock(), Mock(), hit_callback=self.hit)
@@ -64,14 +74,15 @@ class AttackEventTests(unittest.TestCase):
             self.enemy.apply_stun = lambda duration: None if immune else setattr(self.enemy, 'stun_timer', duration)
             projectile = self.projectile('gridrvel')
             projectile.x = 100
-            projectile.update(1, [], Mock(), Mock(), hit_callback=self.hit)
+            with patch.object(self.effects.random, 'random', return_value=0):
+                projectile.update(1, [], Mock(), Mock(), hit_callback=self.hit)
             self.hit.assert_called_with(projectile, False, not immune)
 
     def test_mark_confirmation_is_not_repeated_by_aura_refresh(self):
         recipe = {'attack_mode': 'aura', 'effect': 'mark', 'range': 2, 'damage': 0}
         for _ in range(3):
-            self.effects.on_tower_aura_tick(100, 0, recipe, 'rune_mark', [self.enemy],
-                                            Mock(), 1, effect_callback=self.hit)
+            self.effects.process_aura_tick(100, 0, 'recipe', 'rune_mark', None, recipe,
+                                          [self.enemy], Mock(), 1, effect_callback=self.hit)
         self.hit.assert_called_once_with('mark')
 
 

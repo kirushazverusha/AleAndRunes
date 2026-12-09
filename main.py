@@ -340,7 +340,7 @@ def update_logic(gs=None):
                 tower_cx, tower_cy, source_type, source_key, (gx, gy),
                 combat_stats, state.enemies,
                 lambda d, st, sk, tgt=None, sc=None: aura_damage_callback(state, d, st, sk, tgt, sc),
-                gs, effect_callback=lambda effect: sound.play("effect_" + effect, pygame.time.get_ticks())
+                gs
             )
             continue
 
@@ -384,8 +384,10 @@ def update_logic(gs=None):
     for p in state.projectiles[:]:
         if not p.update(
             gs, state.enemies,
-            lambda d, st, sk, tgt=None, sc=None: damage_callback(state, d, st, sk, tgt, sc),
-            lambda x, y, r, d, rk, ex, ds="physical", sc=None: splash_callback(state, x, y, r, d, rk, ex, ds, sc),
+            lambda d, st, sk, tgt=None, sc=None: damage_callback(
+                state, d, st, sk, tgt, sc, hit_callback=sound.play_enemy_hit),
+            lambda x, y, r, d, rk, ex, ds="physical", sc=None: splash_callback(
+                state, x, y, r, d, rk, ex, ds, sc, hit_callback=sound.play_enemy_hit),
             state.lightning_effects, hit_callback=sound.play_impact
         ):
             state.projectiles.remove(p)
@@ -518,15 +520,19 @@ while running:
             state.volume_drag = None
             save.save_game(save_data)
         elif event.type == pygame.MOUSEWHEEL:
-            if state.dmg_panel_open and PANEL_RECT.collidepoint(pygame.mouse.get_pos()):
+            # Панель урона (Q): если открыта и курсор над ней — крутим её список
+            if (state.game_mode == MODE_RECIPES
+                    and ui.RECIPE_BOOK_LIST_RECT.collidepoint(pygame.mouse.get_pos())):
+                state.recipe_book_scroll = max(
+                    0, min(state.recipe_book_scroll - event.y,
+                           ui.get_recipe_book_scroll_max())
+                )
+            elif state.dmg_panel_open and PANEL_RECT.collidepoint(pygame.mouse.get_pos()):
                 state.dmg_panel_scroll = max(0, state.dmg_panel_scroll - event.y * 30)
             elif state.debug_open:
                 mx, my = pygame.mouse.get_pos()
                 if pygame.Rect(DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H).collidepoint((mx, my)):
                     state.debug_scroll = max(0, state.debug_scroll - event.y * 30)
-            elif state.game_mode == MODE_RECIPES:
-                max_scroll = ui.get_recipes_max_scroll()
-                state.recipes_scroll = max(0, min(state.recipes_scroll - event.y * 45, max_scroll))
             elif state.game_mode == MODE_BESTIARY:
                 max_scroll = menu_screens.get_bestiary_max_scroll(state.bestiary_tab)
                 state.bestiary_scroll = max(0, min(state.bestiary_scroll - event.y * 45, max_scroll))
@@ -663,7 +669,10 @@ while running:
     elif mode == MODE_PAUSE:
         state.hovered_menu_button = ui.draw_pause_menu(screen)
     elif mode == MODE_RECIPES:
-        ui.draw_recipes_overlay(screen, state.hand_runes, state.placed_runes, get_recipe_cells, state.recipes_scroll)
+        ui.draw_recipes_overlay(
+            screen, state.hand_runes, state.placed_runes, get_recipe_cells,
+            state.recipe_book_selected, state.recipe_book_scroll
+        )
     elif mode == MODE_WIN:
         state.hovered_end_button = ui.draw_end_screen(
             screen, True, state.wave_number, MAX_WAVES,

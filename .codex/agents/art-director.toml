@@ -6,7 +6,7 @@ Owns the Nordic Dark Fantasy visual identity.
 Reviews visual concepts, references, palettes
 and consistency of game assets.
 """
-
+model = "gpt-6.1-terra"
 sandbox_mode = "read-only"
 
 developer_instructions = """

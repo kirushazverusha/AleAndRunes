@@ -104,6 +104,9 @@ class GameState:
     info_panel_open: bool = False
     info_cell: Any = None
 
+    recipe_book_selected: str = "mjoelnir"
+    recipe_book_scroll: int = 0
+
     settings_from: str = "menu"
     volume_drag: Any = None
     resolution_open: bool = False
@@ -112,7 +115,6 @@ class GameState:
     bestiary_tab: str = "monsters"
     bestiary_selected: Any = None
     bestiary_scroll: int = 0
-    recipes_scroll: int = 0
 
 
     debug_menu_open: bool = False

@@ -5,6 +5,7 @@ const path = require('path');
 const assert = require('assert');
 const rate = 32000;
 let seed = 41;
+const targetVoices = process.argv.includes('--targets-only') ? new Set(['sowilo', 'gridrvel', 'plasma']) : null;
 const noise = () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 2147483648) - 1;
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 const canvas = seconds => [new Float32Array(Math.ceil(seconds * rate)), new Float32Array(Math.ceil(seconds * rate))];
@@ -126,7 +127,55 @@ function frostArc(out, start, gain, pan) {
   impact(out, start + duration * 0.58, 0.16, 1450 + Math.abs(noise()) * 500, gain * 0.34, 'ice', pan);
 }
 
+function sweep(out, start, duration, from, to, gain, pan = 0, wobble = 0) {
+  const samples = new Float32Array(Math.ceil(duration * rate));
+  let phase = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate;
+    const p = Math.min(1, t / duration);
+    const frequency = from + (to - from) * p + wobble * Math.sin(p * Math.PI * 4);
+    phase += 2 * Math.PI * frequency / rate;
+    samples[i] = Math.sin(phase) * Math.sin(Math.PI * p) ** 0.7 * gain;
+  }
+  mix(out, samples, Math.round(start * rate), pan);
+}
+
+function electricOrb(out, start, duration, gain, pan = 0) {
+  sweep(out, start, duration, 260, 1250, gain, pan, 90);
+  for (let i = 0; i < 4; i++) {
+    const at = start + 0.025 + i * duration * 0.18;
+    impact(out, at, 0.035, 1500 + i * 230, gain * 0.20, 'metal', pan + (i % 2 ? 0.12 : -0.12));
+  }
+}
+
+function nimbleDart(out, start, gain, pan = 0) {
+  sweep(out, start, 0.12, 720, 2100, gain, pan, 45);
+  note(out, start + 0.018, 0.10, 91, gain * 0.22, 'bell', pan);
+}
+
+// Subdued organic attack layers for the Nordic material palette.
+function sowiloArc(out, start, gain, pan = 0) {
+  texture(out, start, 0.11, gain * 0.20, 900, pan, false);
+  impact(out, start + 0.012, 0.10, 235, gain * 0.16, 'wood', pan);
+  note(out, start + 0.018, 0.10, 52, gain * 0.035, 'strings', pan * -0.5);
+}
+
+// Gridrvel is a physical Algiz tower: grounded wood, stone and iron with no tonal ring.
+function gridrvelBolt(out, start, gain, pan = 0) {
+  impact(out, start, 0.13, 105, gain * 0.22, 'wood', pan - 0.05);
+  impact(out, start + 0.025, 0.11, 180, gain * 0.14, 'stone', pan + 0.06);
+  texture(out, start + 0.01, 0.11, gain * 0.08, 520, pan * -0.4, false);
+}
+
+function hammerDrop(out, gain) {
+  sweep(out, 0, 0.27, 250, 58, gain * 0.52, -0.08, 12);
+  impact(out, 0.20, 0.30, 78, gain * 0.78, 'stone', 0.04);
+  impact(out, 0.215, 0.18, 620, gain * 0.18, 'metal', 0.10);
+}
+
 function write(file, out, room = 0.18, target = 0.65, loop = false) {
+  if (targetVoices && !['sounds/attack_sowilo.wav', 'sounds/impact_sowilo.wav',
+    'sounds/attack_gridrvel.wav', 'sounds/impact_gridrvel.wav'].includes(file)) return;
   // Crossed early reflections and a diffuse tail give stereo depth without hard echoes.
   const dry = out.map(channel => channel.slice());
   for (const [delay, level] of [[0.037, 0.45], [0.061, 0.34], [0.113, 0.27], [0.179, 0.19], [0.293, 0.13], [0.431, 0.08]]) {
@@ -235,12 +284,11 @@ function theme(name, variant, boss = false, menu = false) {
   }
   write('music/' + name + '.wav', out, 0.65, 0.60);
 }
-if (!process.argv.includes('--sfx-only')) {
+// Music is maintained by tools/generate_music_review.js; keep this SFX generator
+// from silently replacing the installed long-form tracks.
+if (process.argv.includes('--legacy-music') && !process.argv.includes('--sfx-only')) {
   if (!process.argv.includes('--combat-only')) theme('menu_theme', 0, false, true);
-  theme('battle_theme', 0);
-  theme('battle_theme_2', 1);
-  theme('battle_theme_3', 2);
-  theme('boss_theme', 2, true);
+  theme('battle_theme', 0); theme('battle_theme_2', 1); theme('battle_theme_3', 2); theme('boss_theme', 2, true);
 }
 
 // The launch contains air/charge; material destruction belongs to the impact.
@@ -261,11 +309,11 @@ function poison(out, deep) {
 const impacts = {
   uruz(out) { impact(out, 0, 0.35, 115, 0.30, 'stone'); },
   eihwaz(out) { poison(out, false); },
-  sowilo(out) { impact(out, 0, 0.11, 240, 0.11, 'wood'); texture(out, 0, 0.07, 0.06, 1700); },
-  mjoelnir(out) { texture(out, 0, 0.09, 0.28, 3300); impact(out, 0.012, 0.25, 180, 0.24, 'drum'); impact(out, 0.04, 0.55, 60, 0.14, 'drum'); },
+  sowilo(out) { impact(out, 0, 0.11, 210, 0.12, 'wood'); texture(out, 0.018, 0.08, 0.025, 850, -0.08); },
+  mjoelnir(out) { hammerDrop(out, 0.30); },
   jormungandr(out) { poison(out, true); },
-  gridrvel(out) { note(out, 0, 0.12, 49, 0.08, 'strings'); impact(out, 0.02, 0.28, 240, 0.18, 'wood'); impact(out, 0.025, 0.22, 520, 0.05, 'metal'); },
-  plasma(out) { texture(out, 0, 0.24, 0.28, 2800); note(out, 0, 0.15, 57, 0.10, 'bell'); impact(out, 0.01, 0.3, 840, 0.06, 'ice'); },
+  gridrvel(out) { impact(out, 0, 0.20, 100, 0.16, 'wood', -0.04); impact(out, 0.018, 0.16, 175, 0.09, 'stone', 0.08); texture(out, 0.03, 0.10, 0.025, 600, -0.10); },
+  plasma(out) { electricOrb(out, 0, 0.20, 0.30, 0); texture(out, 0.04, 0.12, 0.10, 4200, 0.15); },
   ice_hammer(out) { impact(out, 0, 0.7, 72, 0.30, 'stone'); for (let i = 0; i < 4; i++) impact(out, 0.01 + i * 0.018, 0.55, 1700 + i * 237, 0.08, 'ice', (i - 1.5) / 5); },
   squall(out) { texture(out, 0, 0.24, 0.28, 2200); texture(out, 0.015, 0.12, 0.16, 5000, 0.15); impact(out, 0.05, 0.12, 150, 0.07, 'drum'); },
   stonebreaker(out) { impact(out, 0, 0.8, 61, 0.32, 'stone'); for (let i = 0; i < 5; i++) impact(out, 0.02 + i * 0.04, 0.25, 220 + i * 72, 0.10, 'stone', Math.sin(i) * 0.35); },
@@ -295,12 +343,30 @@ if (!process.argv.includes('--combat-only')) {
     write('sounds/' + name + '.wav', out, 0.24, 0.58);
   }
   for (const [voice, [duration, cutoff, gain]] of Object.entries(launches)) {
+    if (targetVoices && !targetVoices.has(voice)) continue;
+    const selectedPreview = { sowilo: '01_soft_click', gridrvel: '03_low_pulse', plasma: '20_clean_knock' }[voice];
+    if (selectedPreview) {
+      // The selected demo contains 0.14 s attack, 0.10 s silence, then 0.20 s impact.
+      const preview = fs.readFileSync(path.join(__dirname, '..', 'assets', 'sounds', 'attack_pairs', selectedPreview + '.wav'));
+      assert(preview.toString('ascii', 0, 4) === 'RIFF' && preview.readUInt32LE(24) === rate);
+      for (const [kind, start, frames] of [['attack', 0, 4480], ['impact', 7680, voice === 'sowilo' ? 5120 : 6400]]) {
+        const wav = Buffer.concat([preview.subarray(0, 44), preview.subarray(44 + start * 4, 44 + (start + frames) * 4)]);
+        wav.writeUInt32LE(wav.length - 8, 4);
+        wav.writeUInt32LE(frames * 4, 40);
+        fs.writeFileSync(path.join(__dirname, '..', 'assets', 'sounds', kind + '_' + voice + '.wav'), wav);
+      }
+      continue;
+    }
     seed = [...voice].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 41);
     const out = canvas(duration);
-    texture(out, 0, duration * 0.85, gain, cutoff, 0, true);
-    if (voice === 'sowilo') impact(out, 0.015, 0.07, 430, 0.06, 'wood');
+    if (voice === 'plasma') electricOrb(out, 0, duration * 0.82, gain * 0.72, 0);
+    else if (voice === 'sowilo') sowiloArc(out, 0, gain, 0);
+    else if (voice === 'gridrvel') gridrvelBolt(out, 0, gain, 0);
+    else texture(out, 0, duration * 0.85, gain, cutoff, 0, true);
     write('sounds/attack_' + voice + '.wav', out, 0.08, 0.42);
-    const hit = canvas(voice === 'sowilo' ? 0.16 : 1.1);
+    // Keep the useful transient and release, without reserving a mixer channel
+    // for a mostly silent tail during dense combat.
+    const hit = canvas(voice === 'sowilo' ? 0.12 : voice === 'gridrvel' ? 0.44 : 0.72);
     impacts[voice](hit);
     write('sounds/impact_' + voice + '.wav', hit, 0.20, 0.55);
   }
