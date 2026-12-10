@@ -70,32 +70,6 @@ def apply_bonuses_to_state(state, save_data):
     if DEBUG:
         print(f"Бонусы применены: {bonuses}")
 
-
-# ---------- НАЧИСЛЕНИЕ СЕРЕБРА ЗА ЗАБЕГ ----------
-def calculate_silver_for_run(state):
-    """
-    Считает, сколько Серебра игрок заработал за забег.
-    Возвращает число.
-    """
-    # --- 1. Серебро за пройденные волны ---
-    # Если волна 5 — значит пройдено 4 волны (текущая ещё идёт)
-    # Если победа (10/10) — все 10 пройдены
-    waves_passed = state["wave_number"]                # пройдено волн
-    silver_waves = waves_passed * SILVER_PER_WAVE      # 10 за каждую
-
-    # --- 2. Бонус за победу/поражение ---
-    silver_bonus = 0
-    if state["game_mode"] == "win":                    # если победа
-        silver_bonus = SILVER_WIN_BONUS                # +50
-    elif state["game_mode"] == "lose":                 # если поражение
-        silver_bonus = SILVER_LOSE_BONUS               # +0 (пока)
-
-    # --- 3. Итого ---
-    total = silver_waves + silver_bonus
-
-    return total
-
-
 # ---------- НАЧИСЛЕНИЕ ПОСЛЕ ЗАБЕГА ----------
 def reward_after_run(state, save_data, won):
     """

@@ -1245,34 +1245,6 @@ def draw_tavern_flash(screen, intensity):
     pygame.draw.circle(screen, (255, 90, 60),
                        (int(tx), int(ty)), int(CELL * (0.6 + 0.5 * (1 - intensity))), 3)
 
-
-def draw_wave_log(screen, entries):
-    """Итоги последних волн — слева сверху поля."""
-    if not entries:
-        return
-    y = FIELD_Y + 8
-    for line in entries[-4:]:
-        s = font_small.render(line, True, (200, 210, 230))
-        bg = pygame.Surface((s.get_width() + 10, 20), pygame.SRCALPHA)
-        bg.fill((10, 12, 22, 140))
-        screen.blit(bg, (FIELD_X + 6, y - 3))
-        screen.blit(s, (FIELD_X + 11, y))
-        y += 22
-
-
-def draw_next_wave_banner(screen, text):
-    """«Далее: 8 драугров, 4 волка» — под HUD, над рукой."""
-    if not text:
-        return
-    s = font_small.render(f"Далее: {text}", True, (255, 220, 100))
-    bg = pygame.Surface((s.get_width() + 16, 24), pygame.SRCALPHA)
-    bg.fill((15, 18, 30, 180))
-    bx = HAND_X + (HAND_W - bg.get_width()) // 2
-    if bx < 2:
-        bx = 2
-    screen.blit(bg, (bx, HUD_TOP + 10))
-    screen.blit(s, (bx + 8, HUD_TOP + 13))
-
 # ============================================================
 #  DEBUG-ПАНЕЛЬ (справа, поверх поля по кнопке D)
 # ============================================================

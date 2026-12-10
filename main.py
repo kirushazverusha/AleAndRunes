@@ -6,7 +6,6 @@
 import pygame
 import ctypes
 import math
-import random
 
 from game.core.config import (
     WIDTH, HEIGHT, CELL,
@@ -15,12 +14,13 @@ from game.core.config import (
     UI_Y, STATS_X, STATS_Y, STATS_W, STATS_H,
     DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H,
     TAVERN_X, TAVERN_Y, SPAWN_X, SPAWN_Y,
-    ENEMY_TYPES, CHECKPOINTS,
+    CHECKPOINTS,
     MODE_PLAYING, MODE_CARD_SELECT,
     MODE_PAUSE, MODE_WIN, MODE_LOSE,
     MODE_RECIPES, MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS,
     COLOR_BG,
 )
+
 from game.core.game_rules import (
     MAX_WAVES, SPAWN_INTERVAL, WAVE_SPAWN_INTERVALS,
     SPEED_LEVELS, TAVERN_DAMAGE_PER_ENEMY,
@@ -39,11 +39,9 @@ from game.core.combat_helpers import (
     damage_callback, splash_callback, aura_damage_callback,
     get_available_recipes, pick_target, get_aura_bonus, process_weather_tick,
 )
-
 from game.enemies.enemy import Enemy
 from game.enemies.enemy_abilities import get_tower_debuff_factor
 
-from game.waves.waves_setup import BOSS_TYPES, WAVE_CONFIG
 from game.waves.wave_manager import (
     is_path_valid, build_wave_queue, can_start_wave, create_recipe_tower, merge_rune_towers,
 )
@@ -52,15 +50,13 @@ from game.progression.cards_logic import show_cards, pick_card, should_show_card
 from game.progression import save, meta
 
 from game.media.sound import SoundManager
-from game.media.floating_text import FloatingText
 from game.media.discord_rpc import DiscordRPC
 
 from ui import ui, menu_screens
 from ui.field_renderer import draw_field
 
-from game.core.damage_stats import record_damage, get_aggregated_stats
+from game.core.damage_stats import get_aggregated_stats
 from ui.damage_panel import draw_damage_panel, handle_damage_panel_click, PANEL_RECT
-
 
 # ============================================================
 #  ИНИЦИАЛИЗАЦИЯ ОКНА И PYGAME
@@ -983,12 +979,6 @@ def update_logic(gs=None):
             if is_endless_mode():
                 save.update_endless_record(save_data, state.wave_number)
             sound.play("coin", pygame.time.get_ticks())
-            breached = state.wave_tavern_damage // TAVERN_DAMAGE_PER_ENEMY
-            killed = state.wave_total - breached
-            entry = f"Волна {state.wave_number}: убито {killed}/{state.wave_total}"
-            if breached:
-                entry += f", урон по таверне {state.wave_tavern_damage}"
-            state.wave_log = (state.wave_log + [entry])[-4:]
 
             w_cfg = WEATHER_EVENTS.get(state.active_weather, {})
             if state.tavern_regen > 0 and not w_cfg.get("disable_regen", False):

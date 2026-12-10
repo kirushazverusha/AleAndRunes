@@ -66,20 +66,6 @@ def get_rune_sprite(rune_name, size=None):
         return None
     return get_sprite(fname, size)
 
-
-# ============================================================
-#  СПРАЙТЫ ВРАГОВ
-#  Раньше эта логика дублировалась в enemies.py и main.py —
-#  теперь единственная точка правды здесь.
-# ============================================================
-ENEMY_SPRITE_FILES = {
-    "волк": "wolf.png",   "wolf": "wolf.png",
-    "босс": "boss.png",   "boss": "boss.png",
-    "драугр": "draugr.png", "draugr": "draugr.png",
-    "тролль": "troll.png",  "troll": "troll.png",
-    "дракон": "dragon.png", "dragon": "dragon.png",
-}
-
 # Авторские PNG из Canva. Они используются первыми; старые процедурные
 # спрайты остаются безопасным фолбэком для отсутствующих файлов.
 ENEMY_ASSET_FILES = {
@@ -711,18 +697,4 @@ def get_enemy_sprite(etype, size=None, animation="idle", frame=0, facing=-1):
             )
         return _cache[key]
 
-    fname = ENEMY_SPRITE_FILES.get(e)
-    if not fname:  # мягкий поиск: "босс Хель", "jotun dragon" и т. п.
-        if any(w in e for w in ("boss", "босс", "hel", "хель")):
-            fname = "boss.png"
-        elif any(w in e for w in ("wolf", "волк")):
-            fname = "wolf.png"
-        elif any(w in e for w in ("draugr", "драугр")):
-            fname = "draugr.png"
-        elif any(w in e for w in ("troll", "тролль")):
-            fname = "troll.png"
-        elif any(w in e for w in ("dragon", "дракон")):
-            fname = "dragon.png"
-    if not fname:
-        return None
-    return get_sprite(fname, size)
+    return None
