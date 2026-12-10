@@ -4,6 +4,7 @@
 # ============================================================
 
 import math
+import random
 from game.core.config import CELL
 
 
@@ -99,10 +100,11 @@ def _hit_poison(ctx):
         source_cell=ctx["source_cell"],
     )
 
-
 def _hit_stun(ctx):
-    ctx["target"].apply_stun(ctx["stats"].get("stun_duration", 60))
-
+    stats = ctx["stats"]
+    chance = stats.get("stun_chance", 1.0)
+    if chance >= 1.0 or random.random() < chance:
+        ctx["target"].apply_stun(stats.get("stun_duration", 60))
 
 def _hit_mark(ctx):
     stats = ctx["stats"]

@@ -10,7 +10,7 @@ from game.core.config import (
     CHECKPOINTS, ENEMY_TYPES,
 )
 from game.towers.towers_setup import RECIPES
-from game.waves.waves_setup import BOSS_TYPES, WAVE_CONFIG, ENDLESS_WAVE_SETTINGS
+from game.waves.waves_setup import BOSS_TYPES, WAVE_CONFIG, WAVE_STAGE_TEMPLATES, ENDLESS_WAVE_SETTINGS
 
 # ============================================================
 #  ПРОВЕРКА ПУТИ (BFS)
@@ -115,7 +115,33 @@ def build_wave_queue(wave_num, override_wave=None):
             random.shuffle(regular_enemies)
             return regular_enemies + bosses
 
-    # Если волны нет в WAVE_CONFIG — автоматически собираем пул из всех врагов ENEMY_TYPES
+    # Проверяем тематические шаблоны этапов (волны 11–40)
+    for stage in WAVE_STAGE_TEMPLATES:
+        lo, hi = stage["range"]
+        if lo <= wave_num <= hi:
+            theme = random.choice(stage["themes"])
+            weights_map = {
+                k: w for k, w in theme["weights"].items()
+                if k in ENEMY_TYPES and w > 0
+            }
+            if not weights_map:
+                break
+
+            count = stage.get("base_count", 12) + (wave_num - lo) * stage.get("count_per_wave", 1)
+            regular_enemies = random.choices(
+                list(weights_map.keys()),
+                weights=list(weights_map.values()),
+                k=count,
+            )
+
+            bosses = []
+            for btype, bcount in stage.get("milestone_bosses", {}).get(wave_num, {}).items():
+                if btype in ENEMY_TYPES:
+                    bosses.extend([btype] * bcount)
+
+            return regular_enemies + bosses
+
+    # Если волны нет в WAVE_CONFIG и шаблонах этапов — бесконечный режим (41+)
     count = ENDLESS_WAVE_SETTINGS.get("base_count", 10) + wave_num
     custom_weights = ENDLESS_WAVE_SETTINGS.get("weights", {})
     default_weight = ENDLESS_WAVE_SETTINGS.get("default_weight", 10)

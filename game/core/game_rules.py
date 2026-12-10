@@ -4,7 +4,7 @@
 # ============================================================
 
 # ---------- ВОЛНЫ И СКОРОСТЬ ----------
-MAX_WAVES = 10
+MAX_WAVES = 40
 SPAWN_INTERVAL = 60
 WAVE_SPAWN_INTERVALS = {2: 36, 4: 48, 6: 42, 10: 48}
 SPEED_LEVELS = [1.0, 2.0, 3.0, 5.0]
@@ -12,25 +12,29 @@ SPEED_LEVELS = [1.0, 2.0, 3.0, 5.0]
 # ---------- БАЗА МАТЧА И ТАВЕРНЫ ----------
 START_TAVERN_HP = 100
 MAX_TAVERN_HP_CAP = 999
-START_MAX_WALLS = 5
+START_MAX_WALLS = 4          # Единственная точка правки базового лимита стен за волну
 TAVERN_DAMAGE_PER_ENEMY = 10
 
 # ---------- ПРАВИЛА ПОСТРОЙКИ БАШЕН ----------
 STARTING_TOWERS_LIMIT = 1
+START_MAX_TOWERS = 16
 TARGET_MODES = ["Авто", "Ближайший", "Сильнейший"]
+
 
 # ---------- СКЕЙЛИНГ ВРАГОВ ПО ВОЛНАМ ----------
 ENEMY_HP_PER_WAVE = 0.04
 ENEMY_SPEED_PER_WAVE = 0.015
 
-# ---------- ШАНСЫ УРОВНЕЙ РУН ПО ВОЛНАМ ----------
+# ---------- ШАНСЫ УРОВНЕЙ РУН ПО ВОЛНАМ (рассчитано на 40 волн) ----------
 WAVE_LEVEL_CHANCES = {
-    (1, 1):   [(1, 100)],
-    (2, 3):   [(1, 98), (2, 2)],
-    (4, 5):   [(1, 85), (2, 14), (3, 1)],
-    (6, 7):   [(1, 65), (2, 28), (3, 7)],
-    (8, 9):   [(1, 35), (2, 45), (3, 17), (4, 3)],
-    (10, 99): [(2, 25), (3, 45), (4, 25), (5, 5)],
+    (1, 3):   [(1, 100)],
+    (4, 7):   [(1, 88), (2, 12)],
+    (8, 12):  [(1, 70), (2, 26), (3, 4)],
+    (13, 18): [(1, 48), (2, 38), (3, 12), (4, 2)],
+    (19, 24): [(1, 28), (2, 42), (3, 22), (4, 7), (5, 1)],
+    (25, 30): [(1, 14), (2, 34), (3, 34), (4, 14), (5, 4)],
+    (31, 35): [(1, 5),  (2, 22), (3, 40), (4, 24), (5, 9)],
+    (36, 999): [(2, 12), (3, 35), (4, 35), (5, 18)],
 }
 
 # ---------- АПГРЕЙДЫ ЛАВКИ И СЕРЕБРО ----------
@@ -40,9 +44,54 @@ UPGRADES = {
         "desc": "+20 к макс. HP таверны",
         "effect": "max_hp",
         "amount": 20,
-        "base_price": 100,
+        "base_price": 80,
         "max_level": 5,
         "icon": "🏠",
+    },
+    "ases_endurance": {
+        "name": "Стойкость Асов",
+        "desc": "+4 HP регена после волны",
+        "effect": "tavern_regen",
+        "amount": 4,
+        "base_price": 100,
+        "max_level": 5,
+        "icon": "🛡",
+    },
+    "ancestors_wrath": {
+        "name": "Ярость предков",
+        "desc": "+5% урона всем башням",
+        "effect": "damage_percent",
+        "amount": 5,
+        "base_price": 140,
+        "max_level": 5,
+        "icon": "⚔",
+    },
+    "rune_wisdom": {
+        "name": "Мудрость рун",
+        "desc": "+10% шанс рун выше уровнем",
+        "effect": "rune_luck",
+        "amount": 10,
+        "base_price": 180,
+        "max_level": 5,
+        "icon": "🔮",
+    },
+    "stone_masonry": {
+        "name": "Каменная кладка",
+        "desc": "+1 стена за волну",
+        "effect": "extra_walls",
+        "amount": 1,
+        "base_price": 220,
+        "max_level": 2,
+        "icon": "🧱",
+    },
+    "rune_bastion": {
+        "name": "Бастион рун",
+        "desc": "+1 к макс. башням на поле",
+        "effect": "extra_towers",
+        "amount": 1,
+        "base_price": 260,
+        "max_level": 2,
+        "icon": "🗼",
     },
     "rich_hand": {
         "name": "Богатая рука",
@@ -53,37 +102,11 @@ UPGRADES = {
         "max_level": 3,
         "icon": "✋",
     },
-    "ancestors_wrath": {
-        "name": "Ярость предков",
-        "desc": "+5% урона всем башням",
-        "effect": "damage_percent",
-        "amount": 5,
-        "base_price": 200,
-        "max_level": 5,
-        "icon": "⚔",
-    },
-    "ases_endurance": {
-        "name": "Стойкость Асов",
-        "desc": "+5 HP регена после волны",
-        "effect": "tavern_regen",
-        "amount": 5,
-        "base_price": 150,
-        "max_level": 5,
-        "icon": "🛡",
-    },
-    "rune_wisdom": {
-        "name": "Мудрость рун",
-        "desc": "+10% шанс рун выше уровнем",
-        "effect": "rune_luck",
-        "amount": 10,
-        "base_price": 250,
-        "max_level": 5,
-        "icon": "🔮",
-    },
 }
 
-SILVER_PER_WAVE = 10
-SILVER_WIN_BONUS = 50
+
+SILVER_PER_WAVE = 5
+SILVER_WIN_BONUS = 80
 SILVER_LOSE_BONUS = 0
 
 # ---------- РЕЖИМЫ СЛОЖНОСТИ ----------

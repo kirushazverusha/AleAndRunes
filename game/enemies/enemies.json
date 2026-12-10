@@ -1,7 +1,7 @@
 {
     "jotun": {
     "name": "Йотун",
-    "hp": 360,
+    "hp": 340,
     "speed": 0.75,
     "reward": 100,
     "radius": 22,
@@ -101,7 +101,7 @@
   },
   "aptergang": {
     "name": "Аптерганг",
-    "hp": 75,
+    "hp": 65,
     "speed": 1.1,
     "reward": 8,
     "radius": 14,
@@ -128,8 +128,8 @@
   },
   "warg": {
     "name": "Варг",
-    "hp": 95,
-    "speed": 1.75,
+    "hp": 85,
+    "speed": 1.65,
     "reward": 10,
     "radius": 14,
     "color":[150, 30, 30],
@@ -154,7 +154,7 @@
   },
   "lindworm": {
     "name": "Линдворм",
-    "hp": 350,
+    "hp": 310,
     "speed": 0.85,
     "reward": 35,
     "radius": 20,

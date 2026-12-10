@@ -61,6 +61,12 @@ def apply_bonuses_to_state(state, save_data):
     if bonuses["tavern_regen"] > 0:
         state["tavern_regen"] += bonuses["tavern_regen"]
 
+    # --- 4.1. Дополнительные стены и башни на поле ---
+    if bonuses.get("extra_walls", 0) > 0:
+        state["max_walls"] += bonuses["extra_walls"]
+    if bonuses.get("extra_towers", 0) > 0:
+        state["max_towers"] += bonuses["extra_towers"]
+
     # --- 5. Удача на руны ---
     # (обрабатывается при генерации руки в runes)
 

@@ -14,9 +14,8 @@ def _card_delta(st, key, requested, cap):
     bonuses[key] = current + delta
     return delta
 
-
-def apply_damage_boost(st, amount=3):
-    delta = _card_delta(st, "damage_percent", amount, 15)
+def apply_damage_boost(st, amount=5):
+    delta = _card_delta(st, "damage_percent", amount, 30)
     # Усиливаем руны
     for rune_type in st["rune_stats"]:
         for lvl in st["rune_stats"][rune_type]:
@@ -32,8 +31,8 @@ def apply_damage_boost(st, amount=3):
                 )
 
 
-def apply_range_boost(st, amount=0.2):
-    delta = _card_delta(st, "range", amount, 0.6)
+def apply_range_boost(st, amount=0.25):
+    delta = _card_delta(st, "range", amount, 1.0)
     for rune_type in st["rune_stats"]:
         for lvl in st["rune_stats"][rune_type]:
             stats = st["rune_stats"][rune_type][lvl]
@@ -44,8 +43,8 @@ def apply_range_boost(st, amount=0.2):
             recipe["range"] += delta
 
 
-def apply_speed_boost(st, amount=4):
-    delta = _card_delta(st, "speed_percent", amount, 20)
+def apply_speed_boost(st, amount=6):
+    delta = _card_delta(st, "speed_percent", amount, 30)
     multiplier = 1 + delta / 100
     for rune_type in st["rune_stats"]:
         for lvl in st["rune_stats"][rune_type]:
@@ -57,17 +56,17 @@ def apply_speed_boost(st, amount=4):
             recipe["attack_speed"] *= multiplier
 
 
-def apply_tavern_heal(st, amount=15):
+def apply_tavern_heal(st, amount=25):
     st["tavern_hp"] = min(st["max_tavern_hp"], st["tavern_hp"] + amount)
 
 
-def apply_tavern_regen(st, amount=2):
-    delta = _card_delta(st, "tavern_regen", amount, 6)
+def apply_tavern_regen(st, amount=3):
+    delta = _card_delta(st, "tavern_regen", amount, 12)
     st["tavern_regen"] += delta
 
 
-def apply_max_hp(st, amount=10):
-    delta = _card_delta(st, "max_hp", amount, 30)
+def apply_max_hp(st, amount=15):
+    delta = _card_delta(st, "max_hp", amount, 60)
     st["max_tavern_hp"] = min(999, st["max_tavern_hp"] + delta)
     st["tavern_hp"] += delta
 def apply_declarative_card(st, spec):
@@ -190,12 +189,12 @@ def apply_thunder_hammer(st, amount=0.5):
 # Формат: (название, описание, обработчик, тип_действия, значение, редкость)
 CARDS_POOL = [
     # --- Обычные дары ---
-    ("Ярость Уруза",       "+3% урона всем башням (лимит +15%)",          apply_damage_boost,      "permanent", 3,    "common"),
-    ("Взор Хеймдалля",     "+0.2 к радиусу башен (лимит +0.6)",          apply_range_boost,       "permanent", 0.2,  "common"),
-    ("Скорость Совело",    "+4% к скорости атаки (лимит +20%)",          apply_speed_boost,       "permanent", 4,    "common"),
-    ("Милость Фрейи",      "+15 HP таверны",                            apply_tavern_heal,       "instant",   15,   "common"),
-    ("Стойкость Асов",     "+2 HP регена после волны (лимит +6)",         apply_tavern_regen,      "permanent", 2,    "common"),
-    ("Щит Валгаллы",       "+10 к макс. HP таверны (лимит +30)",         apply_max_hp,            "permanent", 10,   "common"),
+    ("Ярость Уруза",       "+5% урона всем башням (лимит +30%)",          apply_damage_boost,      "permanent", 5,    "common"),
+    ("Взор Хеймдалля",     "+0.25 к радиусу башен (лимит +1.0)",         apply_range_boost,       "permanent", 0.25, "common"),
+    ("Скорость Совело",    "+6% к скорости атаки (лимит +30%)",          apply_speed_boost,       "permanent", 6,    "common"),
+    ("Милость Фрейи",      "+25 HP таверны",                            apply_tavern_heal,       "instant",   25,   "common"),
+    ("Стойкость Асов",     "+3 HP регена после волны (лимит +12)",        apply_tavern_regen,      "permanent", 3,    "common"),
+    ("Щит Валгаллы",       "+15 к макс. HP таверны (лимит +60)",         apply_max_hp,            "permanent", 15,   "common"),
 
     # --- Редкие дары (без увеличения лимитов стен, башен и размера руки) ---
     ("Кузница Брока",      "Повышает уровень всех рун на поле на +1",    apply_brokkr_forge,      "instant",   1,    "rare"),
@@ -212,7 +211,7 @@ CARDS_POOL = [
 
 RARE_CARD_CHANCE = 0.22  # 22% шанс на каждый слот при выборе дара
 def show_cards(st):
-    from game.core.pantheon import PATRON_GODS
+    from game.progression.pantheon import PATRON_GODS
     god_cfg = PATRON_GODS.get(getattr(st, "patron_god", "none"), {})
     rare_chance = RARE_CARD_CHANCE + god_cfg.get("rare_card_bonus", 0.0)
 

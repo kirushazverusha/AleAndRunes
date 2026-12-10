@@ -204,6 +204,8 @@ def get_upgrade_bonuses(data):
         "damage_percent": 0,    # +% урона
         "tavern_regen": 0,      # +реген
         "rune_luck": 0,         # +% шанс высокого уровня
+        "extra_walls": 0,       # +стен за волну
+        "extra_towers": 0,      # +макс. башен на поле
     }
 
     # Проходим по всем апгрейдам

@@ -7,15 +7,14 @@ import math
 import random
 from game.core.config import CELL, FIELD_X, FIELD_Y
 from game.core.damage_stats import record_damage
-from game.core.pantheon import WEATHER_EVENTS
+from game.progression.pantheon import WEATHER_EVENTS
 from game.towers.towers_setup import RECIPES
 from game.towers.runes import get_recipe_cells
 from game.towers.projectiles import find_target
 from game.media.floating_text import FloatingText
 
-
-def damage_callback(state, damage, source_type, source_key, target=None, source_cell=None):
-    """Единая точка учёта урона снарядов."""
+def damage_callback(state, damage, source_type, source_key, target=None, source_cell=None, shown_damage=None):
+    """Единая точка учёта урона снарядов и периодического урона."""
     state.total_damage += damage
     record_damage(state, damage, source_type, source_key, source_cell, target)
 
@@ -25,7 +24,8 @@ def damage_callback(state, damage, source_type, source_key, target=None, source_
                     (120, 180, 240) if source_key == "Иса" else (255, 255, 255)
         else:
             color = (255, 220, 100)
-        state.floating_texts.append(FloatingText(target.x, target.y - 20, str(int(damage)), color))
+        val = int(shown_damage) if shown_damage is not None else max(1, int(round(damage)))
+        state.floating_texts.append(FloatingText(target.x, target.y - 20, str(val), color))
 
 
 def splash_callback(state, x, y, radius_cells, damage, recipe_key, exclude,

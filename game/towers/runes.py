@@ -85,29 +85,47 @@ def random_level(wave_num, luck_bonus=0):
 
     # На всякий случай — 1
     return 1
-
-
 # ---------- ГЕНЕРАЦИЯ РУКИ ----------
-def generate_hand(wave_num, extra_runes=0, luck_bonus=0):
+BASE_HAND_SIZE = 5
+
+def generate_hand(wave_num, extra_runes=0, luck_bonus=0, placed_runes=None):
     """
-    Создаёт руку: сначала гарантированно по одной руне каждого типа,
-    остальные слоты — случайные. Уровни — по шансам волны.
+    Создаёт руку размера (BASE_HAND_SIZE + extra_runes).
+    Работает корректно при любом количестве Т1-рун (5, 8, 12+):
+    - если Т1-рун <= размера руки — гарантирует по одной каждого типа;
+    - если Т1-рун > размера руки — выбирает уникальные типы с повышенным весом
+      для рун, уже стоящих на поле (помогает собирать рецепты и слияния).
     """
     rune_names = list(RUNE_COLORS.keys())
+    hand_size = max(1, BASE_HAND_SIZE + extra_runes)
     hand = []
 
-    # Гарантия разнообразия: по одной руне каждого типа
-    for rtype in rune_names:
-        lvl = random_level(max(1, wave_num), luck_bonus)
-        hand.append({"type": rtype, "level": lvl})
+    if len(rune_names) <= hand_size:
+        for rtype in rune_names:
+            lvl = random_level(max(1, wave_num), luck_bonus)
+            hand.append({"type": rtype, "level": lvl})
 
-    # Дополнительные руны (от апгрейда) — случайные
-    for _ in range(max(0, (5 + extra_runes) - len(hand))):
-        rtype = random.choice(rune_names)
-        lvl = random_level(max(1, wave_num), luck_bonus)
-        hand.append({"type": rtype, "level": lvl})
+        for _ in range(hand_size - len(hand)):
+            rtype = random.choice(rune_names)
+            lvl = random_level(max(1, wave_num), luck_bonus)
+            hand.append({"type": rtype, "level": lvl})
+    else:
+        field_counts = {}
+        if placed_runes:
+            for d in placed_runes.values():
+                if d.get("type") == "tower":
+                    rt = d.get("rune")
+                    field_counts[rt] = field_counts.get(rt, 0) + 1
 
-    random.shuffle(hand)   # перемешиваем порядок один раз, в самом конце
+        pool = list(rune_names)
+        for _ in range(min(hand_size, len(pool))):
+            weights = [10 + field_counts.get(rt, 0) * 6 for rt in pool]
+            chosen = random.choices(pool, weights=weights, k=1)[0]
+            pool.remove(chosen)
+            lvl = random_level(max(1, wave_num), luck_bonus)
+            hand.append({"type": chosen, "level": lvl})
+
+    random.shuffle(hand)
     return hand
 
 def reroll_hand_rune(hand, index):
@@ -250,6 +268,26 @@ def get_all_mergeable_cells(placed_runes):
             result.update(cells)
     return result
 
+def get_hand_merge_partner(placed_runes, target_cell, hand_rune):
+    """Проверяет, можно ли слить выбранную руну из руки с target_cell и ещё одной
+    такой же руной того же уровня на поле. Возвращает клетку-партнёра или None."""
+    if not hand_rune:
+        return None
+    data = placed_runes.get(target_cell)
+    if not data or data.get("type") != "tower":
+        return None
+    rtype = hand_rune["type"]
+    lvl = hand_rune["level"]
+    if lvl >= 5 or data["rune"] != rtype or data.get("level", 1) != lvl:
+        return None
+
+    for cell, d in placed_runes.items():
+        if (cell != target_cell
+                and d.get("type") == "tower"
+                and d.get("rune") == rtype
+                and d.get("level", 1) == lvl):
+            return cell
+    return None
 
 def find_available_recipe(placed_runes, selected_cell=None):
 

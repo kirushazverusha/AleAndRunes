@@ -9,6 +9,7 @@ from game.core.config import MODE_PREPARE
 from game.core.game_rules import (
     START_TAVERN_HP,
     START_MAX_WALLS,
+    START_MAX_TOWERS,
     SPAWN_INTERVAL,
     UPGRADES,
 )
@@ -23,6 +24,7 @@ class GameState:
     walls_placed: int = 0
     tower_placed: bool = False
     max_walls: int = START_MAX_WALLS
+    max_towers: int = START_MAX_TOWERS
     tower_cooldowns: dict = field(default_factory=dict)
 
     # Таверна

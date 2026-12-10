@@ -14,17 +14,10 @@ from game.core.config import IMAGES_DIR as SPRITES_DIR
 
 _cache = {}
 
+from game.towers.towers_setup import RUNES_CONFIG
 
-# Мост «название руны → имя файла».
-# Ключи — ровно как в RUNE_STATS (русские).
-RUNE_SPRITE_FILES = {
-    "Совело": "sovelo.png",
-    "Уруз":   "uruz.png",
-    "Иса":    "isa.png",
-    "Эйваз":  "eihwaz.png",
-    "Альгиз": "algiz.png",
-}
-
+# Мост «название руны → имя файла» собирается автоматически из RUNES_CONFIG
+RUNE_SPRITE_FILES = {k: v["sprite"] for k, v in RUNES_CONFIG.items() if "sprite" in v}
 
 def get_sprite(name, size=None):
     """PNG из assets/images с кешем. Нет файла — вернёт None."""
@@ -599,13 +592,10 @@ def get_tower_sprite(tower_key, size=None, level=1):
          if name.lower() == key_text),
         None,
     )
-    rune_kind = {
-        "uruz.png": "uruz",
-        "isa.png": "isa",
-        "eihwaz.png": "eihwaz",
-        "sovelo.png": "sowilo",
-        "algiz.png": "algiz",
-    }.get(rune_file)
+    rune_kind = next(
+        (v["kind"] for name, v in RUNES_CONFIG.items() if name.lower() == key_text and "kind" in v),
+        None,
+    )
     kind = rune_kind or kinds.get(key_text, "recipe")
     cache_key = ("tower", kind, int(level), tuple(size) if size else None)
     if cache_key not in _cache:

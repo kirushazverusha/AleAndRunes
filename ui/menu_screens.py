@@ -15,7 +15,7 @@ from game.core.config import (
     COLOR_HIGHLIGHT, ENEMY_TYPES, get_font,
 )
 from game.core.game_rules import UPGRADES, DIFFICULTY_MODES
-from game.core.pantheon import PATRON_GODS, WEATHER_EVENTS, WEATHER_CHANCE
+from game.progression.pantheon import PATRON_GODS, WEATHER_EVENTS, WEATHER_CHANCE
 from game.waves.waves_setup import BOSS_TYPES
 from game.enemies.enemy_abilities import get_ability_description
 from game.towers.towers_setup import (
@@ -642,14 +642,22 @@ def draw_bestiary_screen(screen, tab="monsters", selected_key=None, scroll=0,
 #  3. ЛАВКА
 # ============================================================
 def get_shop_upgrade_rects(num_upgrades):
-    card_w, card_h, gap = 500, 90, 15
-    start_x = WIDTH // 2 - card_w // 2
-    start_y = 150
-    return [
-        pygame.Rect(start_x, start_y + i * (card_h + gap), card_w, card_h)
-        for i in range(num_upgrades)
-    ]
-
+    cols = 2
+    card_w, card_h, gap_x, gap_y = 520, 92, 24, 16
+    total_w = cols * card_w + (cols - 1) * gap_x
+    start_x = WIDTH // 2 - total_w // 2
+    start_y = 140
+    rects = []
+    for i in range(num_upgrades):
+        row = i // cols
+        col = i % cols
+        rects.append(pygame.Rect(
+            start_x + col * (card_w + gap_x),
+            start_y + row * (card_h + gap_y),
+            card_w,
+            card_h,
+        ))
+    return rects
 
 def get_shop_back_button():
     btn_w, btn_h = 160, 50

@@ -447,16 +447,27 @@ def draw_stats_panel(screen, sources, total_damage):
 # ============================================================
 #  РУКА (слева снизу)
 # ============================================================
-def get_hand_rect(index):
-    return pygame.Rect(HAND_X + 11, HAND_Y + 50 + index * 105, 100, 91)
+def _hand_slot_metrics(count=5):
+    """Рассчитывает (slot_h, step_y) так, чтобы любое число слотов (5..10+)
+    аккуратно помещалось выше кнопки «Перековать»."""
+    top_y = HAND_Y + 48
+    bottom_limit = HAND_Y + HAND_H - 132
+    avail_h = max(200, bottom_limit - top_y)
+    n = max(1, count)
+    step = min(105, avail_h // n)
+    slot_h = max(56, step - 10)
+    return slot_h, step
 
+def get_hand_rect(index, total_count=5):
+    slot_h, step = _hand_slot_metrics(total_count)
+    return pygame.Rect(HAND_X + 11, HAND_Y + 48 + index * step, 118, slot_h)
 
 def get_reroll_button_rect():
     return pygame.Rect(HAND_X + 10, HAND_Y + HAND_H - 122, HAND_W - 20, 30)
 
-
 def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
-              tower_placed, wave_in_progress, wave_number=0, tower_count=0, reroll_used=False):
+              tower_placed, wave_in_progress, wave_number=0, tower_count=0,
+              reroll_used=False, max_towers=16):
     """Вертикальная панель руки слева."""
     pygame.draw.rect(screen, COLOR_UI_BG, (HAND_X, HAND_Y, HAND_W, HAND_H))
     pygame.draw.line(screen, COLOR_GRID, (HAND_W - 1, HAND_Y),
@@ -466,26 +477,30 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
     screen.blit(font_small.render("ЛКМ — выбрать", True, COLOR_TEXT_DIM),
                 (HAND_X + 10, HAND_Y + 24))
 
+    total = len(hand_runes)
+    slot_h, _ = _hand_slot_metrics(total)
+    icon_sz = min(52, max(32, slot_h - 28))
+
     for i, rune in enumerate(hand_runes):
-        x = HAND_X + 45                    # центр слота по X
-        y = HAND_Y + 50 + i * 105          # верх слота
+        slot = get_hand_rect(i, total)
         color = RUNE_COLORS[rune["type"]]
 
-        slot = get_hand_rect(i)
         pygame.draw.rect(screen, COLOR_CARD_HOVER if i == selected_index else COLOR_CARD_BG,
                          slot, border_radius=8)
         pygame.draw.rect(screen, COLOR_HIGHLIGHT if i == selected_index else COLOR_BTN_BORDER,
                          slot, 2, border_radius=8)
 
-        spr = get_tower_sprite(rune["type"], (56, 56), rune["level"])
+        spr = get_tower_sprite(rune["type"], (icon_sz, icon_sz), rune["level"])
+        icon_cy = slot.y + (slot_h - 18) // 2 + 2
         if spr:
-            screen.blit(spr, spr.get_rect(center=(x, y + 38)))
+            screen.blit(spr, spr.get_rect(center=(slot.centerx, icon_cy)))
         else:
-            pygame.draw.circle(screen, color, (x, y + 38), 28)
-            pygame.draw.circle(screen, (255, 255, 255), (x, y + 38), 28, 2)
+            r = icon_sz // 2
+            pygame.draw.circle(screen, color, (slot.centerx, icon_cy), r)
+            pygame.draw.circle(screen, (255, 255, 255), (slot.centerx, icon_cy), r, 2)
 
         name = font_small.render(f"{rune['type']} {rune['level']}", True, COLOR_TEXT)
-        screen.blit(name, name.get_rect(center=(x + 16, y + 78)))
+        screen.blit(name, name.get_rect(center=(slot.centerx, slot.bottom - 11)))
 
     # Кнопка перековки выбранной руны (1 раз за волну)
     rrect = get_reroll_button_rect()
@@ -499,14 +514,17 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
     r_surf = font_small.render(r_label, True, COLOR_TEXT if can_reroll else COLOR_TEXT_DIM)
     screen.blit(r_surf, r_surf.get_rect(center=rrect.center))
 
-    # Статус башни и стен — в самом низу панели
-    status_y = HAND_Y + HAND_H - 80
+    # Статус башен и стен — в самом низу панели
+    status_y = HAND_Y + HAND_H - 96
     tower_status = "1/1" if tower_placed else "0/1"
-    tower_label = "Башня до старта:" if wave_number == 0 else "Новая башня:"
+    tower_label = "До старта:" if wave_number == 0 else "За волну:"
     screen.blit(font_small.render(f"{tower_label} {tower_status}", True, COLOR_TEXT),
                 (HAND_X + 10, status_y))
+    limit_col = (255, 160, 110) if tower_count >= max_towers else COLOR_TEXT
+    screen.blit(font_small.render(f"На поле: {tower_count}/{max_towers}", True, limit_col),
+                (HAND_X + 10, status_y + 19))
     screen.blit(font_small.render(f"Стены: {walls_placed}/{MAX_WALLS}", True, COLOR_TEXT),
-                (HAND_X + 10, status_y + 20))
+                (HAND_X + 10, status_y + 38))
 
     if wave_in_progress:
         hint = font_small.render("Волна идёт...", True, (255, 200, 100))
@@ -514,7 +532,7 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
         hint = font_small.render("Жми «Старт»!", True, (150, 255, 150))
     else:
         hint = font_small.render("ПКМ — стена", True, COLOR_TEXT)
-    screen.blit(hint, (HAND_X + 10, status_y + 40))
+    screen.blit(hint, (HAND_X + 10, status_y + 57))
 
 # ============================================================
 #  ПАНЕЛЬ ВЫБОРА БАШНИ
