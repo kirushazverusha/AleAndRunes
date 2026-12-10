@@ -231,7 +231,7 @@ def get_all_recipe_cells(recipe_key, placed_runes):
     return all_cells
 
 def get_merge_cells(placed_runes, selected_cell):
-    """Ищет 3 одинаковые руны-башни одного уровня (1–4) для слияния в уровень +1.
+    """Ищет 2 одинаковые руны-башни одного уровня (1–4) для слияния в уровень +1.
     selected_cell всегда идёт первой в списке."""
     data = placed_runes.get(selected_cell)
     if not data or data.get("type") != "tower":
@@ -248,13 +248,12 @@ def get_merge_cells(placed_runes, selected_cell):
         and d.get("rune") == rtype
         and d.get("level", 1) == lvl
     ]
-    if len(others) < 2:
+    if not others:
         return []
-    return [selected_cell, others[0], others[1]]
-
+    return [selected_cell, others[0]]
 
 def get_all_mergeable_cells(placed_runes):
-    """Возвращает множество всех клеток, где есть 3 одинаковые руны одного уровня (1–4)."""
+    """Возвращает множество всех клеток, где есть хотя бы 2 одинаковые руны одного уровня (1–4)."""
     groups = {}
     for cell, data in placed_runes.items():
         if data.get("type") == "tower":
@@ -264,30 +263,19 @@ def get_all_mergeable_cells(placed_runes):
 
     result = set()
     for cells in groups.values():
-        if len(cells) >= 3:
+        if len(cells) >= 2:
             result.update(cells)
     return result
 
-def get_hand_merge_partner(placed_runes, target_cell, hand_rune):
-    """Проверяет, можно ли слить выбранную руну из руки с target_cell и ещё одной
-    такой же руной того же уровня на поле. Возвращает клетку-партнёра или None."""
+def can_merge_from_hand(placed_runes, target_cell, hand_rune):
+    """Проверяет, можно ли слить выбранную руну из руки напрямую с target_cell (2 в 1)."""
     if not hand_rune:
-        return None
+        return False
     data = placed_runes.get(target_cell)
     if not data or data.get("type") != "tower":
-        return None
-    rtype = hand_rune["type"]
+        return False
     lvl = hand_rune["level"]
-    if lvl >= 5 or data["rune"] != rtype or data.get("level", 1) != lvl:
-        return None
-
-    for cell, d in placed_runes.items():
-        if (cell != target_cell
-                and d.get("type") == "tower"
-                and d.get("rune") == rtype
-                and d.get("level", 1) == lvl):
-            return cell
-    return None
+    return lvl < 5 and data["rune"] == hand_rune["type"] and data.get("level", 1) == lvl
 
 def find_available_recipe(placed_runes, selected_cell=None):
 

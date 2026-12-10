@@ -1600,14 +1600,14 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
         screen.blit(font_small.render(line, True, COLOR_TEXT), (px + 16, ry))
         ry += 18
 
-    # ---------- Кнопка слияния 3 одинаковых рун в следующий уровень ----------
+    # ---------- Кнопка слияния 2 одинаковых рун в следующий уровень ----------
     if can_merge and obj_type == "tower":
         mrect = get_info_merge_rect()
         mhover = mrect.collidepoint((mx, my))
         pygame.draw.rect(screen, (65, 95, 70) if mhover else (45, 70, 52), mrect, border_radius=6)
         pygame.draw.rect(screen, (140, 230, 150), mrect, 1, border_radius=6)
         next_lvl = data.get("level", 1) + 1
-        mtxt = font_small.render(f"▲ Слить 3 руны → ур.{next_lvl}", True, (220, 255, 220))
+        mtxt = font_small.render(f"▲ Слить 2 руны → ур.{next_lvl}", True, (220, 255, 220))
         screen.blit(mtxt, mtxt.get_rect(center=mrect.center))
 
     # ---------- «Можно собрать»: линия-разделитель, зона на 3 строки ----------

@@ -205,9 +205,9 @@ def create_recipe_tower(recipe_key, cells, placed_runes, tower_cooldowns, select
 
 
 def merge_rune_towers(cells, placed_runes, tower_cooldowns):
-    """Сливает 3 одинаковые руны одного уровня: первая повышает уровень на +1,
-    остальные две превращаются в стены."""
-    if len(cells) < 3:
+    """Сливает 2 одинаковые руны одного уровня: первая повышает уровень на +1,
+    вторая превращается в стену."""
+    if len(cells) < 2:
         return False
     target_cell = cells[0]
     data = placed_runes.get(target_cell)

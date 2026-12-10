@@ -20,7 +20,7 @@ from game.core.game_rules import (
 )
 from game.core.combat_helpers import get_available_recipes
 from game.towers.runes import (
-    get_recipe_cells, get_merge_cells, reroll_hand_rune, get_hand_merge_partner,
+    get_recipe_cells, get_merge_cells, reroll_hand_rune, can_merge_from_hand,
 )
 from game.waves.wave_manager import (
     is_path_valid, can_start_wave, create_recipe_tower, merge_rune_towers,
@@ -473,12 +473,10 @@ def _click_playing(event, mx, my, state, app):
 
             if 0 <= state.selected_rune_index < len(state.hand_runes) and cell_data is not None:
                 hand_rune = state.hand_runes[state.selected_rune_index]
-                partner_cell = get_hand_merge_partner(state.placed_runes, (gx, gy), hand_rune)
-                if partner_cell is not None:
+                if can_merge_from_hand(state.placed_runes, (gx, gy), hand_rune):
                     state.hand_runes.pop(state.selected_rune_index)
                     cell_data["level"] = cell_data.get("level", 1) + 1
                     state.tower_cooldowns[(gx, gy)] = 0
-                    state.placed_runes[partner_cell] = {"type": "wall", "rune": "стена", "level": 0}
                     state.selected_rune_index = -1
                     sound.play("coin", pygame.time.get_ticks())
                     return None
