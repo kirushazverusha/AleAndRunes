@@ -86,6 +86,34 @@ SILVER_PER_WAVE = 10
 SILVER_WIN_BONUS = 50
 SILVER_LOSE_BONUS = 0
 
+# ---------- РЕЖИМЫ СЛОЖНОСТИ ----------
+DIFFICULTY_MODES = {
+    "normal": {
+        "name": "Обычный",
+        "desc": "Стандартные правила обороны",
+        "enemy_speed_mult": 1.0,
+        "slow_resist": 0.0,
+        "silver_mult": 1.0,
+        "endless": False,
+    },
+    "harsh_winter": {
+        "name": "Суровая зима",
+        "desc": "Враги +15% ск., -75% эффект замедления, +30% серебра",
+        "enemy_speed_mult": 1.15,
+        "slow_resist": 0.75,
+        "silver_mult": 1.30,
+        "endless": False,
+    },
+    "endless_ragnarok": {
+        "name": "Бесконечный Рагнарёк",
+        "desc": "Волны не кончаются — держись как можно дольше!",
+        "enemy_speed_mult": 1.0,
+        "slow_resist": 0.0,
+        "silver_mult": 1.0,
+        "endless": True,
+    },
+}
+
 # ---------- РАЗРЕШЕНИЯ ЭКРАНА ----------
 RESOLUTIONS = [
     ("3440x1440", 3440, 1440),

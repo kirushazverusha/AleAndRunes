@@ -389,9 +389,9 @@ def draw_hud_top(screen, game_state):
             txt_str = btn["text"]
         txt = font_btn.render(txt_str, True, COLOR_BTN_TEXT)
         screen.blit(txt, txt.get_rect(center=rect.center))
-
+    max_w_str = "∞" if game_state.get("endless", False) else str(game_state.get("max_waves", 10))
     wave_text = font_big.render(
-        f"Волна: {game_state.get('wave_number', 0)} / {game_state.get('max_waves', 10)}",
+        f"Волна: {game_state.get('wave_number', 0)} / {max_w_str}",
         True, COLOR_TEXT
     )
     screen.blit(wave_text, wave_text.get_rect(center=(FIELD_AREA_W // 2, HUD_TOP // 2)))
@@ -451,8 +451,12 @@ def get_hand_rect(index):
     return pygame.Rect(HAND_X + 11, HAND_Y + 50 + index * 105, 100, 91)
 
 
+def get_reroll_button_rect():
+    return pygame.Rect(HAND_X + 10, HAND_Y + HAND_H - 122, HAND_W - 20, 30)
+
+
 def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
-              tower_placed, wave_in_progress, wave_number=0, tower_count=0):
+              tower_placed, wave_in_progress, wave_number=0, tower_count=0, reroll_used=False):
     """Вертикальная панель руки слева."""
     pygame.draw.rect(screen, COLOR_UI_BG, (HAND_X, HAND_Y, HAND_W, HAND_H))
     pygame.draw.line(screen, COLOR_GRID, (HAND_W - 1, HAND_Y),
@@ -482,6 +486,18 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
 
         name = font_small.render(f"{rune['type']} {rune['level']}", True, COLOR_TEXT)
         screen.blit(name, name.get_rect(center=(x + 16, y + 78)))
+
+    # Кнопка перековки выбранной руны (1 раз за волну)
+    rrect = get_reroll_button_rect()
+    can_reroll = (not reroll_used) and (0 <= selected_index < len(hand_runes))
+    mx, my = pygame.mouse.get_pos()
+    rhover = can_reroll and rrect.collidepoint((mx, my))
+    rbg = COLOR_BTN_HOVER if rhover else (COLOR_BTN_BG if can_reroll else COLOR_BTN_DISABLED)
+    pygame.draw.rect(screen, rbg, rrect, border_radius=6)
+    pygame.draw.rect(screen, COLOR_HIGHLIGHT if can_reroll else (70, 75, 80), rrect, 1, border_radius=6)
+    r_label = "Перековано" if reroll_used else "Перековать"
+    r_surf = font_small.render(r_label, True, COLOR_TEXT if can_reroll else COLOR_TEXT_DIM)
+    screen.blit(r_surf, r_surf.get_rect(center=rrect.center))
 
     # Статус башни и стен — в самом низу панели
     status_y = HAND_Y + HAND_H - 80
@@ -592,27 +608,42 @@ def draw_cards(screen, active_cards):
     hovered = -1
 
     for i, card in enumerate(active_cards):
-        name, desc, func, ctype, amount = card
+        name, desc, func, ctype, amount = card[:5]
+        rarity = card[5] if len(card) >= 6 else "common"
+        is_rare = (rarity == "rare")
+
         rect = get_card_rect(i)
         x, y, card_w = rect.x, rect.y, rect.w
 
+        bg_col = (52, 38, 68) if is_rare else COLOR_CARD_BG
+        hover_col = (72, 52, 92) if is_rare else COLOR_CARD_HOVER
+        border_col = (245, 195, 75) if is_rare else COLOR_CARD_BORDER
+        title_col = (255, 225, 110) if is_rare else COLOR_HIGHLIGHT
+
         if rect.collidepoint(mx, my):
             hovered = i
-            pygame.draw.rect(screen, COLOR_CARD_HOVER, rect, border_radius=10)
+            pygame.draw.rect(screen, hover_col, rect, border_radius=10)
         else:
-            pygame.draw.rect(screen, COLOR_CARD_BG, rect, border_radius=10)
+            pygame.draw.rect(screen, bg_col, rect, border_radius=10)
         pygame.draw.rect(screen, COLOR_HIGHLIGHT if rect.collidepoint(mx, my)
-                         else COLOR_CARD_BORDER, rect, 3, border_radius=10)
-        pygame.draw.rect(screen, COLOR_BTN_BORDER, rect.inflate(-12, -12), 1, border_radius=6)
-        pygame.draw.line(screen, COLOR_BTN_BORDER, (x + 20, y + 78),
-                         (x + card_w - 20, y + 78), 1)
+                         else border_col, rect, 3, border_radius=10)
+        pygame.draw.rect(screen, border_col if is_rare else COLOR_BTN_BORDER,
+                         rect.inflate(-12, -12), 1, border_radius=6)
+        pygame.draw.line(screen, border_col if is_rare else COLOR_BTN_BORDER,
+                         (x + 20, y + 78), (x + card_w - 20, y + 78), 1)
 
-        ns = font_card.render(name, True, COLOR_HIGHLIGHT)
-        screen.blit(ns, ns.get_rect(center=(x + card_w // 2, y + 30)))
+        ns = font_card.render(name, True, title_col)
+        if ns.get_width() > card_w - 16:
+            ns = font_small.render(name, True, title_col)
+        screen.blit(ns, ns.get_rect(center=(x + card_w // 2, y + 28)))
+
+        if is_rare:
+            rs = font_small.render("★ РЕДКИЙ ДАР", True, (245, 195, 75))
+            screen.blit(rs, rs.get_rect(center=(x + card_w // 2, y + 48)))
 
         type_text = "Навсегда" if ctype == "permanent" else "Сейчас"
         ts = font_small.render(type_text, True, COLOR_TEXT_DIM)
-        screen.blit(ts, ts.get_rect(center=(x + card_w // 2, y + 60)))
+        screen.blit(ts, ts.get_rect(center=(x + card_w // 2, y + 66 if is_rare else y + 60)))
 
         words = desc.split()
         lines, line = [], ""
@@ -698,9 +729,19 @@ def get_recipes_back_button():
     x = WIDTH - btn_w - 20
     y = 20
     return {"rect": pygame.Rect(x, y, btn_w, btn_h), "text": "Назад", "action": "back"}
+RECIPES_LIST_TOP = 105
+RECIPES_LIST_BOTTOM = HEIGHT - 55
+RECIPES_ROW_H = 52
 
 
-def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func):
+def get_recipes_max_scroll():
+    """Максимальный сдвиг прокрутки для Книги рецептов."""
+    total_h = len(RECIPES) * RECIPES_ROW_H
+    visible_h = RECIPES_LIST_BOTTOM - RECIPES_LIST_TOP
+    return max(0, total_h - visible_h)
+
+
+def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func, scroll=0):
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     overlay.fill((0, 0, 0, 200))
     screen.blit(overlay, (0, 0))
@@ -708,63 +749,100 @@ def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func
     title = font_huge.render("КНИГА РЕЦЕПТОВ", True, COLOR_HIGHLIGHT)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 40)))
 
-    hint = font_small.render("ESC — закрыть. Игра не останавливается.", True, COLOR_TEXT_DIM)
+    max_scroll = get_recipes_max_scroll()
+    scroll_hint = "  Колесо мыши — прокрутка." if max_scroll > 0 else ""
+    hint = font_small.render(f"ESC / R — закрыть. Игра не останавливается.{scroll_hint}", True, COLOR_TEXT_DIM)
     screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 75)))
 
     available_runes = get_available_runes_in_game(hand_runes, placed_runes)
     mx, my = pygame.mouse.get_pos()
     hovered_recipe = None
 
-    y = 110
-    row_h = 50
+    scroll = max(0, min(scroll, max_scroll))
+    visible_h = RECIPES_LIST_BOTTOM - RECIPES_LIST_TOP
+    clip_rect = pygame.Rect(40, RECIPES_LIST_TOP - 6, 830, visible_h + 12)
+    screen.set_clip(clip_rect)
+
+    y = RECIPES_LIST_TOP - scroll
     for rkey, recipe in RECIPES.items():
-        cells = get_recipe_cells_func(rkey, placed_runes)
-        can_build = len(cells) == len(recipe["rune_types"])
+        if y + RECIPES_ROW_H >= RECIPES_LIST_TOP - 10 and y <= RECIPES_LIST_BOTTOM + 10:
+            cells = get_recipe_cells_func(rkey, placed_runes)
+            req_len = len(recipe["ingredients"]) if "ingredients" in recipe else len(recipe["rune_types"])
+            can_build = len(cells) == req_len
 
-        row_rect = pygame.Rect(45, y - 5, 800, row_h - 4)
-        pygame.draw.rect(screen, COLOR_CARD_HOVER if row_rect.collidepoint(mx, my)
-                         else COLOR_CARD_BG, row_rect, border_radius=5)
-        pygame.draw.rect(screen, COLOR_HIGHLIGHT if can_build else COLOR_BTN_BORDER,
-                         row_rect, 1, border_radius=5)
+            row_rect = pygame.Rect(45, y - 5, 800, RECIPES_ROW_H - 6)
+            is_hover = clip_rect.collidepoint((mx, my)) and row_rect.collidepoint((mx, my))
+            pygame.draw.rect(screen, COLOR_CARD_HOVER if is_hover else COLOR_CARD_BG,
+                             row_rect, border_radius=5)
+            pygame.draw.rect(screen, COLOR_HIGHLIGHT if can_build else COLOR_BTN_BORDER,
+                             row_rect, 1, border_radius=5)
 
-        spr = get_tower_sprite(rkey, (38, 38))
-        screen.blit(spr, spr.get_rect(center=(70, y + 18)))
-        name_surf = font_card.render(recipe["name"], True, recipe["color"])
-        name_rect = name_surf.get_rect(topleft=(98, y - 1))
-        screen.blit(name_surf, name_rect)
-        availability = "Можно собрать" if can_build else "Пока недоступно"
-        screen.blit(font_small.render(availability, True,
-                                      COLOR_HIGHLIGHT if can_build else COLOR_TEXT_DIM),
-                    (98, y + 22))
+            spr = get_tower_sprite(rkey, (38, 38))
+            screen.blit(spr, spr.get_rect(center=(70, y + 18)))
+            name_surf = font_card.render(recipe["name"], True, recipe["color"])
+            screen.blit(name_surf, (98, y - 1))
+            availability = "Можно собрать" if can_build else "Пока недоступно"
+            screen.blit(font_small.render(availability, True,
+                                          COLOR_HIGHLIGHT if can_build else COLOR_TEXT_DIM),
+                        (98, y + 22))
 
-        rune_counts = {}
-        for rt in recipe["rune_types"]:
-            rune_counts[rt] = rune_counts.get(rt, 0) + 1
-        rune_text = "  ".join(f"{rt} ×{cnt}" for rt, cnt in rune_counts.items())
-        lvl = recipe.get("rune_level", 1)
-        full_text = f"{rune_text}  (ур.{lvl})"
-
-        text_surf = font_mid.render(full_text, True, COLOR_TEXT)
-        screen.blit(text_surf, (300, y + 3))
-
-        icon_x = 700
-        for rt in recipe["rune_types"]:
-            spr = get_tower_sprite(rt, (22, 22), lvl)
-            if spr:
-                screen.blit(spr, spr.get_rect(center=(icon_x, y + 12)))
+            if "ingredients" in recipe:
+                parts = []
+                for item in recipe["ingredients"]:
+                    if item[0] == "recipe":
+                        parts.append(RECIPES.get(item[1], {}).get("name", item[1]))
+                    else:
+                        parts.append(f"{item[1]} ур.{item[2]}")
+                full_text = ", ".join(parts)
             else:
-                pygame.draw.circle(screen, RUNE_COLORS[rt], (icon_x, y + 12), 10)
-            if rt in available_runes:
-                pygame.draw.circle(screen, COLOR_HIGHLIGHT, (icon_x, y + 12), 13, 2)
-            icon_x += 30
+                rune_counts = {}
+                for rt in recipe["rune_types"]:
+                    rune_counts[rt] = rune_counts.get(rt, 0) + 1
+                rune_text = "  ".join(f"{rt} ×{cnt}" for rt, cnt in rune_counts.items())
+                lvl = recipe.get("rune_level", 1)
+                full_text = f"{rune_text}  (ур.{lvl})"
 
+            text_font = font_mid if font_mid.size(full_text)[0] <= 385 else font_small
+            text_surf = text_font.render(full_text, True, COLOR_TEXT)
+            screen.blit(text_surf, (300, y + 3))
 
-        if row_rect.collidepoint(mx, my):
-            hovered_recipe = rkey
+            icon_x = 700
+            if "ingredients" in recipe:
+                for item in recipe["ingredients"]:
+                    key_or_rune = item[1]
+                    ilvl = item[2] if item[0] == "rune" else 1
+                    spr = get_tower_sprite(key_or_rune, (22, 22), ilvl)
+                    if spr:
+                        screen.blit(spr, spr.get_rect(center=(icon_x, y + 12)))
+                    icon_x += 26
+            else:
+                lvl = recipe.get("rune_level", 1)
+                for rt in recipe["rune_types"]:
+                    spr = get_tower_sprite(rt, (22, 22), lvl)
+                    if spr:
+                        screen.blit(spr, spr.get_rect(center=(icon_x, y + 12)))
+                    else:
+                        pygame.draw.circle(screen, RUNE_COLORS[rt], (icon_x, y + 12), 10)
+                    if rt in available_runes:
+                        pygame.draw.circle(screen, COLOR_HIGHLIGHT, (icon_x, y + 12), 13, 2)
+                    icon_x += 30
 
-        y += row_h
+            if is_hover:
+                hovered_recipe = rkey
 
-    pygame.draw.line(screen, COLOR_BTN_BORDER, (50, y), (WIDTH - 50, y))
+        y += RECIPES_ROW_H
+
+    screen.set_clip(None)
+
+    if max_scroll > 0:
+        track = pygame.Rect(855, RECIPES_LIST_TOP, 6, visible_h)
+        pygame.draw.rect(screen, (40, 45, 58), track, border_radius=3)
+        total_h = len(RECIPES) * RECIPES_ROW_H
+        bar_h = max(30, int(visible_h * (visible_h / total_h)))
+        bar_y = track.y + int((scroll / max_scroll) * (visible_h - bar_h))
+        pygame.draw.rect(screen, COLOR_HIGHLIGHT, (track.x, bar_y, track.w, bar_h), border_radius=3)
+
+    pygame.draw.line(screen, COLOR_BTN_BORDER, (50, RECIPES_LIST_BOTTOM + 12), (WIDTH - 50, RECIPES_LIST_BOTTOM + 12))
 
     back_btn = get_recipes_back_button()
     back_rect = back_btn["rect"]
@@ -813,9 +891,15 @@ def draw_recipe_tooltip(screen, rkey, mx, my):
     lines.append(f"Эффект: {get_effect_description(recipe)}")
 
     lines.append("─" * 20)
-    lvl = recipe.get("rune_level", 1)
-    lines.append(f"Собирается: {', '.join(recipe['rune_types'])} (ур.{lvl})")
-
+    if "ingredients" in recipe:
+        ing_parts = [
+            (RECIPES.get(it[1], {}).get("name", it[1]) if it[0] == "recipe" else f"{it[1]} (ур.{it[2]})")
+            for it in recipe["ingredients"]
+        ]
+        lines.append(f"Собирается: {', '.join(ing_parts)}")
+    else:
+        lvl = recipe.get("rune_level", 1)
+        lines.append(f"Собирается: {', '.join(recipe['rune_types'])} (ур.{lvl})")
     padding = 10
     line_h = 20
     width = 280
@@ -1041,6 +1125,20 @@ def draw_checkpoints(screen):
         center_y = py + CELL // 2
         num_surf = font_cp.render(str(i), True, (255, 255, 255))
         screen.blit(num_surf, num_surf.get_rect(center=(center_x, center_y)))
+
+def draw_weather_banner(screen, weather_cfg):
+    """Показывает плашку активной погоды вверху поля."""
+    if not weather_cfg:
+        return
+    txt = f"Погода: {weather_cfg['name']} — {weather_cfg['desc']}"
+    surf = font_small.render(txt, True, weather_cfg.get("color", COLOR_HIGHLIGHT))
+    bg = pygame.Surface((surf.get_width() + 20, 26), pygame.SRCALPHA)
+    bg.fill((14, 18, 28, 195))
+    bx = FIELD_X + (FIELD_W - bg.get_width()) // 2
+    by = FIELD_Y + 8
+    screen.blit(bg, (bx, by))
+    pygame.draw.rect(screen, weather_cfg.get("color", COLOR_BTN_BORDER), (bx, by, bg.get_width(), 26), 1, border_radius=6)
+    screen.blit(surf, (bx + 10, by + 5))
 
 
 def draw_messages(screen, wave_message, wave_message_timer, error_message, error_message_timer):
@@ -1368,9 +1466,16 @@ def get_info_recipe_rects(num_recipes):
             for i in range(n)]
 
 
+def get_info_merge_rect():
+    """Прямоугольник кнопки слияния 3 одинаковых рун в инфо-панели."""
+    pb = HEIGHT - 10
+    y0 = pb - INFO_BTN_SIZE - 12 - 8 - 3 * INFO_ROW_H - 64
+    return pygame.Rect(STATS_X + 14, y0, STATS_W - 28, 30)
+
+
 def draw_info_panel(screen, placed_runes, info_cell, level_stats,
                     available_recipes=None, rune_summary="",
-                    aura_bonus=0.0, recipe_stats=None):
+                    aura_bonus=0.0, recipe_stats=None, can_merge=False):
     """Карточка объекта. available_recipes — список ключей рецептов."""
     px = STATS_X
     py = STATS_Y + STATS_H + 8    # зазор: панели не сливаются в одно поле
@@ -1504,6 +1609,16 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
     for line in _wrap_small(eff_desc, pw - 32):
         screen.blit(font_small.render(line, True, COLOR_TEXT), (px + 16, ry))
         ry += 18
+
+    # ---------- Кнопка слияния 3 одинаковых рун в следующий уровень ----------
+    if can_merge and obj_type == "tower":
+        mrect = get_info_merge_rect()
+        mhover = mrect.collidepoint((mx, my))
+        pygame.draw.rect(screen, (65, 95, 70) if mhover else (45, 70, 52), mrect, border_radius=6)
+        pygame.draw.rect(screen, (140, 230, 150), mrect, 1, border_radius=6)
+        next_lvl = data.get("level", 1) + 1
+        mtxt = font_small.render(f"▲ Слить 3 руны → ур.{next_lvl}", True, (220, 255, 220))
+        screen.blit(mtxt, mtxt.get_rect(center=mrect.center))
 
     # ---------- «Можно собрать»: линия-разделитель, зона на 3 строки ----------
     recipes = list(available_recipes or [])[:INFO_MAX_RECIPES]

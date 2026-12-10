@@ -4,26 +4,26 @@
 # ============================================================
 
 import math
+from collections import deque
 from functools import lru_cache
 import pygame
 
 from game.core.config import (
-    WIDTH, HEIGHT, CELL,
+    WIDTH, HEIGHT, CELL, GRID_COLS, GRID_ROWS,
     FIELD_W, FIELD_H, FIELD_X, FIELD_Y,
     TAVERN_X, TAVERN_Y, SPAWN_X, SPAWN_Y,
+    CHECKPOINTS,
     COLOR_SPAWN, COLOR_WALL, COLOR_WALL_BORDER,
     COLOR_HIGHLIGHT,
     get_font,
 )
 from game.towers.towers_setup import RUNE_COLORS, RECIPES, RUNE_COMBAT_PROPS
-from game.towers.runes import get_all_recipe_cells, get_recipe_cells
+from game.towers.runes import get_all_recipe_cells, get_recipe_cells, get_all_mergeable_cells
 from game.media.sprites_loader import get_sprite, get_enemy_sprite, get_tower_sprite
 from ui import ui
 
-
 def can_build_recipe(rkey, placed_runes):
     return bool(get_recipe_cells(rkey, placed_runes))
-
 
 @lru_cache(maxsize=256)
 def _hit_flash(sprite):
@@ -206,11 +206,58 @@ def _draw_enemy_status_outline(screen, enemy, sprite, center_x, center_y, state)
         return
     screen.blit(_status_outline(sprite, color), sprite.get_rect(center=(center_x, center_y)))
 
+def _compute_preview_path(placed_runes):
+    """Строит полный маршрут врагов через все чекпоинты для подсказки игроку."""
+    full_points = []
+    waypoints = [(SPAWN_X, SPAWN_Y)] + list(CHECKPOINTS)
+    for i in range(len(waypoints) - 1):
+        start, goal = waypoints[i], waypoints[i + 1]
+        if start == goal:
+            continue
+        queue = deque([start])
+        visited = {start: None}
+        while queue:
+            cx, cy = queue.popleft()
+            if (cx, cy) == goal:
+                break
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                nx, ny = cx + dx, cy + dy
+                if not (0 <= nx < GRID_COLS and 0 <= ny < GRID_ROWS) or (nx, ny) in visited:
+                    continue
+                occupied = (nx, ny) in placed_runes
+                if occupied and (nx, ny) not in (start, goal) and (nx, ny) not in CHECKPOINTS:
+                    continue
+                if dx != 0 and dy != 0 and ((cx + dx, cy) in placed_runes) and ((cx, cy + dy) in placed_runes):
+                    continue
+                visited[(nx, ny)] = (cx, cy)
+                queue.append((nx, ny))
+        if goal not in visited:
+            return []
+        seg = []
+        cur = goal
+        while cur is not None:
+            seg.append(cur)
+            cur = visited[cur]
+        seg.reverse()
+        full_points.extend(seg if not full_points else seg[1:])
+    return [
+        (FIELD_X + gx * CELL + CELL // 2, FIELD_Y + gy * CELL + CELL // 2)
+        for gx, gy in full_points
+    ]
+
+
+def _draw_path_preview(screen, placed_runes):
+    """Рисует полупрозрачную нить маршрута врагов на поле."""
+    pts = _compute_preview_path(placed_runes)
+    if len(pts) >= 2:
+        pygame.draw.lines(screen, (95, 195, 210, 95), False, pts, 2)
 
 def draw_field(screen, state):
     """Рисует игровое поле, постройки, врагов, снаряды и эффекты."""
     ui.draw_field_background(screen)
+    _draw_path_preview(screen, state.placed_runes)
     ui.draw_checkpoints(screen)
+
 
     tx = FIELD_X + TAVERN_X * CELL
     ty = FIELD_Y + TAVERN_Y * CELL
@@ -257,12 +304,12 @@ def draw_field(screen, state):
         CELL // 2,
         -pulse,
     )
-
-    # --- Подсветка доступных рецептов ---
+    # --- Подсветка доступных рецептов и слияния рун ---
     highlight_set = set()
     for rkey in RECIPES:
         if can_build_recipe(rkey, state.placed_runes):
             highlight_set.update(get_all_recipe_cells(rkey, state.placed_runes))
+    merge_set = get_all_mergeable_cells(state.placed_runes)
 
     selected_cell = state.choice_panel_selected
     info_cell = state.info_cell if state.info_panel_open else None
@@ -274,6 +321,10 @@ def draw_field(screen, state):
         cx = FIELD_X + gx * CELL + CELL // 2
         cy = FIELD_Y + gy * CELL + CELL // 2
         radius = CELL // 2 - 4
+
+        if (gx, gy) in merge_set:
+            merge_r = radius + (8 if (gx, gy) in highlight_set else 5)
+            pygame.draw.circle(screen, (110, 235, 145), (cx, cy), merge_r, 2)
 
         if (gx, gy) in highlight_set:
             if (gx, gy) == selected_cell:
@@ -495,3 +546,17 @@ def draw_field(screen, state):
                    int(radius + math.sin(angle) * distance))
             pygame.draw.circle(surface, (*s["color"], alpha), pos, 2)
         screen.blit(surface, (s["x"] - radius, s["y"] - radius))
+
+    # --- Визуальный эффект погоды ---
+    w_key = getattr(state, "active_weather", None)
+    if w_key == "blizzard":
+        ui.draw_snow(screen)
+    elif w_key == "blood_moon":
+        tint = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
+        tint.fill((140, 20, 30, 28))
+        screen.blit(tint, (FIELD_X, FIELD_Y))
+    elif w_key == "dense_fog":
+        tint = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
+        tint.fill((140, 175, 165, 34))
+        screen.blit(tint, (FIELD_X, FIELD_Y))
+

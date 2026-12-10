@@ -36,6 +36,7 @@ def make_empty_save():
             "total_wins": 0,                    # всего побед
             "total_losses": 0,                  # всего поражений
             "total_damage": 0,                  # всего нанесено урона
+            "best_endless_wave": 0,             # рекорд волн в Бесконечном Рагнарёке
         },
         "settings": {                           # НАСТРОЙКИ
             "fullscreen": False,                # полноэкранный режим
@@ -73,7 +74,10 @@ def load_save():
                 "total_wins": 0,
                 "total_losses": 0,
                 "total_damage": 0,
+                "best_endless_wave": 0,
             }
+        elif "best_endless_wave" not in data["stats"]:
+            data["stats"]["best_endless_wave"] = 0
         if "settings" not in data:                  # если нет настроек
             data["settings"] = {"fullscreen": False}  # создаём
 
@@ -111,8 +115,6 @@ def save_game(data):
     except IOError as e:
         # Если не удалось записать — сообщаем об ошибке
         print(f"Ошибка сохранения: {e}")  # ошибка — показываем всегда
-
-
 # ---------- ДОБАВИТЬ СЕРЕБРО ----------
 def add_silver(data, amount):
     """
@@ -122,6 +124,16 @@ def add_silver(data, amount):
     data["silver"] += amount                    # добавляем
     return data["silver"]                       # возвращаем новое значение
 
+
+def update_endless_record(data, wave_number):
+    """Обновляет рекорд пройденных волн в Бесконечном Рагнарёке."""
+    stats = data.setdefault("stats", {})
+    prev = stats.get("best_endless_wave", 0)
+    if wave_number > prev:
+        stats["best_endless_wave"] = wave_number
+        save_game(data)
+        return True
+    return False
 
 # ---------- ПОКУПКА АПГРЕЙДА ----------
 def buy_upgrade(data, upgrade_key):

@@ -136,14 +136,15 @@ def build_wave_queue(wave_num, override_wave=None):
 
     return random.choices(enemy_types, weights=enemy_weights, k=count)
 
-def can_start_wave(tower_placed, wave_in_progress, enemies_to_spawn, enemies, wave_number, max_waves):
+def can_start_wave(tower_placed, wave_in_progress, enemies_to_spawn, enemies,
+                   wave_number, max_waves, endless=False):
     """Можно ли запустить волну (для кнопки «Старт»)."""
+    within_limit = True if endless else (wave_number < max_waves)
     return (tower_placed
             and not wave_in_progress
             and enemies_to_spawn == 0
             and not enemies
-            and wave_number < max_waves)
-
+            and within_limit)
 
 # ============================================================
 #  СОЗДАНИЕ БАШНИ ИЗ РЕЦЕПТА
@@ -175,3 +176,24 @@ def create_recipe_tower(recipe_key, cells, placed_runes, tower_cooldowns, select
         if cell == tower_cell:
             continue                                # башню не трогаем
         placed_runes[cell] = {"type": "wall", "rune": "стена", "level": 0}
+
+
+def merge_rune_towers(cells, placed_runes, tower_cooldowns):
+    """Сливает 3 одинаковые руны одного уровня: первая повышает уровень на +1,
+    остальные две превращаются в стены."""
+    if len(cells) < 3:
+        return False
+    target_cell = cells[0]
+    data = placed_runes.get(target_cell)
+    if not data or data.get("type") != "tower":
+        return False
+    lvl = data.get("level", 1)
+    if lvl >= 5:
+        return False
+
+    data["level"] = lvl + 1
+    tower_cooldowns[target_cell] = 0
+
+    for cell in cells[1:]:
+        placed_runes[cell] = {"type": "wall", "rune": "стена", "level": 0}
+    return True

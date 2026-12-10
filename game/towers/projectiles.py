@@ -4,6 +4,7 @@
 # ============================================================
 
 import math
+import random
 import pygame
 from game.towers.towers_setup import RECIPES
 from game.towers.tower_effects import on_projectile_hit
@@ -29,6 +30,7 @@ class Projectile:
         self.visual_level = 1
         self.speed = 8
         self.alive = True
+        self.extra_crit_chance = 0.0
 
     def update(self, game_speed, enemies, damage_callback, splash_callback,
                lightning_list=None):
@@ -43,13 +45,22 @@ class Projectile:
 
         if dist < step:
             impact_damage = self.damage
-            if self.combat_stats.get("effect") == "execute":
+            raw_eff = self.combat_stats.get("effects") or self.combat_stats.get("effect")
+            effs = list(raw_eff) if isinstance(raw_eff, (list, tuple, set)) else ([raw_eff] if raw_eff else [])
+
+            if "execute" in effs:
                 threshold = self.combat_stats.get("execute_threshold", 0.35)
                 if self.target.hp <= self.target.max_hp * threshold:
                     impact_damage *= self.combat_stats.get("execute_multiplier", 2.0)
 
+            total_crit = self.extra_crit_chance + (
+                self.combat_stats.get("crit_chance", 0.10) if "crit" in effs else 0.0
+            )
+            if total_crit > 0 and random.random() < total_crit:
+                impact_damage *= self.combat_stats.get("crit_mult", 2.0)
+            pierce = self.combat_stats.get("armor_pierce", 0.0) if "armor_pierce" in effs else 0.0
             dealt = self.target.take_damage(
-                impact_damage, self.damage_school, delivery="projectile"
+                impact_damage, self.damage_school, delivery="projectile", armor_pierce=pierce
             )
             if dealt <= 0:
                 self.alive = False
@@ -57,7 +68,10 @@ class Projectile:
             damage_callback(dealt, self.source_type, self.source_key,
                             self.target, self.source_cell)
 
-            on_projectile_hit(self, self.target, impact_damage, self.combat_stats, splash_callback)
+            on_projectile_hit(
+                self, self.target, impact_damage, self.combat_stats,
+                splash_callback, enemies, damage_callback, lightning_list
+            )
 
             if self.target.hp <= 0:
                 self.target.alive = False
@@ -119,6 +133,21 @@ class Projectile:
                 for side in (-5, 0, 5):
                     pygame.draw.line(surface, (242, 122, 116), point(-8, side),
                                      point(7, side - 2), 2)
+            elif key == "gungnir":
+                pygame.draw.line(surface, (220, 180, 95), point(-16, 0), point(7, 0), 3)
+                pygame.draw.polygon(surface, (255, 240, 150),
+                                    [point(15, 0), point(4, -5), point(7, 0), point(4, 5)])
+                pygame.draw.line(surface, (255, 255, 220), point(3, 0), point(13, 0), 1)
+            elif key == "svartalf_twilight":
+                pygame.draw.polygon(surface, (150, 95, 205),
+                                    [point(11, 0), point(1, -5), point(-8, 0), point(1, 5)])
+                pygame.draw.line(surface, (120, 235, 120), point(-5, 0), point(7, 0), 2)
+                pygame.draw.circle(surface, (210, 255, 170), point(8, 0), 2)
+            elif key == "ragnarok":
+                pygame.draw.circle(surface, (255, 85, 105), (x, y), 8)
+                pygame.draw.circle(surface, (255, 225, 115), (x, y), 4)
+                pygame.draw.lines(surface, (140, 225, 255), False,
+                                  [point(-14, -4), point(-5, 3), point(2, -4), point(10, 2)], 2)
         elif key in ("уруз", "uruz"):
             pygame.draw.line(surface, (150, 45, 40), tail, (x, y), 4)
             pygame.draw.polygon(surface, (255, 118, 72),

@@ -25,19 +25,27 @@ from game.core.game_rules import (
     MAX_WAVES, SPAWN_INTERVAL, WAVE_SPAWN_INTERVALS,
     SPEED_LEVELS, TAVERN_DAMAGE_PER_ENEMY,
     STARTING_TOWERS_LIMIT, TARGET_MODES, RESOLUTIONS,
+    DIFFICULTY_MODES,
 )
 from game.core.state import GameState
 from game.towers.towers_setup import RUNE_STATS, RECIPES, RUNE_COLORS, RUNE_COMBAT_PROPS
-from game.towers.runes import generate_hand, get_recipe_cells, find_available_recipe
-from game.towers.projectiles import Projectile, find_target
+from game.towers.runes import (
+    generate_hand, get_recipe_cells, find_available_recipe, get_merge_cells, reroll_hand_rune,
+)
+from game.towers.projectiles import Projectile
 from game.towers.tower_effects import process_aura_tick
+from game.core.pantheon import PATRON_GODS, WEATHER_EVENTS, apply_patron_to_state, roll_wave_weather
+from game.core.combat_helpers import (
+    damage_callback, splash_callback, aura_damage_callback,
+    get_available_recipes, pick_target, get_aura_bonus, process_weather_tick,
+)
 
 from game.enemies.enemy import Enemy
 from game.enemies.enemy_abilities import get_tower_debuff_factor
 
 from game.waves.waves_setup import BOSS_TYPES, WAVE_CONFIG
 from game.waves.wave_manager import (
-    is_path_valid, build_wave_queue, can_start_wave, create_recipe_tower,
+    is_path_valid, build_wave_queue, can_start_wave, create_recipe_tower, merge_rune_towers,
 )
 
 from game.progression.cards_logic import show_cards, pick_card, should_show_cards
@@ -174,83 +182,46 @@ def make_initial_state():
 
 
 state = make_initial_state()
-
-
 def restart_game():
     global state
+    prev_diff = getattr(state, "difficulty", "normal")
+    prev_god = getattr(state, "patron_god", "none")
     state = make_initial_state()
+    state.difficulty = prev_diff
+    state.patron_god = prev_god
     state.game_mode = MODE_PREPARE
-
 
 def start_new_run():
     global state
+    prev_diff = getattr(state, "difficulty", "normal")
+    prev_god = getattr(state, "patron_god", "none")
     state = make_initial_state()
+    state.difficulty = prev_diff
+    state.patron_god = prev_god
     meta.apply_bonuses_to_state(state, save_data)
+    apply_patron_to_state(state)
     extra = meta.get_extra_runes(save_data)
-    luck = meta.get_rune_luck(save_data)
+    luck = meta.get_rune_luck(save_data) + state.bonus_rune_luck
     state.hand_runes = generate_hand(1, extra, luck)
     state.game_mode = MODE_PLAYING
-
-
 
 # ============================================================
 #  КОЛБЭКИ УРОНА И СТАРТ ВОЛНЫ
 # ============================================================
-def damage_callback(damage, source_type, source_key, target=None, source_cell=None):
-    """Единая точка учёта урона снарядов."""
-    state.total_damage += damage
-    record_damage(state, damage, source_type, source_key, source_cell, target)
-
-    if target is not None:
-        if source_type == "rune":
-            color = (120, 220, 120) if source_key == "Эйваз" else \
-                    (120, 180, 240) if source_key == "Иса" else (255, 255, 255)
-        else:
-            color = (255, 220, 100)
-        state.floating_texts.append(FloatingText(target.x, target.y - 20, str(int(damage)), color))
-
-
-def splash_callback(x, y, radius_cells, damage, recipe_key, exclude,
-                    damage_school="physical", source_cell=None):
-    """Сплэш-урон рецептов по площади."""
-    radius_px = radius_cells * CELL
-    recipe = RECIPES.get(recipe_key, {})
-    state.splash_effects.append({
-        "x": x,
-        "y": y,
-        "radius": radius_px,
-        "timer": 12,
-        "color": recipe.get("color", (255, 190, 90)),
-    })
-    for e in state.enemies:
-        if not e.alive or e is exclude:
-            continue
-        if math.hypot(e.x - x, e.y - y) <= radius_px:
-            dealt = e.take_damage(damage * 0.5, damage_school, delivery="splash")
-            state.total_damage += dealt
-            record_damage(state, dealt, "recipe", recipe_key, source_cell, e)
-            if e.hp <= 0:
-                e.alive = False
-
-
-def aura_damage_callback(damage, source_type, source_key, target=None, source_cell=None):
-    """Урон от аур стекается сюда."""
-    if not isinstance(damage, (int, float)) or damage <= 0:
-        return
-    state.total_damage += damage
-    record_damage(state, damage, source_type, source_key, source_cell, target)
-
-    if target is not None and random.random() < 0.10:
-        color = (120, 180, 240) if source_key == "Иса" else (255, 140, 60)
-        shown_dmg = max(1, round(damage * 10))
-        state.floating_texts.append(
-            FloatingText(target.x, target.y - 20, str(shown_dmg), color)
-        )
+def is_endless_mode():
+    return DIFFICULTY_MODES.get(state.difficulty, {}).get("endless", False)
 
 def start_wave():
-    if state.wave_number >= MAX_WAVES:
+    if not is_endless_mode() and state.wave_number >= MAX_WAVES:
         return
     state.wave_number += 1
+    state.active_weather = roll_wave_weather()
+    if state.active_weather:
+        w_cfg = WEATHER_EVENTS.get(state.active_weather, {})
+        state.weather_effect_timer = w_cfg.get("lightning_interval", 0.0)
+    else:
+        state.weather_effect_timer = 0.0
+
     state.spawn_queue = build_wave_queue(state.wave_number, override_wave=state.debug_override_wave)
     state.debug_override_wave = None
     state.enemies_to_spawn = len(state.spawn_queue)
@@ -258,24 +229,14 @@ def start_wave():
     state.wave_tavern_damage = 0
     state.spawn_timer = 0
     state.spawn_interval = WAVE_SPAWN_INTERVALS.get(state.wave_number, SPAWN_INTERVAL)
-    state.wave_message = f"Волна {state.wave_number} / {MAX_WAVES}"
+    max_w_label = "∞" if is_endless_mode() else str(MAX_WAVES)
+    state.wave_message = f"Волна {state.wave_number} / {max_w_label}"
+    if state.active_weather:
+        state.wave_message += f"  [{WEATHER_EVENTS[state.active_weather]['name']}]"
     state.wave_message_timer = 120
     state.wave_rewarded = False
     state.wave_in_progress = True
     state.selected_rune_index = -1
-# ============================================================
-#  ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ РЕЦЕПТОВ И АУР
-# ============================================================
-def get_available_recipes(cell, placed_runes):
-    data = placed_runes.get(cell)
-    if not data or data.get("type") != "tower":
-        return []
-    return [
-        rkey for rkey in RECIPES
-        if data["rune"] in RECIPES[rkey]["rune_types"]
-        and get_recipe_cells(rkey, placed_runes, selected_cell=cell)
-    ]
-
 
 def open_choice_panel(cells, selected_cell=None):
     rune_types = [
@@ -311,40 +272,6 @@ def close_choice_panel():
     state.choice_panel_rune_summary = ""
     state.hovered_choice = -1
     state.selected_rune_index = -1
-
-
-def pick_target(cx, cy, range_px, enemies, mode="Авто"):
-    in_range = [e for e in enemies if e.alive and math.hypot(e.x - cx, e.y - cy) <= range_px]
-    if not in_range:
-        return None
-    if mode == "Ближайший":
-        return min(in_range, key=lambda e: math.hypot(e.x - cx, e.y - cy))
-    if mode == "Сильнейший":
-        return max(in_range, key=lambda e: getattr(e, "hp", 0))
-    return find_target(cx, cy, range_px, in_range)
-
-
-def get_aura_bonus(cell, placed_runes):
-    data = placed_runes.get(cell)
-    if not data or data.get("type") not in ("tower", "recipe_tower"):
-        return 0.0
-    if data.get("type") == "tower" and data.get("rune") == "Альгиз":
-        return 0.0
-    gx, gy = cell
-    bonus = 0.0
-    seen_levels = set()
-    for (ogx, ogy), odata in placed_runes.items():
-        if odata.get("type") != "tower" or odata["rune"] != "Альгиз":
-            continue
-        olvl = odata.get("level", 1)
-        if olvl in seen_levels:
-            continue
-        ostats = state.rune_stats["Альгиз"][olvl]
-        if math.hypot(gx - ogx, gy - ogy) <= ostats.get("range", 0):
-            seen_levels.add(olvl)
-            bonus += ostats.get("aura_attack_speed", 0)
-    return bonus
-
 # ============================================================
 #  ОБРАБОТКА ВВОДА (КЛАВИШИ И МЫШЬ)
 # ============================================================
@@ -404,13 +331,19 @@ def handle_keydown(event):
     elif event.key == pygame.K_q:
         state.dmg_panel_open = not state.dmg_panel_open   # тоггл: Q — открыть/закрыть
         state.dmg_panel_scroll = 0                        # при каждом открытии скролл в начало
+    elif event.key == pygame.K_r:
+        if state.game_mode == MODE_PLAYING:
+            state.recipes_scroll = 0
+            state.game_mode = MODE_RECIPES
+        elif state.game_mode == MODE_RECIPES:
+            state.game_mode = MODE_PLAYING
     elif event.key == pygame.K_m:
         sound.toggle()
     elif event.key == pygame.K_SPACE:
         if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
             if can_start_wave(state.tower_placed, state.wave_in_progress,
                               state.enemies_to_spawn, state.enemies,
-                              state.wave_number, MAX_WAVES):
+                              state.wave_number, MAX_WAVES, endless=is_endless_mode()):
                 start_wave()
 
     elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5):
@@ -513,7 +446,16 @@ def handle_click(event):
             action = button["action"]
             if action == "start_run":
                 start_new_run()
+            elif action == "difficulty":
+                keys = list(DIFFICULTY_MODES.keys())
+                cur_idx = keys.index(state.difficulty) if state.difficulty in keys else 0
+                state.difficulty = keys[(cur_idx + 1) % len(keys)]
+            elif action == "patron":
+                keys = list(PATRON_GODS.keys())
+                cur_idx = keys.index(state.patron_god) if state.patron_god in keys else 0
+                state.patron_god = keys[(cur_idx + 1) % len(keys)]
             elif action == "shop":
+
                 state.game_mode = MODE_SHOP
             elif action == "bestiary":
                 state.bestiary_selected = None
@@ -711,12 +653,16 @@ def handle_click(event):
             if action == "start":
                 if can_start_wave(state.tower_placed, state.wave_in_progress,
                                   state.enemies_to_spawn, state.enemies,
-                                  state.wave_number, MAX_WAVES):
+                                  state.wave_number, MAX_WAVES, endless=is_endless_mode()):
                     start_wave()
             elif action == "menu":
                 state.game_mode = MODE_PAUSE
             elif action == "recipes":
-                state.game_mode = MODE_PLAYING if mode == MODE_RECIPES else MODE_RECIPES
+                if mode == MODE_RECIPES:
+                    state.game_mode = MODE_PLAYING
+                else:
+                    state.recipes_scroll = 0
+                    state.game_mode = MODE_RECIPES
             elif action == "debug_menu":
                 state.debug_menu_open = not state.debug_menu_open
             elif action == "speed":
@@ -747,6 +693,12 @@ def handle_click(event):
                             data["target_mode"] = TARGET_MODES[(TARGET_MODES.index(cur) + 1) % len(TARGET_MODES)]
                             return None
 
+                merge_cells = get_merge_cells(state.placed_runes, state.info_cell)
+                if merge_cells and ui.get_info_merge_rect().collidepoint(mx, my):
+                    if merge_rune_towers(merge_cells, state.placed_runes, state.tower_cooldowns):
+                        sound.play("coin", pygame.time.get_ticks())
+                    return None
+
                 available = get_available_recipes(state.info_cell, state.placed_runes)
                 if available:
                     for i, rect in enumerate(ui.get_info_recipe_rects(len(available))):
@@ -760,8 +712,16 @@ def handle_click(event):
                             return None
                 return None
 
-            # Выбор руны в руке
+            # Выбор руны в руке и кнопка перековки
             if mx < HAND_W:
+                if (not state.reroll_used
+                        and 0 <= state.selected_rune_index < len(state.hand_runes)
+                        and ui.get_reroll_button_rect().collidepoint(mx, my)):
+                    if reroll_hand_rune(state.hand_runes, state.selected_rune_index):
+                        state.reroll_used = True
+                        sound.play("coin", pygame.time.get_ticks())
+                    return None
+
                 for i in range(len(state.hand_runes)):
                     if ui.get_hand_rect(i).collidepoint(mx, my):
                         state.selected_rune_index = -1 if state.selected_rune_index == i else i
@@ -840,9 +800,30 @@ def update_logic(gs=None):
         state.spawn_timer -= gs
         if state.spawn_timer <= 0:
             etype = state.spawn_queue.pop(0)
-            state.enemies.append(Enemy(etype, state.placed_runes, state.wave_number))
+            enemy = Enemy(etype, state.placed_runes, state.wave_number)
+            diff_cfg = DIFFICULTY_MODES.get(state.difficulty, {})
+            god_cfg = PATRON_GODS.get(state.patron_god, {})
+            w_cfg = WEATHER_EVENTS.get(state.active_weather, {})
+
+            enemy.base_speed *= (
+                diff_cfg.get("enemy_speed_mult", 1.0)
+                * god_cfg.get("enemy_speed_mult", 1.0)
+                * w_cfg.get("enemy_speed_mult", 1.0)
+            )
+            enemy.speed = enemy.base_speed
+
+            base_resist = diff_cfg.get("slow_resist", 0.0)
+            slow_eff = god_cfg.get("slow_effectiveness", 1.0)
+            enemy.slow_resist = min(0.95, 1.0 - (1.0 - base_resist) * slow_eff)
+
+            if state.spawn_mark_duration > 0:
+                enemy.apply_mark(state.spawn_mark_duration, state.spawn_mark_factor)
+            state.enemies.append(enemy)
             state.enemies_to_spawn -= 1
             state.spawn_timer = state.spawn_interval
+
+    if state.wave_in_progress:
+        process_weather_tick(state, gs)
 
     # Обновление врагов
     for e in state.enemies[:]:
@@ -904,25 +885,37 @@ def update_logic(gs=None):
             damage_school = combat_stats.get("damage_school", "physical")
         else:
             continue
+        w_cfg = WEATHER_EVENTS.get(state.active_weather, {})
+        god_cfg = PATRON_GODS.get(state.patron_god, {})
 
         if attack_mode == "aura":
             process_aura_tick(
                 tower_cx, tower_cy, source_type, source_key, (gx, gy),
-                combat_stats, state.enemies, aura_damage_callback, gs
+                combat_stats, state.enemies,
+                lambda d, st, sk, tgt=None, sc=None: aura_damage_callback(state, d, st, sk, tgt, sc),
+                gs
             )
             continue
 
         dmg = combat_stats.get("damage", 0)
-        rng = combat_stats.get("range", 0)
-        attack_speed = combat_stats.get("attack_speed", 0) * (1 + get_aura_bonus((gx, gy), state.placed_runes))
+        dmg_mult = 1.0
+        if state.desperation_damage_bonus > 0 and state.max_tavern_hp > 0:
+            missing_ratio = max(0.0, 1.0 - state.tavern_hp / state.max_tavern_hp)
+            dmg_mult += state.desperation_damage_bonus * missing_ratio
+        if state.strongest_target_bonus > 0 and data.get("target_mode") == "Сильнейший":
+            dmg_mult += state.strongest_target_bonus
+        dmg = int(dmg * dmg_mult)
+
+        rng = combat_stats.get("range", 0) * w_cfg.get("tower_range_mult", 1.0)
+        attack_speed = combat_stats.get("attack_speed", 0) * (1 + get_aura_bonus(state, (gx, gy), state.placed_runes))
         attack_speed *= get_tower_debuff_factor(tower_cx, tower_cy, state.enemies)
         if attack_speed <= 0:
             continue
 
-        cd_max = int(60 / attack_speed)
-        cd = state.tower_cooldowns.get((gx, gy), 0)
+        cd_max = max(1.0, 60.0 / attack_speed)
+        cd = state.tower_cooldowns.get((gx, gy), 0.0)
         if cd > 0:
-            state.tower_cooldowns[(gx, gy)] = cd - gs
+            state.tower_cooldowns[(gx, gy)] = max(0.0, cd - gs)
             continue
 
         target = pick_target(tower_cx, tower_cy, rng * CELL, state.enemies, data.get("target_mode", "Авто"))
@@ -933,12 +926,21 @@ def update_logic(gs=None):
                 source_cell=(gx, gy), combat_stats=combat_stats,
             )
             new_proj.visual_level = data.get("level", 1)
+            new_proj.extra_crit_chance = (
+                god_cfg.get("global_crit_bonus", 0.0) + w_cfg.get("global_crit_bonus", 0.0)
+            )
             sound.play("shot", pygame.time.get_ticks())
             state.projectiles.append(new_proj)
             state.tower_cooldowns[(gx, gy)] = cd_max
+
     # Снаряды, текст и молнии
     for p in state.projectiles[:]:
-        if not p.update(gs, state.enemies, damage_callback, splash_callback, state.lightning_effects):
+        if not p.update(
+            gs, state.enemies,
+            lambda d, st, sk, tgt=None, sc=None: damage_callback(state, d, st, sk, tgt, sc),
+            lambda x, y, r, d, rk, ex, ds="physical", sc=None: splash_callback(state, x, y, r, d, rk, ex, ds, sc),
+            state.lightning_effects
+        ):
             state.projectiles.remove(p)
 
     for ft in state.floating_texts[:]:
@@ -971,12 +973,15 @@ def update_logic(gs=None):
 
     elif state.wave_in_progress and state.enemies_to_spawn == 0 and not state.enemies:
         state.wave_in_progress = False
-        if state.wave_number >= MAX_WAVES:
+        if not is_endless_mode() and state.wave_number >= MAX_WAVES:
             meta.reward_after_run(state, save_data, won=True)
+
             state.game_mode = MODE_WIN
             sound.play("win", pygame.time.get_ticks())
         elif not state.wave_rewarded:
             state.wave_rewarded = True
+            if is_endless_mode():
+                save.update_endless_record(save_data, state.wave_number)
             sound.play("coin", pygame.time.get_ticks())
             breached = state.wave_tavern_damage // TAVERN_DAMAGE_PER_ENEMY
             killed = state.wave_total - breached
@@ -985,11 +990,17 @@ def update_logic(gs=None):
                 entry += f", урон по таверне {state.wave_tavern_damage}"
             state.wave_log = (state.wave_log + [entry])[-4:]
 
-            if state.tavern_regen > 0:
+            w_cfg = WEATHER_EVENTS.get(state.active_weather, {})
+            if state.tavern_regen > 0 and not w_cfg.get("disable_regen", False):
                 state.tavern_hp = min(state.max_tavern_hp, state.tavern_hp + state.tavern_regen)
 
+            state.active_weather = None
+            state.reroll_used = False
+
             state.hand_runes = generate_hand(
-                state.wave_number, meta.get_extra_runes(save_data), meta.get_rune_luck(save_data)
+                state.wave_number,
+                meta.get_extra_runes(save_data),
+                meta.get_rune_luck(save_data) + state.bonus_rune_luck,
             )
             state.selected_rune_index = -1
             state.walls_placed = 0
@@ -1069,6 +1080,9 @@ while running:
                 mx, my = pygame.mouse.get_pos()
                 if pygame.Rect(DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H).collidepoint((mx, my)):
                     state.debug_scroll = max(0, state.debug_scroll - event.y * 30)
+            elif state.game_mode == MODE_RECIPES:
+                max_scroll = ui.get_recipes_max_scroll()
+                state.recipes_scroll = max(0, min(state.recipes_scroll - event.y * 45, max_scroll))
             elif state.game_mode == MODE_BESTIARY:
                 max_scroll = menu_screens.get_bestiary_max_scroll(state.bestiary_tab)
                 state.bestiary_scroll = max(0, min(state.bestiary_scroll - event.y * 45, max_scroll))
@@ -1100,13 +1114,13 @@ while running:
         state.debug_hovered, state.debug_items = ui.draw_debug_panel(
             screen, state.debug_scroll, state.debug_selected
         )
-
     if state.info_panel_open:
         ui.draw_info_panel(
             screen, state.placed_runes, state.info_cell, state.rune_stats,
             available_recipes=get_available_recipes(state.info_cell, state.placed_runes),
-            aura_bonus=get_aura_bonus(state.info_cell, state.placed_runes),
+            aura_bonus=get_aura_bonus(state, state.info_cell, state.placed_runes),
             recipe_stats=state.recipe_stats,
+            can_merge=bool(get_merge_cells(state.placed_runes, state.info_cell)),
         )
 
     if state.choice_panel_open:
@@ -1120,32 +1134,41 @@ while running:
         ui.draw_hand(
             screen, state.hand_runes, state.selected_rune_index,
             state.walls_placed, state.max_walls, state.tower_placed,
-            state.wave_in_progress, state.wave_number, placed_tower_count
+            state.wave_in_progress, state.wave_number, placed_tower_count,
+            reroll_used=state.reroll_used,
         )
+
 
     agg_sources, agg_total = get_aggregated_stats(state)
     ui.draw_stats_panel(screen, agg_sources, agg_total)
         # НОВОЕ: панель урона рисуется ПОСЛЕ блока статистики — то есть поверх него
     if state.dmg_panel_open and state.game_mode in (MODE_PLAYING, MODE_RECIPES):
         draw_damage_panel(screen, state)
-
     hud_state = {
         "wave_number": state.wave_number,
         "max_waves": MAX_WAVES,
+        "endless": is_endless_mode(),
         "game_speed": state.game_speed,
         "can_start": can_start_wave(
             state.tower_placed, state.wave_in_progress,
             state.enemies_to_spawn, state.enemies,
-            state.wave_number, MAX_WAVES
+            state.wave_number, MAX_WAVES, endless=is_endless_mode()
         ),
     }
     state.hovered_hud_button = ui.draw_hud_top(screen, hud_state)
+    if state.active_weather:
+        ui.draw_weather_banner(screen, WEATHER_EVENTS.get(state.active_weather))
     ui.draw_messages(screen, state.wave_message, state.wave_message_timer,
                      state.error_message, state.error_message_timer)
 
     mode = state.game_mode
     if mode == MODE_PREPARE:
-        state.hovered_prepare = menu_screens.draw_prepare_screen(screen, save_data["silver"])
+        best_endless = save_data.get("stats", {}).get("best_endless_wave", 0)
+        state.hovered_prepare = menu_screens.draw_prepare_screen(
+            screen, save_data["silver"], state.difficulty, best_endless, state.patron_god
+        )
+
+
         ui.set_hand_cursor(state.hovered_prepare >= 0)
         end_frame()
         continue
@@ -1190,7 +1213,7 @@ while running:
     elif mode == MODE_PAUSE:
         state.hovered_menu_button = ui.draw_pause_menu(screen)
     elif mode == MODE_RECIPES:
-        ui.draw_recipes_overlay(screen, state.hand_runes, state.placed_runes, get_recipe_cells)
+        ui.draw_recipes_overlay(screen, state.hand_runes, state.placed_runes, get_recipe_cells, state.recipes_scroll)
     elif mode == MODE_WIN:
         state.hovered_end_button = ui.draw_end_screen(
             screen, True, state.wave_number, MAX_WAVES,

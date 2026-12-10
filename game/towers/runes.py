@@ -110,112 +110,149 @@ def generate_hand(wave_num, extra_runes=0, luck_bonus=0):
     random.shuffle(hand)   # перемешиваем порядок один раз, в самом конце
     return hand
 
-
-
+def reroll_hand_rune(hand, index):
+    """Заменяет выбранную руну в руке на другую случайную руну того же уровня."""
+    if not (0 <= index < len(hand)):
+        return False
+    old = hand[index]
+    candidates = [r for r in RUNE_COLORS.keys() if r != old["type"]]
+    if not candidates:
+        return False
+    hand[index] = {"type": random.choice(candidates), "level": old["level"]}
+    return True
 # ---------- ПОИСК РЕЦЕПТОВ ----------
+def _get_recipe_requirements(recipe):
+    """Приводит требования рецепта к единому списку кортежей:
+    ("rune", <тип_руны>, <уровень>) или ("recipe", <ключ_рецепта>, 0)."""
+    if "ingredients" in recipe:
+        reqs = []
+        for item in recipe["ingredients"]:
+            if item[0] == "rune":
+                reqs.append(("rune", item[1], item[2]))
+            elif item[0] == "recipe":
+                reqs.append(("recipe", item[1], 0))
+        return reqs
+    lvl = recipe.get("rune_level", 1)
+    return [("rune", rtype, lvl) for rtype in recipe["rune_types"]]
+
+
+def _cell_ingredient_token(data):
+    """Возвращает токен постройки на клетке в том же формате, что _get_recipe_requirements."""
+    if data.get("type") == "tower":
+        return ("rune", data["rune"], data.get("level", 1))
+    if data.get("type") == "recipe_tower":
+        return ("recipe", data.get("recipe"), 0)
+    return None
+
+
 def get_recipe_cells(recipe_key, placed_runes, selected_cell=None):
     """
     Возвращает список клеток на поле, подходящих под указанный рецепт.
-    Учитывает И тип руны, И её уровень.
-    Если рун БОЛЬШЕ, чем нужно — берём только нужное количество.
-    Если задан selected_cell — она ВСЕГДА в списке (это башня).
-    Остальные (для стен) — САМЫЕ СТАРЫЕ (первые в placed_runes).
+    Поддерживает как обычные руны одного уровня, так и составные рецепты
+    из рун разных уровней и готовых рецептных башен.
     """
-    # Берём рецепт по ключу
     recipe = RECIPES[recipe_key]
+    needed = _get_recipe_requirements(recipe)
 
-    # Копия списка нужных типов рун
-    needed = list(recipe["rune_types"])
+    field_items = []
+    for cell, data in placed_runes.items():
+        token = _cell_ingredient_token(data)
+        if token is not None:
+            field_items.append((cell, token))
 
-    # Требуемый уровень рун
-    required_level = recipe["rune_level"]
-
-    # Собираем все обычные руны-башни на поле: (клетка, тип, уровень)
-    # ВАЖНО: порядок — как в placed_runes (старые первыми)
-    field_runes = [
-        (cell, data["rune"], data.get("level", 1))
-        for cell, data in placed_runes.items()
-        if data["type"] == "tower"
-    ]
-
-    # --- Если задана выбранная клетка — фильтруем по ней ---
     if selected_cell is not None:
-        # Ищем выбранную клетку
-        selected_data = None
-        for cell, ftype, flevel in field_runes:
+        selected_token = None
+        for cell, token in field_items:
             if cell == selected_cell:
-                selected_data = (cell, ftype, flevel)
+                selected_token = token
                 break
 
-        if selected_data is None:
-            return []                                   # выбранной клетки нет
-
-        # Проверяем, что она подходит под рецепт
-        sel_cell, sel_type, sel_level = selected_data
-        if sel_type not in needed or sel_level != required_level:
+        if selected_token is None or selected_token not in needed:
             return []
 
-        # Убираем её из общего списка
-        available = [r for r in field_runes if r[0] != selected_cell]
-
-        # Начинаем список с выбранной
+        available = [(c, t) for c, t in field_items if c != selected_cell]
         used_cells = [selected_cell]
-        needed_copy = needed.copy()
-        needed_copy.remove(sel_type)                    # убираем её тип
+        needed_copy = list(needed)
+        needed_copy.remove(selected_token)
 
-        # Добираем остальные (самые старые из доступных)
-        for rtype in needed_copy:
-            for i, (cell, ftype, flevel) in enumerate(available):
-                if ftype == rtype and flevel == required_level:
+        for req in needed_copy:
+            for i, (cell, token) in enumerate(available):
+                if token == req:
                     used_cells.append(cell)
                     available.pop(i)
                     break
 
-        # Если набрали нужное — возвращаем
-        if len(used_cells) == len(needed):
-            return used_cells
-        return []
+        return used_cells if len(used_cells) == len(needed) else []
 
-    # --- Без selected_cell: стандартная логика ---
     used_cells = []
-    available = field_runes.copy()
-
-    for rtype in needed:
-        for i, (cell, ftype, flevel) in enumerate(available):
-            if ftype == rtype and flevel == required_level:
+    available = list(field_items)
+    for req in needed:
+        for i, (cell, token) in enumerate(available):
+            if token == req:
                 used_cells.append(cell)
                 available.pop(i)
                 break
 
-    if len(used_cells) == len(needed):
-        return used_cells
-    return []
+    return used_cells if len(used_cells) == len(needed) else []
+
 
 def get_all_recipe_cells(recipe_key, placed_runes):
     """
     Возвращает ВСЕ клетки на поле, подходящие под рецепт.
-    Используется для подсветки (подсвечиваем все совпадающие руны).
+    Используется для подсветки (подсвечиваем все совпадающие компоненты).
     """
-    # Берём рецепт
     recipe = RECIPES[recipe_key]
+    needed_set = set(_get_recipe_requirements(recipe))
 
-    # Нужные типы
-    needed_types = set(recipe["rune_types"])
-
-    # Требуемый уровень
-    required_level = recipe["rune_level"]
-
-    # Собираем все подходящие клетки
     all_cells = []
     for cell, data in placed_runes.items():
-        if data["type"] == "tower":                         # если руна
-            if data["rune"] in needed_types:                # если тип подходит
-                if data.get("level", 1) == required_level:  # если уровень совпадает
-                    all_cells.append(cell)                  # добавляем
+        token = _cell_ingredient_token(data)
+        if token is not None and token in needed_set:
+            all_cells.append(cell)
 
     return all_cells
-    
+
+def get_merge_cells(placed_runes, selected_cell):
+    """Ищет 3 одинаковые руны-башни одного уровня (1–4) для слияния в уровень +1.
+    selected_cell всегда идёт первой в списке."""
+    data = placed_runes.get(selected_cell)
+    if not data or data.get("type") != "tower":
+        return []
+    rtype = data["rune"]
+    lvl = data.get("level", 1)
+    if lvl >= 5:
+        return []
+
+    others = [
+        cell for cell, d in placed_runes.items()
+        if cell != selected_cell
+        and d.get("type") == "tower"
+        and d.get("rune") == rtype
+        and d.get("level", 1) == lvl
+    ]
+    if len(others) < 2:
+        return []
+    return [selected_cell, others[0], others[1]]
+
+
+def get_all_mergeable_cells(placed_runes):
+    """Возвращает множество всех клеток, где есть 3 одинаковые руны одного уровня (1–4)."""
+    groups = {}
+    for cell, data in placed_runes.items():
+        if data.get("type") == "tower":
+            lvl = data.get("level", 1)
+            if lvl < 5:
+                groups.setdefault((data["rune"], lvl), []).append(cell)
+
+    result = set()
+    for cells in groups.values():
+        if len(cells) >= 3:
+            result.update(cells)
+    return result
+
+
 def find_available_recipe(placed_runes, selected_cell=None):
+
     """
     Ищет первый рецепт, который можно собрать из рун на поле.
     Возвращает (recipe_key, [клетки]) или (None, []).
@@ -230,3 +267,42 @@ def find_available_recipe(placed_runes, selected_cell=None):
 
     # Ничего не нашли
     return None, []
+
+
+def get_merge_cells(placed_runes, selected_cell):
+    """Ищет 3 одинаковые руны-башни одного уровня (1–4) для слияния в уровень +1.
+    selected_cell всегда идёт первой в списке."""
+    data = placed_runes.get(selected_cell)
+    if not data or data.get("type") != "tower":
+        return []
+    rtype = data["rune"]
+    lvl = data.get("level", 1)
+    if lvl >= 5:
+        return []
+
+    others = [
+        cell for cell, d in placed_runes.items()
+        if cell != selected_cell
+        and d.get("type") == "tower"
+        and d.get("rune") == rtype
+        and d.get("level", 1) == lvl
+    ]
+    if len(others) < 2:
+        return []
+    return [selected_cell, others[0], others[1]]
+
+
+def get_all_mergeable_cells(placed_runes):
+    """Возвращает множество всех клеток, где есть 3 одинаковые руны одного уровня (1–4)."""
+    groups = {}
+    for cell, data in placed_runes.items():
+        if data.get("type") == "tower":
+            lvl = data.get("level", 1)
+            if lvl < 5:
+                groups.setdefault((data["rune"], lvl), []).append(cell)
+
+    result = set()
+    for cells in groups.values():
+        if len(cells) >= 3:
+            result.update(cells)
+    return result

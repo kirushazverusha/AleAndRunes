@@ -61,6 +61,11 @@ class GameState:
     game_speed: float = 1.0
     speed_level_index: int = 0
     game_mode: str = MODE_PREPARE
+    difficulty: str = "normal"
+    patron_god: str = "none"
+    active_weather: Any = None
+    weather_effect_timer: float = 0.0
+    reroll_used: bool = False
 
     # Бонусы и прокачка
     active_cards: list = field(default_factory=list)
@@ -69,6 +74,14 @@ class GameState:
     meta_bonuses: dict = field(default_factory=dict)
     card_bonuses: dict = field(default_factory=dict)
     shop_upgrades: list = field(default_factory=lambda: list(UPGRADES.keys()))
+
+    # Модификаторы от редких карточек
+    bonus_rune_luck: int = 0
+    aura_speed_multiplier: float = 1.0
+    spawn_mark_duration: int = 0
+    spawn_mark_factor: float = 1.2
+    desperation_damage_bonus: float = 0.0
+    strongest_target_bonus: float = 0.0
 
     # Состояние UI и панелей
     hovered_hud_button: int = -1
@@ -97,6 +110,8 @@ class GameState:
     bestiary_tab: str = "monsters"
     bestiary_selected: Any = None
     bestiary_scroll: int = 0
+    recipes_scroll: int = 0
+
 
     debug_menu_open: bool = False
     debug_open: bool = False

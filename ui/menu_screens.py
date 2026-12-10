@@ -14,7 +14,8 @@ from game.core.config import (
     COLOR_CARD_BG, COLOR_CARD_BORDER, COLOR_CARD_HOVER,
     COLOR_HIGHLIGHT, ENEMY_TYPES, get_font,
 )
-from game.core.game_rules import UPGRADES
+from game.core.game_rules import UPGRADES, DIFFICULTY_MODES
+from game.core.pantheon import PATRON_GODS, WEATHER_EVENTS, WEATHER_CHANCE
 from game.waves.waves_setup import BOSS_TYPES
 from game.enemies.enemy_abilities import get_ability_description
 from game.towers.towers_setup import (
@@ -54,19 +55,20 @@ def _get_prepare_bg():
 #  1. ГЛАВНОЕ МЕНЮ (ПОДГОТОВКА)
 # ============================================================
 def get_prepare_buttons():
-    btn_w, btn_h, gap = 320, 60, 14
-    start_y = HEIGHT // 2 - 145
+    btn_w, btn_h, gap = 380, 52, 10
+    start_y = HEIGHT // 2 - 185
     start_x = WIDTH // 2 - btn_w // 2
     return [
         {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h), "text": "Начать забег", "action": "start_run"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h), "text": "Лавка", "action": "shop"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h), "text": "Бестиарий", "action": "bestiary"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 3, btn_w, btn_h), "text": "Настройки", "action": "settings"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 4, btn_w, btn_h), "text": "Выход", "action": "quit"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h), "text": "Сложность", "action": "difficulty"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h), "text": "Покровитель", "action": "patron"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 3, btn_w, btn_h), "text": "Лавка", "action": "shop"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 4, btn_w, btn_h), "text": "Бестиарий", "action": "bestiary"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 5, btn_w, btn_h), "text": "Настройки", "action": "settings"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 6, btn_w, btn_h), "text": "Выход", "action": "quit"},
     ]
 
-
-def draw_prepare_screen(screen, silver):
+def draw_prepare_screen(screen, silver, difficulty="normal", best_endless=0, patron_god="none"):
     bg, stars = _get_prepare_bg()
     screen.blit(bg, (0, 0))
 
@@ -98,6 +100,14 @@ def draw_prepare_screen(screen, silver):
     pygame.draw.rect(screen, COLOR_BTN_BORDER, bg_rect, 2, border_radius=8)
     screen.blit(silver_text, silver_rect)
 
+    if best_endless > 0 or difficulty == "endless_ragnarok":
+        rec_text = get_font(18, bold=True).render(f"Рекорд Рагнарёка: {best_endless} волн", True, (220, 170, 255))
+        rec_rect = rec_text.get_rect(topleft=(30, bg_rect.bottom + 14))
+        rec_bg = rec_rect.inflate(30, 16)
+        pygame.draw.rect(screen, COLOR_UI_BG, rec_bg, border_radius=8)
+        pygame.draw.rect(screen, (140, 100, 180), rec_bg, 2, border_radius=8)
+        screen.blit(rec_text, rec_rect)
+
     mx, my = pygame.mouse.get_pos()
     hovered = -1
     for i, btn in enumerate(get_prepare_buttons()):
@@ -110,14 +120,35 @@ def draw_prepare_screen(screen, silver):
         else:
             pygame.draw.rect(screen, COLOR_BTN_BG, rect, border_radius=10)
             pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=10)
+        label = btn["text"]
+        text_col = COLOR_BTN_TEXT
+        if btn["action"] == "difficulty":
+            diff_name = DIFFICULTY_MODES.get(difficulty, {}).get("name", "Обычный")
+            label = f"Режим: {diff_name}"
+            text_col = COLOR_HIGHLIGHT
+        elif btn["action"] == "patron":
+            god_cfg = PATRON_GODS.get(patron_god, {})
+            label = f"Бог: {god_cfg.get('name', 'Без покровителя')}"
+            text_col = god_cfg.get("color", COLOR_HIGHLIGHT)
 
-        txt_shadow = font_big.render(btn["text"], True, (0, 0, 0))
+        btn_font = font_big if font_big.size(label)[0] <= rect.w - 24 else get_font(19, bold=True)
+        txt_shadow = btn_font.render(label, True, (0, 0, 0))
         screen.blit(txt_shadow, txt_shadow.get_rect(center=(rect.centerx + 2, rect.centery + 2)))
-        txt = font_big.render(btn["text"], True, COLOR_BTN_TEXT)
+        txt = btn_font.render(label, True, text_col)
         screen.blit(txt, txt.get_rect(center=rect.center))
 
-    return hovered
+    diff_desc = DIFFICULTY_MODES.get(difficulty, {}).get("desc", "")
+    if diff_desc:
+        desc_surf = get_font(15).render(diff_desc, True, (190, 200, 215))
+        screen.blit(desc_surf, desc_surf.get_rect(center=(WIDTH // 2, HEIGHT - 68)))
 
+    god_cfg = PATRON_GODS.get(patron_god, {})
+    if patron_god != "none" and god_cfg:
+        god_line = f"{god_cfg['name']}:  +{god_cfg['bonus_text']}   |   -{god_cfg['malus_text']}"
+        gsurf = get_font(15, bold=True).render(god_line, True, god_cfg.get("color", COLOR_HIGHLIGHT))
+        screen.blit(gsurf, gsurf.get_rect(center=(WIDTH // 2, HEIGHT - 42)))
+
+    return hovered
 
 # ============================================================
 #  2. БЕСТИАРИЙ (СЕТКА И ПОДГОТОВКА ДАННЫХ)
@@ -131,13 +162,20 @@ BESTIARY_START_Y = 165
 
 
 def get_bestiary_tab_buttons():
+    tabs = [
+        ("Монстры", "monsters"),
+        ("Башни", "towers"),
+        ("Боги и Погода", "pantheon"),
+    ]
     btn_w, btn_h, gap = 200, 42, 16
-    start_x = WIDTH // 2 - btn_w - gap // 2
+    total_w = btn_w * len(tabs) + gap * (len(tabs) - 1)
+    start_x = WIDTH // 2 - total_w // 2
     y = 95
     return [
-        {"rect": pygame.Rect(start_x, y, btn_w, btn_h), "text": "Монстры", "tab": "monsters"},
-        {"rect": pygame.Rect(start_x + btn_w + gap, y, btn_w, btn_h), "text": "Башни", "tab": "towers"},
+        {"rect": pygame.Rect(start_x + i * (btn_w + gap), y, btn_w, btn_h), "text": text, "tab": tab_key}
+        for i, (text, tab_key) in enumerate(tabs)
     ]
+
 
 def get_bestiary_back_button():
     btn_w, btn_h = 160, 46
@@ -210,11 +248,41 @@ def _build_bestiary_sections(tab):
         }
         for rkey, recipe in RECIPES.items()
     ]
+    if tab == "towers":
+        sections = []
+        if runes:
+            sections.append(("Руны", runes))
+        if recipes:
+            sections.append(("Рецепты", recipes))
+        return sections
+
+    gods = [
+        {
+            "kind": "god",
+            "key": f"god_{gkey}",
+            "name": gdata.get("name", gkey),
+            "color": tuple(gdata.get("color", (220, 200, 120))),
+            "data": gdata,
+        }
+        for gkey, gdata in PATRON_GODS.items()
+        if gkey != "none"
+    ]
+    weathers = [
+        {
+            "kind": "weather",
+            "key": f"weather_{wkey}",
+            "name": wdata.get("name", wkey),
+            "color": tuple(wdata.get("color", (160, 210, 255))),
+            "data": wdata,
+        }
+        for wkey, wdata in WEATHER_EVENTS.items()
+    ]
     sections = []
-    if runes:
-        sections.append(("Руны", runes))
-    if recipes:
-        sections.append(("Рецепты", recipes))
+    if gods:
+        sections.append(("Боги-покровители (выбор перед забегом)", gods))
+    if weathers:
+        chance_pct = int(round(WEATHER_CHANCE * 100))
+        sections.append((f"Погодные явления ({chance_pct}% шанс на волну)", weathers))
     return sections
 
 
@@ -333,10 +401,26 @@ def _format_bestiary_details(item):
             f"Скор. атаки: {spd_txt}   |   {mode} ({school})"
         )
         lines.append(f"Особый эффект: {get_effect_description(data)}")
-        lvl = data.get("rune_level", 1)
-        lines.append(f"Рецепт (ур.{lvl}): {', '.join(data.get('rune_types', []))}")
+        if "ingredients" in data:
+            ing_parts = [
+                (RECIPES.get(it[1], {}).get("name", it[1]) if it[0] == "recipe" else f"{it[1]} (ур.{it[2]})")
+                for it in data["ingredients"]
+            ]
+            lines.append(f"Рецепт: {', '.join(ing_parts)}")
+        else:
+            lvl = data.get("rune_level", 1)
+            lines.append(f"Рецепт (ур.{lvl}): {', '.join(data.get('rune_types', []))}")
+    elif kind == "god":
+        lines.append("Роль: Бог-покровитель (выбирается в главном меню перед забегом)")
+        lines.append(f"Благословение (+): {data.get('bonus_text', '—')}")
+        lines.append(f"Испытание (-): {data.get('malus_text', '—')}")
+    elif kind == "weather":
+        chance_pct = int(round(WEATHER_CHANCE * 100))
+        lines.append(f"Шанс появления в начале волны: {chance_pct}% (длится 1 волну)")
+        lines.append(f"Эффект: {data.get('desc', '—')}")
 
     return lines
+
 
 
 def _draw_bestiary_popup(screen, item):
@@ -463,6 +547,12 @@ def draw_bestiary_screen(screen, tab="monsters", selected_key=None, scroll=0,
                 screen.blit(spr, spr.get_rect(center=icon_center))
             else:
                 pygame.draw.circle(screen, item["color"], icon_center, 22)
+        elif item["kind"] in ("god", "weather"):
+            pygame.draw.circle(screen, (26, 34, 48), icon_center, 25)
+            pygame.draw.circle(screen, item["color"], icon_center, 25, 2)
+            emblem = "☀" if item["kind"] == "weather" else item["name"][0].upper()
+            emb_surf = get_font(22, bold=True).render(emblem, True, item["color"])
+            screen.blit(emb_surf, emb_surf.get_rect(center=icon_center))
         else:
             spr = get_tower_sprite(item["key"], (58, 66), 1)
             if spr:
@@ -472,8 +562,9 @@ def draw_bestiary_screen(screen, tab="monsters", selected_key=None, scroll=0,
 
         # Краткая инфа справа от иконки
         tx = r.x + 92
+        max_text_w = r.w - 100
         name_s = font_mid.render(item["name"], True, item["color"])
-        if name_s.get_width() > r.w - 100:
+        if name_s.get_width() > max_text_w:
             name_s = font_small.render(item["name"], True, item["color"])
         screen.blit(name_s, (tx, r.y + 18))
 
@@ -486,13 +577,27 @@ def draw_bestiary_screen(screen, tab="monsters", selected_key=None, scroll=0,
             dmg = st1.get("damage")
             sub1 = f"Урон ур.1: {dmg}" if dmg is not None else "Аура поддержки"
             sub2 = f"Радиус: {st1.get('range', 0)}"
+        elif item["kind"] == "god":
+            d = item["data"]
+            sub1 = f"+ {d.get('bonus_text', '')}"
+            sub2 = f"- {d.get('malus_text', '')}"
+        elif item["kind"] == "weather":
+            sub1 = f"Шанс: {int(round(WEATHER_CHANCE * 100))}% на волну"
+            sub2 = item["data"].get("desc", "")
         else:
             d = item["data"]
             lbl = "Урон/с" if d.get("attack_mode") == "aura" else "Урон"
             sub1 = f"{lbl}: {d.get('damage', 0)}"
             sub2 = f"Радиус: {d.get('range', 0)}"
-        screen.blit(font_small.render(sub1, True, COLOR_TEXT), (tx, r.y + 48))
-        screen.blit(font_small.render(sub2, True, COLOR_TEXT_DIM), (tx, r.y + 70))
+
+        def _fit_sub(txt):
+            while font_small.size(txt)[0] > max_text_w and len(txt) > 4:
+                txt = txt[:-4] + "..."
+            return txt
+
+        screen.blit(font_small.render(_fit_sub(sub1), True, COLOR_TEXT), (tx, r.y + 48))
+        screen.blit(font_small.render(_fit_sub(sub2), True, COLOR_TEXT_DIM), (tx, r.y + 70))
+
 
         # Счётчик добавленных в волну монстров прямо на карточке
         if wave_builder and item["key"] in wave_counts:

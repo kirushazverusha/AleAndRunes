@@ -59,6 +59,7 @@ class Enemy:
         speed_scale = 1.0 + difficulty * ENEMY_SPEED_PER_WAVE
         self.base_speed = data["speed"] * speed_scale
         self.speed = self.base_speed
+        self.slow_resist = 0.0  # 0.0..1.0 — сопротивление замедлению (например, 0.75 в Суровой зиме)
 
         # Здоровье
         self.hp = round(data["hp"] * hp_scale)
@@ -106,21 +107,21 @@ class Enemy:
         # Ищем первый путь (от спавна до первой точки)
         self.find_path(placed_runes)
 
-    def take_damage(self, amount, damage_school="physical", delivery="direct"):
+    def take_damage(self, amount, damage_school="physical", delivery="direct", armor_pierce=0.0):
         """
         Наносит урон с учётом школы ("physical", "magic", "hybrid", "poison")
         и способа доставки ("projectile", "splash", "aura", "poison", "direct").
         """
         if damage_school in ("hybrid", "poison"):
             half = amount * 0.5
-            phys_part = on_enemy_take_damage(self, half, "physical", delivery)
-            magic_part = on_enemy_take_damage(self, half, "magic", delivery)
+            phys_part = on_enemy_take_damage(self, half, "physical", delivery, armor_pierce)
+            magic_part = on_enemy_take_damage(self, half, "magic", delivery, armor_pierce)
             total = phys_part + magic_part
             if damage_school == "poison" and "poison_resist" in self.abilities:
                 total *= 0.50
             amount = total
         else:
-            amount = on_enemy_take_damage(self, amount, damage_school, delivery)
+            amount = on_enemy_take_damage(self, amount, damage_school, delivery, armor_pierce)
 
         if amount <= 0:
             return 0
@@ -342,12 +343,14 @@ class Enemy:
         else:
             self.slow_factor = 1.0
 
-        # Итоговое замедление — берём сильнейшее из всех
-        final_factor = min(
+        # Итоговое замедление — берём сильнейшее из всех (с учётом сопротивления замедлению)
+        raw_factor = min(
             self.slow_factor,
             self.aura_slow_factor,
             self.projectile_slow_factor,
         )
+        resist = max(0.0, min(1.0, getattr(self, "slow_resist", 0.0)))
+        final_factor = 1.0 - (1.0 - raw_factor) * (1.0 - resist)
         # Применяем абилки (например, ускорение берсерка в ярости)
         context = {
             "enemies": enemies_list if enemies_list is not None else [],

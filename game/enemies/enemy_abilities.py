@@ -138,7 +138,7 @@ def on_enemy_init(enemy, data):
     if enemy.wave_number < evasive_cfg.get("min_wave", 4):
         enemy.abilities.discard("evasive")
 
-def on_enemy_take_damage(enemy, amount, damage_school="physical", delivery="direct"):
+def on_enemy_take_damage(enemy, amount, damage_school="physical", delivery="direct", armor_pierce=0.0):
     """Срабатывает перед получением урона с учётом школы и доставки."""
     if "periodic_shield" in enemy.abilities and getattr(enemy, "shield_active_timer", 0) > 0:
         return 0
@@ -153,9 +153,12 @@ def on_enemy_take_damage(enemy, amount, damage_school="physical", delivery="dire
         if "projectile_dodge_25" in enemy.abilities and random.random() < get_ability_cfg(enemy, "projectile_dodge_25")["dodge_chance"]:
             return 0
 
-    # Броня Тролля
+    # Броня Тролля (с учётом возможного пробития брони)
     if "armor" in enemy.abilities and delivery != "poison":
-        amount *= get_ability_cfg(enemy, "armor")["damage_multiplier"]
+        base_mult = get_ability_cfg(enemy, "armor")["damage_multiplier"]
+        reduction = (1.0 - base_mult) * max(0.0, 1.0 - armor_pierce)
+        amount *= (1.0 - reduction)
+
 
     # Летающие: -50% урона от аур
     if "flying" in enemy.abilities and delivery == "aura":

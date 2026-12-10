@@ -98,27 +98,148 @@ def apply_declarative_card(st, spec):
             else:
                 recipe[stat] += delta
 
+# ============================================================
+#  ОБРАБОТЧИКИ РЕДКИХ КАРТОЧЕК (модульно: 1 функция = 1 дар)
+# ============================================================
+def apply_brokkr_forge(st, amount=1):
+    """Повышает уровень всех стоящих на поле рун-башен на +1 (до 5)."""
+    for data in st.placed_runes.values():
+        if data.get("type") == "tower":
+            data["level"] = min(5, data.get("level", 1) + int(amount))
 
-# Чтобы добавить новую карту, достаточно дописать кортеж в CARDS_POOL
-# (можно передать функцию или словарь {"stat": ..., "mode": "pct"|"add", "amount": ..., "cap": ...})
+
+def apply_odin_eye(st, amount=0.25):
+    """Башни с прицелом «Сильнейший» наносят +25% урона."""
+    st.strongest_target_bonus += amount
+
+
+def apply_mimir_wisdom(st, amount=30):
+    """+30% к шансу выпадения рун более высокого уровня."""
+    st.bonus_rune_luck += int(amount)
+
+
+def apply_thor_wrath(st, amount=25):
+    """+25% к урону всех башен из рецептов."""
+    mult = 1 + amount / 100.0
+    for recipe in st.recipe_stats.values():
+        if "damage" in recipe and recipe["damage"] > 0:
+            recipe["damage"] = max(1, int(recipe["damage"] * mult))
+
+
+def apply_niflheim_breath(st, amount=0.15):
+    """Усиливает все замедления на 15% (множитель скорости врага уменьшается)."""
+    for levels in st.rune_stats.values():
+        for stats in levels.values():
+            for key in ("slow_factor", "aura_slow_factor"):
+                if key in stats:
+                    stats[key] = max(0.15, round(stats[key] - amount, 2))
+    for recipe in st.recipe_stats.values():
+        for key in ("slow_factor", "aura_slow_factor"):
+            if key in recipe:
+                recipe[key] = max(0.15, round(recipe[key] - amount, 2))
+
+
+def apply_jormungandr_venom(st, amount=50):
+    """+50% к урону и длительности любого яда."""
+    mult = 1 + amount / 100.0
+    for levels in st.rune_stats.values():
+        for stats in levels.values():
+            if "poison_dps" in stats:
+                stats["poison_dps"] = max(1, int(stats["poison_dps"] * mult))
+            if "poison_duration" in stats:
+                stats["poison_duration"] = int(stats["poison_duration"] * mult)
+    for recipe in st.recipe_stats.values():
+        if "poison_dps" in recipe:
+            recipe["poison_dps"] = max(1, int(recipe["poison_dps"] * mult))
+        if "poison_duration" in recipe:
+            recipe["poison_duration"] = int(recipe["poison_duration"] * mult)
+
+
+def apply_loki_curse(st, amount=360):
+    """Враги выходят на поле уже с Меткой (+20% входящего урона на 6 сек)."""
+    st.spawn_mark_duration = max(st.spawn_mark_duration, int(amount))
+    st.spawn_mark_factor = 1.2
+
+
+def apply_valhalla_echo(st, amount=2.0):
+    """Ауры ускорения (Альгиз) действуют в 2 раза сильнее."""
+    st.aura_speed_multiplier *= amount
+
+
+def apply_berserker_rune(st, amount=0.40):
+    """До +40% урона всем башням пропорционально потерянному HP таверны."""
+    st.desperation_damage_bonus = max(st.desperation_damage_bonus, amount)
+
+
+def apply_thunder_hammer(st, amount=0.5):
+    """+0.5 к радиусу сплэша и +0.5 сек (30 кадров) к оглушению."""
+    for levels in st.rune_stats.values():
+        for stats in levels.values():
+            if "splash_radius" in stats:
+                stats["splash_radius"] = round(stats["splash_radius"] + amount, 2)
+            if "stun_duration" in stats:
+                stats["stun_duration"] += int(amount * 60)
+    for recipe in st.recipe_stats.values():
+        if "splash_radius" in recipe:
+            recipe["splash_radius"] = round(recipe["splash_radius"] + amount, 2)
+        if "stun_duration" in recipe:
+            recipe["stun_duration"] += int(amount * 60)
+
+
+# Единый реестр карточек:
+# Формат: (название, описание, обработчик, тип_действия, значение, редкость)
 CARDS_POOL = [
-    ("Ярость Уруза",    "+3% урона всем башням (лимит +15%)",  apply_damage_boost, "permanent", 3),
-    ("Взор Хеймдалля",  "+0.2 к радиусу башен (лимит +0.6)",  apply_range_boost,  "permanent", 0.2),
-    ("Скорость Совело", "+4% к скорости атаки (лимит +20%)",  apply_speed_boost,  "permanent", 4),
-    ("Милость Фрейи",   "+15 HP таверны",                    apply_tavern_heal,  "instant",   15),
-    ("Стойкость Асов",  "+2 HP регена после волны (лимит +6)", apply_tavern_regen, "permanent", 2),
-    ("Щит Валгаллы",    "+10 к макс. HP таверны (лимит +30)", apply_max_hp,       "permanent", 10),
+    # --- Обычные дары ---
+    ("Ярость Уруза",       "+3% урона всем башням (лимит +15%)",          apply_damage_boost,      "permanent", 3,    "common"),
+    ("Взор Хеймдалля",     "+0.2 к радиусу башен (лимит +0.6)",          apply_range_boost,       "permanent", 0.2,  "common"),
+    ("Скорость Совело",    "+4% к скорости атаки (лимит +20%)",          apply_speed_boost,       "permanent", 4,    "common"),
+    ("Милость Фрейи",      "+15 HP таверны",                            apply_tavern_heal,       "instant",   15,   "common"),
+    ("Стойкость Асов",     "+2 HP регена после волны (лимит +6)",         apply_tavern_regen,      "permanent", 2,    "common"),
+    ("Щит Валгаллы",       "+10 к макс. HP таверны (лимит +30)",         apply_max_hp,            "permanent", 10,   "common"),
+
+    # --- Редкие дары (без увеличения лимитов стен, башен и размера руки) ---
+    ("Кузница Брока",      "Повышает уровень всех рун на поле на +1",    apply_brokkr_forge,      "instant",   1,    "rare"),
+    ("Око Одина",          "Башни в режиме «Сильнейший» бьют на 25% сильнее", apply_odin_eye,      "permanent", 0.25, "rare"),
+    ("Мудрость Мимира",    "+30% к шансу рун более высокого уровня",      apply_mimir_wisdom,      "permanent", 30,   "rare"),
+    ("Гнев Тора",          "+25% урона всем башням из рецептов",          apply_thor_wrath,        "permanent", 25,   "rare"),
+    ("Дыхание Нифльхейма", "Замедления от рун и аур сильнее на 15%",      apply_niflheim_breath,   "permanent", 0.15, "rare"),
+    ("Яд Мирового Змея",   "+50% к урону и длительности любого яда",      apply_jormungandr_venom, "permanent", 50,   "rare"),
+    ("Проклятие Локи",     "Враги появляются с Меткой (+20% урона, 6с)", apply_loki_curse,        "permanent", 360,  "rare"),
+    ("Эхо Вальгаллы",      "Ауры ускорения Альгиз сильнее в 2 раза",      apply_valhalla_echo,     "permanent", 2.0,  "rare"),
+    ("Руна Берсерка",      "До +40% урона по мере потери HP таверны",     apply_berserker_rune,    "permanent", 0.40, "rare"),
+    ("Молот Громовержца",  "+0.5 к радиусу сплэша и +0.5с к оглушению",   apply_thunder_hammer,    "permanent", 0.5,  "rare"),
 ]
 
-
+RARE_CARD_CHANCE = 0.22  # 22% шанс на каждый слот при выборе дара
 def show_cards(st):
-    st["active_cards"] = random.sample(CARDS_POOL, min(3, len(CARDS_POOL)))
+    from game.core.pantheon import PATRON_GODS
+    god_cfg = PATRON_GODS.get(getattr(st, "patron_god", "none"), {})
+    rare_chance = RARE_CARD_CHANCE + god_cfg.get("rare_card_bonus", 0.0)
+
+    common_cards = [c for c in CARDS_POOL if (len(c) < 6 or c[5] == "common")]
+    rare_cards = [c for c in CARDS_POOL if (len(c) >= 6 and c[5] == "rare")]
+
+    chosen = []
+    avail_common = list(common_cards)
+    avail_rare = list(rare_cards)
+
+    for _ in range(3):
+        pick_rare = bool(avail_rare) and (random.random() < rare_chance or not avail_common)
+        pool = avail_rare if pick_rare else avail_common
+        if not pool:
+            break
+        card = random.choice(pool)
+        pool.remove(card)
+        chosen.append(card)
+
+    st["active_cards"] = chosen
     st["game_mode"] = MODE_CARD_SELECT
 
 
 def pick_card(st, index):
     if 0 <= index < len(st["active_cards"]):
-        name, desc, handler, ctype, amount = st["active_cards"][index]
+        card = st["active_cards"][index]
+        name, desc, handler, ctype, amount = card[:5]
         if isinstance(handler, dict):
             apply_declarative_card(st, handler)
         else:

@@ -548,6 +548,24 @@ def _draw_tower_pixel_art(kind, size, level=1):
         pygame.draw.circle(surface, (255, 111, 44, 255), (16, 14), 8, 3)
         pygame.draw.polygon(surface, (255, 226, 99, 255), [(16, 4), (20, 15), (16, 25), (12, 15)])
         pygame.draw.circle(surface, (255, 245, 170, 255), (16, 14), 3)
+    elif kind == "gungnir":
+        pygame.draw.rect(surface, (74, 62, 48, 255), (11, 12, 10, 13))
+        pygame.draw.line(surface, (215, 175, 95, 255), (16, 2), (16, 25), 2)
+        pygame.draw.polygon(surface, (255, 235, 140, 255), [(16, 1), (12, 9), (16, 7), (20, 9)])
+        pygame.draw.circle(surface, (255, 245, 190, 255), (16, 14), 3)
+    elif kind == "svartalf_twilight":
+        pygame.draw.polygon(surface, (58, 42, 76, 255), [(9, 24), (11, 9), (16, 4), (21, 9), (23, 24)])
+        pygame.draw.circle(surface, (150, 95, 205, 255), (16, 14), 6)
+        pygame.draw.circle(surface, (120, 225, 120, 255), (16, 14), 2)
+    elif kind == "nidhogg_eye":
+        pygame.draw.polygon(surface, (42, 82, 74, 255), [(8, 24), (11, 8), (16, 4), (21, 8), (24, 24)])
+        pygame.draw.ellipse(surface, (95, 230, 185, 255), (10, 11, 12, 7))
+        pygame.draw.rect(surface, (20, 35, 35, 255), (15, 11, 2, 7))
+    elif kind == "ragnarok":
+        pygame.draw.polygon(surface, (95, 32, 48, 255), [(7, 25), (10, 8), (16, 2), (22, 8), (25, 25)])
+        pygame.draw.circle(surface, (255, 90, 115, 255), (16, 14), 8)
+        pygame.draw.circle(surface, (255, 230, 130, 255), (16, 14), 4)
+        pygame.draw.line(surface, (140, 220, 255, 255), (8, 9), (24, 19), 2)
     else:
         pygame.draw.polygon(surface, (90, 75, 100, 255), [(9, 24), (11, 10), (16, 5), (21, 10), (23, 24)])
         pygame.draw.circle(surface, (220, 190, 120, 255), (16, 15), 4)
@@ -586,7 +604,10 @@ def get_tower_sprite(tower_key, size=None, level=1):
         "fimbulwinter": "fimbulwinter", "jormungandr": "jormungandr",
         "gridrvel": "gridrvel", "plasma": "plasma",
         "fire_shield": "fire_shield",
+        "gungnir": "gungnir", "svartalf_twilight": "svartalf_twilight",
+        "nidhogg_eye": "nidhogg_eye", "ragnarok": "ragnarok",
     }
+
     rune_file = next(
         (filename for name, filename in RUNE_SPRITE_FILES.items()
          if name.lower() == key_text),
