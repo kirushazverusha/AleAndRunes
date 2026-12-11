@@ -168,6 +168,14 @@ sound.set_sfx_volume(save_data.get("settings", {}).get("sfx_volume", 0.8))
 discord_rpc = DiscordRPC("1580316781854331043")  # <-- вставь сюда Application ID из Discord Developer Portal
 net = NetworkManager()
 
+_orig_sound_play = sound.play
+def _net_sound_play(name, now_ms):
+    _orig_sound_play(name, now_ms)
+    if state.mp_enabled and state.mp_role == "host" and name != "click":
+        state.net_sound_events.append(name)
+sound.play = _net_sound_play
+
+
 # ============================================================
 #  СОЗДАНИЕ И СБРОС СОСТОЯНИЯ ИГРЫ
 # ============================================================
@@ -650,12 +658,29 @@ while running:
     for msg in net.poll_messages():
         mtype = msg.get("type")
         if mtype == "system":
-            if msg.get("event") == "peer_connected":
+            ev = msg.get("event")
+            if ev == "peer_connected":
                 state.mp_peer_connected = True
+                state.mp_disconnected_pause = False
                 state.mp_status = f"Игрок 2 подключился ({msg.get('addr', '')})! Можно начинать."
-            elif msg.get("event") == "peer_disconnected":
+            elif ev == "peer_disconnected":
                 state.mp_peer_connected = False
                 state.mp_status = "Соединение с напарником разорвано."
+                if state.game_mode not in (MODE_PREPARE, MODE_LOBBY, MODE_WIN, MODE_LOSE):
+                    state.mp_disconnected_pause = True
+            elif ev == "peer_reconnecting":
+                state.mp_reconnect_attempt = msg.get("attempt", 1)
+                state.mp_disconnected_pause = True
+            elif ev == "peer_reconnected":
+                state.mp_peer_connected = True
+                state.mp_disconnected_pause = False
+                state.mp_reconnect_attempt = 0
+                net.send({
+                    "type": "hello",
+                    "name": "Игрок 2",
+                    "unlocked_runes": list(get_unlocked_runes_set(save_data)),
+                    "unlocked_recipes": list(get_unlocked_recipes_set(save_data)),
+                })
         elif mtype == "hello" and state.mp_role == "host":
             state.p2_unlocked_runes = set(msg.get("unlocked_runes", []))
             state.p2_unlocked_recipes = set(msg.get("unlocked_recipes", []))
@@ -670,14 +695,14 @@ while running:
                 process_versus_client_command(state, msg, APP_CONTEXT)
         elif mtype == "snapshot" and state.mp_role == "client":
             if state.mp_mode == "coop":
-                apply_coop_snapshot(state, msg)
+                apply_coop_snapshot(state, msg, sound=sound)
         elif mtype == "versus_snapshot" and state.mp_role == "client":
             if state.mp_mode == "versus":
-                apply_versus_snapshot(state, msg)
+                apply_versus_snapshot(state, msg, sound=sound)
 
     sound.update_music(state.game_mode in (MODE_PREPARE, MODE_LOBBY, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
     discord_rpc.update(state)
-    if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
+    if state.game_mode in (MODE_PLAYING, MODE_RECIPES) and not state.mp_disconnected_pause:
         if not state.mp_enabled or state.mp_role == "host":
             update_logic(delta_frames * state.game_speed)
             if state.mp_enabled and state.mp_mode == "versus" and state.p2_state is not None:
@@ -685,7 +710,6 @@ while running:
                 state = state.p2_state
                 update_logic(delta_frames * p1_ref.game_speed)
                 state = p1_ref
-                # Проверка победы/поражения в PvP
                 if state.game_mode == MODE_LOSE:
                     state.p2_state.game_mode = MODE_WIN
                 elif state.p2_state.game_mode == MODE_LOSE:
@@ -696,6 +720,7 @@ while running:
         if state.net_sync_timer == 0:
             if state.mp_mode == "coop":
                 net.send(build_coop_snapshot(state))
+                state.net_sound_events.clear()
             elif state.mp_mode == "versus" and state.p2_state is not None:
                 net.send(build_versus_snapshot(state, state.p2_state))
 
@@ -803,6 +828,7 @@ while running:
             net.get_local_ip(),
             discovered=net.discovered_lobbies,
             saved_servers=save_data.get("saved_servers", []),
+            upnp_status=net.upnp_status,
         )
         ui.set_hand_cursor(state.hovered_lobby >= 0)
         end_frame()
@@ -878,6 +904,21 @@ while running:
             state.tavern_hp, state.max_tavern_hp,
             agg_sources, agg_total
         )
+    if state.mp_enabled and state.mp_disconnected_pause:
+        ov = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        ov.fill((8, 12, 20, 205))
+        screen.blit(ov, (0, 0))
+        if state.mp_role == "host":
+            msg1 = "СВЯЗЬ С ИГРОКОМ 2 ПОТЕРЯНА"
+            msg2 = "Матч на паузе. Ожидание переподключения... (ESC — меню паузы)"
+        else:
+            msg1 = "СВЯЗЬ С ХОСТОМ ПОТЕРЯНА"
+            msg2 = f"Авто-переподключение... Попытка {state.mp_reconnect_attempt}/30 (ESC — меню паузы)"
+        s1 = get_font(30, bold=True).render(msg1, True, (255, 130, 120))
+        s2 = get_font(19).render(msg2, True, (220, 225, 235))
+        screen.blit(s1, s1.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 24)))
+        screen.blit(s2, s2.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 22)))
+
     ui.set_hand_cursor(any_hover_interactive())
     end_frame()
 

@@ -743,6 +743,9 @@ def _click_lobby(event, mx, my, state, app):
                 all_lobbies.append({"name": addr, "mode": "coop", "ip": addr, "port": 25565})
         for lob, lrect in menu_screens.get_lobby_list_item_rects(all_lobbies):
             if lrect.collidepoint(mx, my):
+                if state.mp_role == "host":
+                    state.mp_status = "Вы уже создали это лобби! Для теста запустите второе окно игры."
+                    return None
                 target = lob["ip"] if ":" in lob["ip"] or lob.get("port", 25565) == 25565 else f"{lob['ip']}:{lob['port']}"
                 _connect_to_addr(target, state, app)
                 return None

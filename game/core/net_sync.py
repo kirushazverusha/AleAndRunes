@@ -126,6 +126,7 @@ def build_coop_snapshot(state):
         "p1_ready": state.mp_local_ready,
         "p2_ready": state.mp_peer_ready,
         "p2_unlocked_recipes": list(state.p2_unlocked_recipes),
+        "sounds": list(dict.fromkeys(state.net_sound_events)),
         "active_cards": [
             [c[0], c[1], None, c[3], c[4], c[5] if len(c) > 5 else "common"]
             for c in state.active_cards
@@ -133,7 +134,7 @@ def build_coop_snapshot(state):
     }
 
 
-def apply_coop_snapshot(state, snap):
+def apply_coop_snapshot(state, snap, sound=None):
     """Применяет снимок от Хоста к состоянию Клиента."""
     state.game_mode = snap["game_mode"]
     state.wave_number = snap["wave_number"]
@@ -170,6 +171,10 @@ def apply_coop_snapshot(state, snap):
         state.active_cards = [tuple(c) for c in snap["active_cards"]]
     if "p2_unlocked_recipes" in snap:
         state.unlocked_recipes = set(snap["p2_unlocked_recipes"])
+    if sound is not None:
+        now_ms = pygame.time.get_ticks()
+        for snd_name in snap.get("sounds", []):
+            sound.play(snd_name, now_ms)
 
 def process_client_command(state, cmd, app):
     """Обрабатывает команду Клиента на стороне Хоста с полной проверкой правил."""
@@ -332,6 +337,9 @@ def _serialize_field_view(st):
 def build_versus_snapshot(p1_state, p2_state):
     """Формирует снимок для Игрока 2 (Клиента) в режиме Двух таверн."""
     snap = build_coop_snapshot(p2_state)
+    p2_state.net_sound_events.clear()
+    snap["host_sounds"] = list(dict.fromkeys(p1_state.net_sound_events))
+    p1_state.net_sound_events.clear()
     snap["type"] = "versus_snapshot"
     snap["p2_hand"] = p2_state.hand_runes
     snap["p2_walls"] = p2_state.walls_placed
@@ -346,9 +354,14 @@ def build_versus_snapshot(p1_state, p2_state):
     # Поле Хоста отправляем Клиенту ТОЛЬКО пока идёт волна (туман войны в фазе стройки!)
     snap["enemy_view"] = _serialize_field_view(p1_state) if p2_state.wave_in_progress else None
     return snap
-def apply_versus_snapshot(state, snap):
+def apply_versus_snapshot(state, snap, sound=None):
     """Применяет снимок режима Двух таверн на стороне Клиента."""
-    apply_coop_snapshot(state, snap)
+    play_snd = sound if not state.mp_view_enemy_field else None
+    apply_coop_snapshot(state, snap, sound=play_snd)
+    if sound is not None and state.mp_view_enemy_field:
+        now_ms = pygame.time.get_ticks()
+        for snd_name in snap.get("host_sounds", []):
+            sound.play(snd_name, now_ms)
     state.versus_budget = snap.get("versus_budget", 0)
     state.versus_send_queue = list(snap.get("versus_send_queue", []))
     if "p2_unlocked_recipes" in snap:

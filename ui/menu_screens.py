@@ -993,7 +993,7 @@ def get_lobby_list_item_rects(lobbies):
     return rects
 
 
-def draw_lobby_screen(screen, state, local_ip="127.0.0.1", discovered=None, saved_servers=None):
+def draw_lobby_screen(screen, state, local_ip="127.0.0.1", discovered=None, saved_servers=None, upnp_status=""):
     bg, stars = _get_prepare_bg()
     screen.blit(bg, (0, 0))
     t = pygame.time.get_ticks() / 1000.0
@@ -1005,7 +1005,7 @@ def draw_lobby_screen(screen, state, local_ip="127.0.0.1", discovered=None, save
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 95)))
 
     sub = get_font(17).render(
-        f"Ваш локальный / VPN IP: {local_ip}   |   Порт по умолчанию: 25565",
+        f"Ваш локальный / VPN IP: {local_ip}   |   {upnp_status or 'Порт: 25565'}",
         True, (185, 200, 215),
     )
     screen.blit(sub, sub.get_rect(center=(WIDTH // 2, 145)))

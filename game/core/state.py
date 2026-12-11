@@ -140,6 +140,9 @@ class GameState:
     mp_peer_ready: bool = False
     mp_local_ready: bool = False
     mp_view_enemy_field: bool = False    # Для режима "versus": просмотр поля соперника во время волны
+    mp_disconnected_pause: bool = False  # Сетевая пауза при потере связи во время матча
+    mp_reconnect_attempt: int = 0
+    net_sound_events: list = field(default_factory=list)
     hovered_lobby: int = -1
     p2_hand_runes: list = field(default_factory=list)
     p2_walls_placed: int = 0
