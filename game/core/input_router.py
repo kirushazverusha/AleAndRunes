@@ -417,7 +417,13 @@ def _click_playing(event, mx, my, state, app):
                         if data["type"] == "wall":
                             state.walls_placed = max(0, state.walls_placed - 1)
                         else:
-                            state.tower_placed = False
+                            remaining_towers = any(
+                                item.get("type") in ("tower", "recipe_tower")
+                                for other_cell, item in state.placed_runes.items()
+                                if other_cell != cell
+                            )
+                            if state.tower_placed and not remaining_towers:
+                                state.tower_placed = False
                         del state.placed_runes[cell]
                         state.info_panel_open = False
                         state.info_cell = None

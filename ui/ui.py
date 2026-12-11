@@ -1218,20 +1218,20 @@ def any_hover(mx, my, rect_lists):
     return False
 
 
-def draw_tower_tooltip(screen, data, level_stats, mx, my):
+def draw_tower_tooltip(screen, data, level_stats, mx, my, combat_stats=None):
     """Тултип над башней/стеной на поле."""
     lines, color = [], COLOR_TEXT
     if data["type"] == "wall":
         lines = ["Стена", "Блокирует путь врагам"]
     elif data["type"] == "tower":
-        stats = level_stats[data["rune"]][data.get("level", 1)]
+        stats = combat_stats if combat_stats is not None else level_stats[data["rune"]][data.get("level", 1)]
         color = RUNE_COLORS[data["rune"]]
         lines = [f"{data['rune']} ур.{data.get('level', 1)}",
                  f"Урон: {stats.get('damage', 0)}",
                  f"Радиус: {stats.get('range', 0)}",
                  f"Скор. атаки: {stats.get('attack_speed', 0)}"]
     elif data["type"] == "recipe_tower":
-        recipe = RECIPES[data["recipe"]]
+        recipe = combat_stats if combat_stats is not None else RECIPES[data["recipe"]]
         color = recipe["color"]
         lbl = "Урон/сек" if recipe.get("effect") == "aura_damage" else "Урон"
         lines = [recipe["name"],
@@ -1258,13 +1258,15 @@ def draw_tower_tooltip(screen, data, level_stats, mx, my):
         screen.blit(s, (tx + padding, ty + padding + i * line_h))
 
 
-def draw_range_preview(screen, cell, data, level_stats):
+def draw_range_preview(screen, cell, data, level_stats, combat_stats=None):
     """Пульсирующий круг радиуса при наведении на башню."""
     rng = 0
     if data["type"] == "tower":
         rng = level_stats[data["rune"]][data.get("level", 1)].get("range", 0)
     elif data["type"] == "recipe_tower":
         rng = RECIPES[data["recipe"]]["range"]
+    if combat_stats is not None:
+        rng = combat_stats.get("range", 0)
     if rng <= 0:
         return
     cx = FIELD_X + (cell[0] + 0.5) * CELL
@@ -1602,7 +1604,8 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
 
     for label, val, base_val, kind in stats:
         screen.blit(font_small.render(label, True, COLOR_TEXT_DIM), (px + 16, ry))
-        sv = font_small.render(str(val), True, COLOR_TEXT)
+        value_text = f"{val:g}" if isinstance(val, (int, float)) else str(val)
+        sv = font_small.render(value_text, True, COLOR_TEXT)
         screen.blit(sv, (px + pw - 16 - sv.get_width(), ry))
         if isinstance(val, (int, float)) and abs(val - base_val) > 1e-9:
             if kind == "pct" and base_val:

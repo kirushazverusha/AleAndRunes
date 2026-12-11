@@ -14,21 +14,27 @@ def _card_delta(st, key, requested, cap):
     bonuses[key] = current + delta
     return delta
 
+
+def _apply_percent_card(st, bonus_key, amount, stat_key):
+    """Apply a capped percentage cumulatively from the original stat value."""
+    bonuses = st.setdefault("card_bonuses", {})
+    previous = bonuses.get(bonus_key, 0)
+    delta = _card_delta(st, bonus_key, amount, 30)
+    if delta <= 0:
+        return
+    previous_mult = 1.0 + previous / 100.0
+    current_mult = 1.0 + (previous + delta) / 100.0
+    ratio = current_mult / previous_mult
+    for levels in st["rune_stats"].values():
+        for stats in levels.values():
+            if stat_key in stats:
+                stats[stat_key] *= ratio
+    for stats in st.get("recipe_stats", {}).values():
+        if stat_key in stats:
+            stats[stat_key] *= ratio
+
 def apply_damage_boost(st, amount=5):
-    delta = _card_delta(st, "damage_percent", amount, 30)
-    # Усиливаем руны
-    for rune_type in st["rune_stats"]:
-        for lvl in st["rune_stats"][rune_type]:
-            stats = st["rune_stats"][rune_type][lvl]
-            if "damage" in stats:
-                stats["damage"] = max(1, int(stats["damage"] * (1 + delta / 100)))
-    # Усиливаем рецепты (они в state["recipe_stats"])
-    if "recipe_stats" in st:
-        for rkey in st["recipe_stats"]:
-            if "damage" in st["recipe_stats"][rkey]:
-                st["recipe_stats"][rkey]["damage"] = max(
-                    1, int(st["recipe_stats"][rkey]["damage"] * (1 + delta / 100))
-                )
+    _apply_percent_card(st, "damage_percent", amount, "damage")
 
 
 def apply_range_boost(st, amount=0.25):
@@ -44,16 +50,7 @@ def apply_range_boost(st, amount=0.25):
 
 
 def apply_speed_boost(st, amount=6):
-    delta = _card_delta(st, "speed_percent", amount, 30)
-    multiplier = 1 + delta / 100
-    for rune_type in st["rune_stats"]:
-        for lvl in st["rune_stats"][rune_type]:
-            stats = st["rune_stats"][rune_type][lvl]
-            if "attack_speed" in stats:
-                stats["attack_speed"] *= multiplier
-    for recipe in st.get("recipe_stats", {}).values():
-        if "attack_speed" in recipe:
-            recipe["attack_speed"] *= multiplier
+    _apply_percent_card(st, "speed_percent", amount, "attack_speed")
 
 
 def apply_tavern_heal(st, amount=25):

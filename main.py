@@ -25,6 +25,7 @@ from game.core.input_router import handle_keydown, handle_click, set_volume_from
 from game.core.combat_helpers import (
     damage_callback, splash_callback, aura_damage_callback,
     get_available_recipes, pick_target, get_aura_bonus, process_weather_tick,
+    get_effective_tower_stats,
 )
 from game.core.damage_stats import get_aggregated_stats
 
@@ -154,7 +155,7 @@ sound = SoundManager()
 sound.set_music_volume(save_data.get("settings", {}).get("music_volume", 0.5))
 sound.set_sfx_volume(save_data.get("settings", {}).get("sfx_volume", 0.8))
 
-discord_rpc = DiscordRPC("1580316781854331043")  # <-- вставь сюда Application ID из Discord Developer Portal
+discord_rpc = DiscordRPC("1580316781854331043")
 
 # ============================================================
 #  СОЗДАНИЕ И СБРОС СОСТОЯНИЯ ИГРЫ
@@ -289,7 +290,9 @@ def update_logic(gs=None):
 
         poison_tick = e.get_poison_tick(gs)
         if poison_tick > 0:
-            dealt_poison = e.take_damage(poison_tick, "poison")
+            weather = WEATHER_EVENTS.get(state.active_weather, {})
+            dealt_poison = e.take_damage(
+                poison_tick * weather.get("dot_aura_mult", 1.0), "poison", delivery="poison")
             damage_callback(
                 state,
                 dealt_poison,
@@ -334,6 +337,7 @@ def update_logic(gs=None):
             continue
         w_cfg = WEATHER_EVENTS.get(state.active_weather, {})
         god_cfg = PATRON_GODS.get(state.patron_god, {})
+        combat_stats = get_effective_tower_stats(state, data)
 
         if attack_mode == "aura":
             process_aura_tick(
@@ -345,15 +349,7 @@ def update_logic(gs=None):
             continue
 
         dmg = combat_stats.get("damage", 0)
-        dmg_mult = 1.0
-        if state.desperation_damage_bonus > 0 and state.max_tavern_hp > 0:
-            missing_ratio = max(0.0, 1.0 - state.tavern_hp / state.max_tavern_hp)
-            dmg_mult += state.desperation_damage_bonus * missing_ratio
-        if state.strongest_target_bonus > 0 and data.get("target_mode") == "Сильнейший":
-            dmg_mult += state.strongest_target_bonus
-        dmg = int(dmg * dmg_mult)
-
-        rng = combat_stats.get("range", 0) * w_cfg.get("tower_range_mult", 1.0)
+        rng = combat_stats.get("range", 0)
         attack_speed = combat_stats.get("attack_speed", 0) * (1 + get_aura_bonus(state, (gx, gy), state.placed_runes))
         attack_speed *= get_tower_debuff_factor(tower_cx, tower_cy, state.enemies)
         if attack_speed <= 0:
@@ -563,8 +559,9 @@ while running:
             gxh, gyh = (mxh - FIELD_X) // CELL, (myh - FIELD_Y) // CELL
             hdata = state.placed_runes.get((gxh, gyh))
             if hdata:
-                ui.draw_range_preview(screen, (gxh, gyh), hdata, state.rune_stats)
-                ui.draw_tower_tooltip(screen, hdata, state.rune_stats, mxh, myh)
+                effective = get_effective_tower_stats(state, hdata) if hdata["type"] != "wall" else None
+                ui.draw_range_preview(screen, (gxh, gyh), hdata, state.rune_stats, effective)
+                ui.draw_tower_tooltip(screen, hdata, state.rune_stats, mxh, myh, effective)
 
     if state.debug_open:
         state.debug_hovered, state.debug_items = ui.draw_debug_panel(

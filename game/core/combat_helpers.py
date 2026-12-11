@@ -8,10 +8,30 @@ import random
 from game.core.config import CELL, FIELD_X, FIELD_Y
 from game.core.damage_stats import record_damage
 from game.progression.pantheon import WEATHER_EVENTS
-from game.towers.towers_setup import RECIPES
+from game.towers.towers_setup import RECIPES, RUNE_COMBAT_PROPS
 from game.towers.runes import get_recipe_cells
 from game.towers.projectiles import find_target
 from game.media.floating_text import FloatingText
+
+
+def get_effective_tower_stats(state, data):
+    """Current tower values, including temporary weather and health bonuses."""
+    if data["type"] == "tower":
+        stats = dict(state.rune_stats[data["rune"]][data.get("level", 1)])
+        attack_mode = RUNE_COMBAT_PROPS[data["rune"]].get("attack_mode", "projectile")
+    else:
+        stats = dict(state.recipe_stats[data["recipe"]])
+        attack_mode = stats.get("attack_mode", "projectile")
+    weather = WEATHER_EVENTS.get(state.active_weather, {})
+    stats["range"] = stats.get("range", 0) * weather.get("tower_range_mult", 1.0)
+    missing_hp = max(0.0, 1.0 - state.tavern_hp / max(1, state.max_tavern_hp))
+    damage_mult = 1.0 + state.desperation_damage_bonus * missing_hp
+    if attack_mode != "aura" and data.get("target_mode") == "Сильнейший":
+        damage_mult += state.strongest_target_bonus
+    damage = stats.get("damage", 0) * damage_mult
+    stats["damage"] = (damage * weather.get("dot_aura_mult", 1.0)
+                       if attack_mode == "aura" else int(round(damage, 9)))
+    return stats
 
 def damage_callback(state, damage, source_type, source_key, target=None, source_cell=None, shown_damage=None,
                     hit_callback=None):
@@ -60,9 +80,6 @@ def aura_damage_callback(state, damage, source_type, source_key, target=None, so
     """Урон от аур стекается сюда."""
     if not isinstance(damage, (int, float)) or damage <= 0:
         return
-    w_cfg = WEATHER_EVENTS.get(getattr(state, "active_weather", None), {})
-    damage *= w_cfg.get("dot_aura_mult", 1.0)
-
     state.total_damage += damage
     record_damage(state, damage, source_type, source_key, source_cell, target)
 
@@ -110,7 +127,7 @@ def get_aura_bonus(state, cell, placed_runes):
         olvl = odata.get("level", 1)
         if olvl in seen_levels:
             continue
-        ostats = state.rune_stats["Альгиз"][olvl]
+        ostats = get_effective_tower_stats(state, odata)
         if math.hypot(gx - ogx, gy - ogy) <= ostats.get("range", 0):
             seen_levels.add(olvl)
             bonus += ostats.get("aura_attack_speed", 0)

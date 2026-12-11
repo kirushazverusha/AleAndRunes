@@ -3,7 +3,7 @@ import ast
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 import pygame
 
@@ -41,6 +41,93 @@ class RebaseIntegrationTests(unittest.TestCase):
     def frame(self, events=()):
         with patch.object(pygame.event, "get", return_value=list(events)):
             exec(self.frame_code, self.scope)
+
+    def stationary_enemy(self, kind="draugr", weather=None, distance=0):
+        from game.enemies.enemy import Enemy
+        from game.core.config import FIELD_X, FIELD_Y, CELL
+        self.state.active_weather = weather
+        enemy = Enemy(kind, {}, 1)
+        enemy.hp = enemy.max_hp = 10000
+        enemy.x = FIELD_X + 3 * CELL + CELL // 2 + distance
+        enemy.y = FIELD_Y + 3 * CELL + CELL // 2
+        enemy.update = Mock(return_value=True)
+        self.state.enemies = [enemy]
+        return enemy
+
+    def test_fog_aura_damage_matches_health_and_statistics(self):
+        self.state.placed_runes[(3, 3)] = {"type": "recipe_tower", "recipe": "fire_shield"}
+        enemy = self.stationary_enemy(weather="dense_fog")
+        expected = self.state.recipe_stats["fire_shield"]["damage"] * 1.3
+        self.scope["update_logic"](60)
+        self.assertAlmostEqual(10000 - enemy.hp, expected)
+        self.assertAlmostEqual(self.state.total_damage, expected)
+        self.assertAlmostEqual(self.state.damage_records[(3, 3)]["waves"][1]["total"], expected)
+
+    def test_poison_ignores_armor_and_gets_fog_bonus(self):
+        for weather, expected in ((None, 100), ("dense_fog", 130)):
+            with self.subTest(weather=weather):
+                self.setUp()
+                enemy = self.stationary_enemy("troll", weather)
+                enemy.get_poison_tick = Mock(return_value=100)
+                self.scope["update_logic"](1)
+                self.assertAlmostEqual(10000 - enemy.hp, expected)
+                self.assertAlmostEqual(self.state.total_damage, expected)
+
+    def test_weather_reduces_damage_and_support_aura_ranges(self):
+        from game.core.combat_helpers import get_aura_bonus
+        for weather, multiplier in (("blizzard", 0.85), ("dense_fog", 0.8)):
+            with self.subTest(weather=weather):
+                self.setUp()
+                data = {"type": "recipe_tower", "recipe": "fire_shield"}
+                self.state.placed_runes[(3, 3)] = data
+                radius = self.state.recipe_stats["fire_shield"]["range"] * self.scope["CELL"]
+                enemy = self.stationary_enemy(weather=weather, distance=radius * 0.9)
+                self.scope["update_logic"](60)
+                self.assertEqual(enemy.hp, 10000)
+                self.assertAlmostEqual(self.scope["get_effective_tower_stats"](self.state, data)["range"],
+                                       radius / self.scope["CELL"] * multiplier)
+                algiz = "Альгиз"
+                self.state.rune_stats[algiz][1]["range"] = 2.2
+                self.state.placed_runes = {(3, 3): {"type": "tower", "rune": algiz, "level": 1},
+                                          (5, 3): data}
+                self.assertEqual(get_aura_bonus(self.state, (5, 3), self.state.placed_runes), 0)
+
+    def test_berserker_boost_applies_to_aura_damage(self):
+        self.state.placed_runes[(3, 3)] = {"type": "recipe_tower", "recipe": "fire_shield"}
+        self.state.desperation_damage_bonus = 0.4
+        self.state.tavern_hp = self.state.max_tavern_hp / 2
+        enemy = self.stationary_enemy()
+        self.scope["update_logic"](60)
+        self.assertAlmostEqual(10000 - enemy.hp, self.state.recipe_stats["fire_shield"]["damage"] * 1.2)
+
+    def test_recipe_tooltip_and_preview_use_modified_stats(self):
+        from game.progression.cards_logic import apply_damage_boost, apply_range_boost
+        ui = self.scope["ui"]
+        apply_damage_boost(self.state, 20)
+        apply_range_boost(self.state, 0.25)
+        data = {"type": "recipe_tower", "recipe": "ragnarok"}
+        stats = self.scope["get_effective_tower_stats"](self.state, data)
+        with patch.object(ui, "font_small", wraps=ui.font_small) as font:
+            ui.draw_tower_tooltip(self.scope["screen"], data, self.state.rune_stats, 500, 500, stats)
+            texts = [call.args[0] for call in font.render.call_args_list]
+            self.assertIn("Урон: 504", texts)
+            self.assertIn("Радиус: 3.85", texts)
+        with patch.object(pygame.draw, "circle", wraps=pygame.draw.circle) as circle:
+            ui.draw_range_preview(self.scope["screen"], (3, 3), data, self.state.rune_stats, stats)
+            self.assertEqual(circle.call_args_list[0].args[3], int(3.85 * self.scope["CELL"]))
+
+    def test_discord_status_is_updated_by_frame(self):
+        self.scope["discord_rpc"].update.reset_mock()
+        self.frame()
+        self.scope["discord_rpc"].update.assert_called_once_with(self.state)
+
+    def test_capped_damage_is_not_truncated_by_float_roundoff(self):
+        from game.progression.cards_logic import apply_damage_boost
+        data = {"type": "recipe_tower", "recipe": "ragnarok"}
+        self.state.recipe_stats["ragnarok"]["damage"] = 1000
+        for _ in range(6):
+            apply_damage_boost(self.state, 5)
+        self.assertEqual(self.scope["get_effective_tower_stats"](self.state, data)["damage"], 1300)
 
     def test_all_screens_and_recipe_details_render(self):
         from game.progression.cards_logic import show_cards
