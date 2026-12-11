@@ -38,7 +38,7 @@ def _aura_poison(enemy, stats, source_type=None, source_key=None, source_cell=No
 
 
 def process_aura_tick(tower_cx, tower_cy, source_type, source_key, source_cell,
-                      stats, enemies, aura_damage_callback, game_speed):
+                      stats, enemies, aura_damage_callback, game_speed, effect_callback=None):
     """Единый обработчик всех башен-аур (и рун, и рецептов).
     Поддерживает как одиночный эффект, так и список эффектов."""
     raw_eff = stats.get("effects") or stats.get("effect")
@@ -58,7 +58,10 @@ def process_aura_tick(tower_cx, tower_cy, source_type, source_key, source_cell,
                 else:
                     handler = AURA_HANDLERS.get(eff)
                     if handler is not None:
+                        was_marked = e.mark_timer > 0 if eff == "mark" else False
                         handler(e, stats)
+                        if eff == "mark" and not was_marked and e.mark_timer > 0 and effect_callback:
+                            effect_callback("mark")
 
             if tick_dmg > 0:
                 dealt = e.take_damage(tick_dmg, school, delivery="aura")

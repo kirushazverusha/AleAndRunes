@@ -84,7 +84,7 @@ def reward_after_run(state, save_data, won):
     Возвращает количество начисленного Серебра.
     """
     # --- 1. Считаем Серебро ---
-    waves_passed = state["wave_number"]                # сколько волн пройдено
+    waves_passed = max(0, state["wave_number"] - int(state["wave_in_progress"]))
     silver_waves = waves_passed * SILVER_PER_WAVE      # 10 за каждую
 
     # Бонус за победу
