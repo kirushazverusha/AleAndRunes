@@ -56,10 +56,11 @@ def handle_keydown(event, state, app):
             state.mp_role = None
             state.mp_peer_connected = False
             state.game_mode = MODE_PREPARE
-        elif key == pygame.K_BACKSPACE:
-            state.mp_ip_input = state.mp_ip_input[:-1]
-        elif event.unicode and event.unicode in "0123456789.:" and len(state.mp_ip_input) < 21:
-            state.mp_ip_input += event.unicode
+        elif getattr(state, "mp_lobby_tab", "create") == "direct":
+            if key == pygame.K_BACKSPACE:
+                state.mp_ip_input = state.mp_ip_input[:-1]
+            elif event.unicode and event.unicode in "0123456789.:" and len(state.mp_ip_input) < 21:
+                state.mp_ip_input += event.unicode
         return
 
     if key == pygame.K_ESCAPE:
@@ -522,14 +523,18 @@ def _click_playing(event, mx, my, state, app):
                     cell = state.info_cell
                     data = state.placed_runes.get(cell)
                     if btn["action"] == "delete" and data:
-                        if data["type"] == "wall":
-                            state.walls_placed = max(0, state.walls_placed - 1)
+                        if is_client_net:
+                            app["net"].send({"type": "cmd", "action": "delete_obj", "cell": list(cell)})
                         else:
-                            state.tower_placed = False
-                        del state.placed_runes[cell]
+                            if data["type"] == "wall":
+                                state.walls_placed = max(0, state.walls_placed - 1)
+                            else:
+                                state.tower_placed = False
+                            del state.placed_runes[cell]
                         state.info_panel_open = False
                         state.info_cell = None
                         return None
+
                     if btn["action"] == "target" and data and data["type"] in ("tower", "recipe_tower"):
                         if is_client_net:
                             app["net"].send({"type": "cmd", "action": "cycle_target", "cell": list(cell)})
@@ -552,12 +557,17 @@ def _click_playing(event, mx, my, state, app):
             if available:
                 for i, rect in enumerate(ui.get_info_recipe_rects(len(available))):
                     if rect.collidepoint(mx, my):
-                        cells = get_recipe_cells(available[i], state.placed_runes, selected_cell=state.info_cell)
-                        if cells:
-                            create_recipe_tower(available[i], cells, state.placed_runes,
-                                                state.tower_cooldowns, selected_cell=state.info_cell)
+                        if is_client_net:
+                            app["net"].send({"type": "cmd", "action": "craft_recipe", "cell": list(state.info_cell), "rkey": available[i]})
                             state.info_panel_open = False
                             state.info_cell = None
+                        else:
+                            cells = get_recipe_cells(available[i], state.placed_runes, selected_cell=state.info_cell)
+                            if cells:
+                                create_recipe_tower(available[i], cells, state.placed_runes,
+                                                    state.tower_cooldowns, selected_cell=state.info_cell)
+                                state.info_panel_open = False
+                                state.info_cell = None
                         return None
             return None
 

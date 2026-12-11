@@ -166,6 +166,7 @@ sound.set_music_volume(save_data.get("settings", {}).get("music_volume", 0.5))
 sound.set_sfx_volume(save_data.get("settings", {}).get("sfx_volume", 0.8))
 
 discord_rpc = DiscordRPC("1580316781854331043")  # <-- вставь сюда Application ID из Discord Developer Portal
+net = NetworkManager()
 
 # ============================================================
 #  СОЗДАНИЕ И СБРОС СОСТОЯНИЯ ИГРЫ
@@ -646,7 +647,35 @@ while running:
                 max_scroll = max(0, len(RESOLUTIONS) - menu_screens.DROPDOWN_VISIBLE)
                 state.resolution_scroll = max(0, min(state.resolution_scroll - event.y, max_scroll))
 
-    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
+    for msg in net.poll_messages():
+        mtype = msg.get("type")
+        if mtype == "system":
+            if msg.get("event") == "peer_connected":
+                state.mp_peer_connected = True
+                state.mp_status = f"Игрок 2 подключился ({msg.get('addr', '')})! Можно начинать."
+            elif msg.get("event") == "peer_disconnected":
+                state.mp_peer_connected = False
+                state.mp_status = "Соединение с напарником разорвано."
+        elif mtype == "hello" and state.mp_role == "host":
+            state.p2_unlocked_runes = set(msg.get("unlocked_runes", []))
+            state.p2_unlocked_recipes = set(msg.get("unlocked_recipes", []))
+        elif mtype == "start_match" and state.mp_role == "client":
+            state.mp_mode = msg.get("mp_mode", "coop")
+            state.difficulty = msg.get("difficulty", "normal")
+            start_new_run()
+        elif mtype == "cmd" and state.mp_role == "host":
+            if state.mp_mode == "coop":
+                process_client_command(state, msg, APP_CONTEXT)
+            elif state.mp_mode == "versus":
+                process_versus_client_command(state, msg, APP_CONTEXT)
+        elif mtype == "snapshot" and state.mp_role == "client":
+            if state.mp_mode == "coop":
+                apply_coop_snapshot(state, msg)
+        elif mtype == "versus_snapshot" and state.mp_role == "client":
+            if state.mp_mode == "versus":
+                apply_versus_snapshot(state, msg)
+
+    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_LOBBY, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
     discord_rpc.update(state)
     if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
         if not state.mp_enabled or state.mp_role == "host":
