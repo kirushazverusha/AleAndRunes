@@ -1,8 +1,14 @@
 # Личные сохранения (Серебро, апгрейды) — не пушим
 #save.json
 AGENT.md
-.codex
+.codex/
 graphify-out
+
+# Черновики звука; три выбранные пары нужны генератору игровых WAV
+assets/sounds/attack_pairs/*
+!assets/sounds/attack_pairs/01_soft_click.wav
+!assets/sounds/attack_pairs/03_low_pulse.wav
+!assets/sounds/attack_pairs/20_clean_knock.wav
 # Кэш Python
 __pycache__/
 *.pyc

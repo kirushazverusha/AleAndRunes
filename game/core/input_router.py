@@ -125,7 +125,7 @@ def handle_keydown(event, state, app):
         state.dmg_panel_scroll = 0
     elif key == pygame.K_r:
         if state.game_mode == MODE_PLAYING:
-            state.recipes_scroll = 0
+            state.recipe_book_scroll = 0
             state.game_mode = MODE_RECIPES
         elif state.game_mode == MODE_RECIPES:
             state.game_mode = MODE_PLAYING
@@ -457,7 +457,7 @@ def _click_top_hud(mx, my, state, app):
         if mode == MODE_RECIPES:
             state.game_mode = MODE_PLAYING
         else:
-            state.recipes_scroll = 0
+            state.recipe_book_scroll = 0
             state.game_mode = MODE_RECIPES
     elif action == "debug_menu":
         state.debug_menu_open = not state.debug_menu_open
@@ -522,14 +522,11 @@ def _click_playing(event, mx, my, state, app):
                     cell = state.info_cell
                     data = state.placed_runes.get(cell)
                     if btn["action"] == "delete" and data:
-                        if is_client_net:
-                            app["net"].send({"type": "cmd", "action": "delete_obj", "cell": list(cell)})
+                        if data["type"] == "wall":
+                            state.walls_placed = max(0, state.walls_placed - 1)
                         else:
-                            if data["type"] == "wall":
-                                state.walls_placed = max(0, state.walls_placed - 1)
-                            else:
-                                state.tower_placed = False
-                            del state.placed_runes[cell]
+                            state.tower_placed = False
+                        del state.placed_runes[cell]
                         state.info_panel_open = False
                         state.info_cell = None
                         return None
@@ -555,17 +552,12 @@ def _click_playing(event, mx, my, state, app):
             if available:
                 for i, rect in enumerate(ui.get_info_recipe_rects(len(available))):
                     if rect.collidepoint(mx, my):
-                        if is_client_net:
-                            app["net"].send({"type": "cmd", "action": "craft_recipe", "cell": list(state.info_cell), "rkey": available[i]})
+                        cells = get_recipe_cells(available[i], state.placed_runes, selected_cell=state.info_cell)
+                        if cells:
+                            create_recipe_tower(available[i], cells, state.placed_runes,
+                                                state.tower_cooldowns, selected_cell=state.info_cell)
                             state.info_panel_open = False
                             state.info_cell = None
-                        else:
-                            cells = get_recipe_cells(available[i], state.placed_runes, selected_cell=state.info_cell)
-                            if cells:
-                                create_recipe_tower(available[i], cells, state.placed_runes,
-                                                    state.tower_cooldowns, selected_cell=state.info_cell)
-                                state.info_panel_open = False
-                                state.info_cell = None
                         return None
             return None
 
@@ -639,7 +631,7 @@ def _click_playing(event, mx, my, state, app):
                     state.placed_runes[(gx, gy)] = {"type": "tower", "rune": rune["type"], "level": rune["level"]}
                     state.tower_cooldowns[(gx, gy)] = 0
                     state.selected_rune_index = -1
-                    sound.play("click", pygame.time.get_ticks())
+                    sound.play("place", pygame.time.get_ticks())
                     return None
 
                 if not state.tower_placed or can_place_starting:
@@ -653,6 +645,7 @@ def _click_playing(event, mx, my, state, app):
                         state.tower_cooldowns[(gx, gy)] = 0
                         state.tower_placed = True
                         state.selected_rune_index = -1
+                        sound.play("place", pygame.time.get_ticks())
                         return None
                     elif cell_data is not None:
                         state.info_panel_open = True
@@ -698,7 +691,11 @@ def _click_playing(event, mx, my, state, app):
 
 def _click_recipes(event, mx, my, state, app):
     if event.button == 1:
-        _click_top_hud(mx, my, state, app)
+        if _click_top_hud(mx, my, state, app):
+            return None
+        selected = ui.get_recipe_book_recipe_at((mx, my), state.recipe_book_scroll)
+        if selected is not None:
+            state.recipe_book_selected = selected
     return None
 
 

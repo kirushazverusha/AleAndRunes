@@ -35,6 +35,7 @@ from game.core.input_router import handle_keydown, handle_click, set_volume_from
 from game.core.combat_helpers import (
     damage_callback, splash_callback, aura_damage_callback,
     get_available_recipes, pick_target, get_aura_bonus, process_weather_tick,
+    get_effective_tower_stats,
 )
 from game.core.damage_stats import get_aggregated_stats
 
@@ -45,6 +46,7 @@ from game.towers.tower_effects import process_aura_tick
 
 from game.enemies.enemy import Enemy
 from game.enemies.enemy_abilities import get_tower_debuff_factor
+from game.waves.waves_setup import BOSS_TYPES
 from game.waves.wave_manager import build_wave_queue, can_start_wave
 from game.progression.cards_logic import show_cards, should_show_cards
 from game.progression.pantheon import PATRON_GODS, WEATHER_EVENTS, apply_patron_to_state, roll_wave_weather
@@ -164,7 +166,6 @@ sound.set_music_volume(save_data.get("settings", {}).get("music_volume", 0.5))
 sound.set_sfx_volume(save_data.get("settings", {}).get("sfx_volume", 0.8))
 
 discord_rpc = DiscordRPC("1580316781854331043")  # <-- вставь сюда Application ID из Discord Developer Portal
-net = NetworkManager()
 
 # ============================================================
 #  СОЗДАНИЕ И СБРОС СОСТОЯНИЯ ИГРЫ
@@ -296,6 +297,7 @@ def start_wave():
         allowed_monsters=state.unlocked_monsters or None,
     )
     state.debug_override_wave = None
+    sound.boss_wave = any(key in BOSS_TYPES for key in state.spawn_queue)
     state.enemies_to_spawn = len(state.spawn_queue)
     state.wave_total = len(state.spawn_queue)
     state.wave_tavern_damage = 0
@@ -309,6 +311,7 @@ def start_wave():
     state.wave_rewarded = False
     state.wave_in_progress = True
     state.selected_rune_index = -1
+    sound.play("wave_start", pygame.time.get_ticks())
 
 APP_CONTEXT = {
     "save_data": save_data,
@@ -375,7 +378,9 @@ def update_logic(gs=None):
 
         poison_tick = e.get_poison_tick(gs)
         if poison_tick > 0:
-            dealt_poison = e.take_damage(poison_tick, "poison")
+            weather = WEATHER_EVENTS.get(state.active_weather, {})
+            dealt_poison = e.take_damage(
+                poison_tick * weather.get("dot_aura_mult", 1.0), "poison", delivery="poison")
             damage_callback(
                 state,
                 dealt_poison,
@@ -420,6 +425,7 @@ def update_logic(gs=None):
             continue
         w_cfg = WEATHER_EVENTS.get(state.active_weather, {})
         god_cfg = PATRON_GODS.get(state.patron_god, {})
+        combat_stats = get_effective_tower_stats(state, data)
 
         if attack_mode == "aura":
             process_aura_tick(
@@ -431,15 +437,7 @@ def update_logic(gs=None):
             continue
 
         dmg = combat_stats.get("damage", 0)
-        dmg_mult = 1.0
-        if state.desperation_damage_bonus > 0 and state.max_tavern_hp > 0:
-            missing_ratio = max(0.0, 1.0 - state.tavern_hp / state.max_tavern_hp)
-            dmg_mult += state.desperation_damage_bonus * missing_ratio
-        if state.strongest_target_bonus > 0 and data.get("target_mode") == "Сильнейший":
-            dmg_mult += state.strongest_target_bonus
-        dmg = int(dmg * dmg_mult)
-
-        rng = combat_stats.get("range", 0) * w_cfg.get("tower_range_mult", 1.0)
+        rng = combat_stats.get("range", 0)
         attack_speed = combat_stats.get("attack_speed", 0) * (1 + get_aura_bonus(state, (gx, gy), state.placed_runes))
         attack_speed *= get_tower_debuff_factor(tower_cx, tower_cy, state.enemies)
         if attack_speed <= 0:
@@ -462,7 +460,7 @@ def update_logic(gs=None):
             new_proj.extra_crit_chance = (
                 god_cfg.get("global_crit_bonus", 0.0) + w_cfg.get("global_crit_bonus", 0.0)
             )
-            sound.play("shot", pygame.time.get_ticks())
+            sound.play_attack(source_type, source_key, pygame.time.get_ticks())
             state.projectiles.append(new_proj)
             state.tower_cooldowns[(gx, gy)] = cd_max
 
@@ -470,9 +468,11 @@ def update_logic(gs=None):
     for p in state.projectiles[:]:
         if not p.update(
             gs, state.enemies,
-            lambda d, st, sk, tgt=None, sc=None: damage_callback(state, d, st, sk, tgt, sc),
-            lambda x, y, r, d, rk, ex, ds="physical", sc=None: splash_callback(state, x, y, r, d, rk, ex, ds, sc),
-            state.lightning_effects
+            lambda d, st, sk, tgt=None, sc=None: damage_callback(
+                state, d, st, sk, tgt, sc, hit_callback=sound.play_enemy_hit),
+            lambda x, y, r, d, rk, ex, ds="physical", sc=None: splash_callback(
+                state, x, y, r, d, rk, ex, ds, sc, hit_callback=sound.play_enemy_hit),
+            state.lightning_effects, hit_callback=sound.play_impact
         ):
             state.projectiles.remove(p)
 
@@ -623,15 +623,19 @@ while running:
             state.volume_drag = None
             save.save_game(save_data)
         elif event.type == pygame.MOUSEWHEEL:
-            if state.dmg_panel_open and PANEL_RECT.collidepoint(pygame.mouse.get_pos()):
+            # Панель урона (Q): если открыта и курсор над ней — крутим её список
+            if (state.game_mode == MODE_RECIPES
+                    and ui.RECIPE_BOOK_LIST_RECT.collidepoint(pygame.mouse.get_pos())):
+                state.recipe_book_scroll = max(
+                    0, min(state.recipe_book_scroll - event.y,
+                           ui.get_recipe_book_scroll_max())
+                )
+            elif state.dmg_panel_open and PANEL_RECT.collidepoint(pygame.mouse.get_pos()):
                 state.dmg_panel_scroll = max(0, state.dmg_panel_scroll - event.y * 30)
             elif state.debug_open:
                 mx, my = pygame.mouse.get_pos()
                 if pygame.Rect(DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H).collidepoint((mx, my)):
                     state.debug_scroll = max(0, state.debug_scroll - event.y * 30)
-            elif state.game_mode == MODE_RECIPES:
-                max_scroll = ui.get_recipes_max_scroll()
-                state.recipes_scroll = max(0, min(state.recipes_scroll - event.y * 45, max_scroll))
             elif state.game_mode == MODE_BESTIARY:
                 max_scroll = menu_screens.get_bestiary_max_scroll(state.bestiary_tab)
                 state.bestiary_scroll = max(0, min(state.bestiary_scroll - event.y * 45, max_scroll))
@@ -641,35 +645,8 @@ while running:
             elif state.game_mode == MODE_SETTINGS and state.resolution_open:
                 max_scroll = max(0, len(RESOLUTIONS) - menu_screens.DROPDOWN_VISIBLE)
                 state.resolution_scroll = max(0, min(state.resolution_scroll - event.y, max_scroll))
-    for msg in net.poll_messages():
-        mtype = msg.get("type")
-        if mtype == "system":
-            if msg.get("event") == "peer_connected":
-                state.mp_peer_connected = True
-                state.mp_status = f"Игрок 2 подключился ({msg.get('addr', '')})! Можно начинать."
-            elif msg.get("event") == "peer_disconnected":
-                state.mp_peer_connected = False
-                state.mp_status = "Соединение с напарником разорвано."
-        elif mtype == "hello" and state.mp_role == "host":
-            state.p2_unlocked_runes = set(msg.get("unlocked_runes", []))
-            state.p2_unlocked_recipes = set(msg.get("unlocked_recipes", []))
-        elif mtype == "start_match" and state.mp_role == "client":
-            state.mp_mode = msg.get("mp_mode", "coop")
-            state.difficulty = msg.get("difficulty", "normal")
-            start_new_run()
-        elif mtype == "cmd" and state.mp_role == "host":
-            if state.mp_mode == "coop":
-                process_client_command(state, msg, APP_CONTEXT)
-            elif state.mp_mode == "versus":
-                process_versus_client_command(state, msg, APP_CONTEXT)
-        elif mtype == "snapshot" and state.mp_role == "client":
-            if state.mp_mode == "coop":
-                apply_coop_snapshot(state, msg)
-        elif mtype == "versus_snapshot" and state.mp_role == "client":
-            if state.mp_mode == "versus":
-                apply_versus_snapshot(state, msg)
 
-    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_LOBBY, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
+    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
     discord_rpc.update(state)
     if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
         if not state.mp_enabled or state.mp_role == "host":
@@ -722,8 +699,9 @@ while running:
             gxh, gyh = (mxh - FIELD_X) // CELL, (myh - FIELD_Y) // CELL
             hdata = state.placed_runes.get((gxh, gyh))
             if hdata:
-                ui.draw_range_preview(screen, (gxh, gyh), hdata, state.rune_stats)
-                ui.draw_tower_tooltip(screen, hdata, state.rune_stats, mxh, myh)
+                effective = get_effective_tower_stats(state, hdata) if hdata["type"] != "wall" else None
+                ui.draw_range_preview(screen, (gxh, gyh), hdata, state.rune_stats, effective)
+                ui.draw_tower_tooltip(screen, hdata, state.rune_stats, mxh, myh, effective)
 
     if state.debug_open:
         state.debug_hovered, state.debug_items = ui.draw_debug_panel(
@@ -855,7 +833,10 @@ while running:
     elif mode == MODE_PAUSE:
         state.hovered_menu_button = ui.draw_pause_menu(screen)
     elif mode == MODE_RECIPES:
-        ui.draw_recipes_overlay(screen, state.hand_runes, state.placed_runes, get_recipe_cells, state.recipes_scroll)
+        ui.draw_recipes_overlay(
+            screen, state.hand_runes, state.placed_runes, get_recipe_cells,
+            state.recipe_book_selected, state.recipe_book_scroll
+        )
     elif mode == MODE_WIN:
         state.hovered_end_button = ui.draw_end_screen(
             screen, True, state.wave_number, MAX_WAVES,

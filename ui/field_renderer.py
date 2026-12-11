@@ -21,6 +21,7 @@ from game.towers.towers_setup import RUNE_COLORS, RECIPES, RUNE_COMBAT_PROPS
 from game.towers.runes import get_all_recipe_cells, get_recipe_cells, get_all_mergeable_cells
 from game.media.sprites_loader import get_sprite, get_enemy_sprite, get_tower_sprite
 from ui import ui
+from game.core.combat_helpers import get_effective_tower_stats
 
 def can_build_recipe(rkey, placed_runes):
     return bool(get_recipe_cells(rkey, placed_runes))
@@ -162,14 +163,13 @@ def _enemy_in_area_damage_range(enemy, state):
     for (gx, gy), data in state.placed_runes.items():
         if data.get("type") == "tower":
             rune = data.get("rune")
-            level = data.get("level", 1)
-            stats = state.rune_stats.get(rune, {}).get(level, {})
+            stats = get_effective_tower_stats(state, data)
             combat = RUNE_COMBAT_PROPS.get(rune, {})
             if combat.get("attack_mode") != "aura" or stats.get("damage", 0) <= 0:
                 continue
             radius = stats.get("range", 0) * CELL
         elif data.get("type") == "recipe_tower":
-            recipe = RECIPES.get(data.get("recipe"), {})
+            recipe = get_effective_tower_stats(state, data)
             if recipe.get("attack_mode") != "aura" or recipe.get("damage", 0) <= 0:
                 continue
             radius = recipe.get("range", 0) * CELL
@@ -338,6 +338,7 @@ def draw_field(screen, state):
             pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius + 5, 3)
 
         if data["type"] == "tower":
+            effective = get_effective_tower_stats(state, data)
             color = RUNE_COLORS[data["rune"]]
             lvl = data.get("level", 1)
             spr = get_tower_sprite(data["rune"], (CELL - 6, CELL + 18), lvl)
@@ -355,16 +356,16 @@ def draw_field(screen, state):
             screen.blit(lvl_s, lvl_s.get_rect(center=badge_center))
 
             if data["rune"] == "Иса":
-                range_px = int(state.rune_stats["Иса"][lvl]["range"] * CELL)
+                range_px = int(effective["range"] * CELL)
                 s = _aura_circle_surface(range_px, (120, 200, 255, 22), (120, 200, 255, 70), 1)
                 screen.blit(s, (cx - range_px, cy - range_px))
 
             if state.info_panel_open and state.info_cell == (gx, gy):
-                rng = state.rune_stats[data["rune"]][lvl]["range"]
+                rng = effective["range"]
                 pygame.draw.circle(screen, (*color, 150), (cx, cy), int(rng * CELL), 2)
 
         elif data["type"] == "recipe_tower":
-            recipe = RECIPES[data["recipe"]]
+            recipe = get_effective_tower_stats(state, data)
             color = recipe["color"]
             spr = get_tower_sprite(data["recipe"], (CELL - 6, CELL + 18))
             shadow = _ground_shadow(64, 24)
@@ -415,10 +416,10 @@ def draw_field(screen, state):
         if state.debug_open and state.debug_selected is not None:
             sel = state.debug_selected
             if sel["kind"] == "rune":
-                rng = state.rune_stats[sel["rune"]][sel["level"]].get("range", 0)
+                rng = get_effective_tower_stats(state, {"type": "tower", "rune": sel["rune"], "level": sel["level"]})["range"]
                 color = RUNE_COLORS[sel["rune"]]
             else:
-                rng = RECIPES[sel["rkey"]]["range"]
+                rng = get_effective_tower_stats(state, {"type": "recipe_tower", "recipe": sel["rkey"]})["range"]
                 color = RECIPES[sel["rkey"]]["color"]
             temp = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             pygame.draw.circle(temp, (*color, 150), (cx, cy), int(rng * CELL), 2)
@@ -429,7 +430,7 @@ def draw_field(screen, state):
               and not state.choice_panel_open
               and not state.info_panel_open):
             rune = state.hand_runes[state.selected_rune_index]
-            rng = state.rune_stats[rune["type"]][rune["level"]]["range"]
+            rng = get_effective_tower_stats(state, {"type": "tower", "rune": rune["type"], "level": rune["level"]})["range"]
             color = RUNE_COLORS[rune["type"]]
             temp = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             pygame.draw.circle(temp, (*color, 150), (cx, cy), int(rng * CELL), 2)

@@ -732,152 +732,181 @@ def draw_pause_menu(screen):
 # ============================================================
 #  КНИГА РЕЦЕПТОВ
 # ============================================================
-def get_available_runes_in_game(hand_runes, placed_runes):
-    result = set()
-    for r in hand_runes:
-        result.add(r["type"])
+def get_recipe_supply(recipe, hand_runes, placed_runes):
+    """Считает только руны нужного типа и уровня для книги рецептов."""
+    if "ingredients" in recipe:
+        required, field, hand = {}, {}, {}
+        for item in recipe["ingredients"]:
+            required[item] = required.get(item, 0) + 1
+        for item in required:
+            if item[0] == "recipe":
+                field[item] = sum(data.get("type") == "recipe_tower" and data.get("recipe") == item[1]
+                                  for data in placed_runes.values())
+            else:
+                field[item] = sum(data.get("type") == "tower" and data.get("rune") == item[1]
+                                  and data.get("level", 1) == item[2] for data in placed_runes.values())
+                hand[item] = sum(rune.get("type") == item[1] and rune.get("level", 1) == item[2]
+                                 for rune in hand_runes)
+        return required, field, hand
+    required_level = recipe.get("rune_level", 1)
+    required = {}
+    field = {}
+    hand = {}
+    for rune_type in recipe["rune_types"]:
+        required[rune_type] = required.get(rune_type, 0) + 1
+    for rune in hand_runes:
+        if rune.get("level", 1) == required_level:
+            hand[rune["type"]] = hand.get(rune["type"], 0) + 1
     for data in placed_runes.values():
-        if data["type"] == "tower":
-            result.add(data["rune"])
-    return result
+        if (data.get("type") == "tower"
+                and data.get("level", 1) == required_level):
+            field[data["rune"]] = field.get(data["rune"], 0) + 1
+    return required, field, hand
 
 
 def get_recipes_back_button():
     btn_w, btn_h = 120, 40
-    x = WIDTH - btn_w - 20
-    y = 20
+    x = RECIPE_BOOK_RECT.right - btn_w - 18
+    y = RECIPE_BOOK_RECT.y + 16
     return {"rect": pygame.Rect(x, y, btn_w, btn_h), "text": "Назад", "action": "back"}
-RECIPES_LIST_TOP = 105
-RECIPES_LIST_BOTTOM = HEIGHT - 55
-RECIPES_ROW_H = 52
 
 
-def get_recipes_max_scroll():
-    """Максимальный сдвиг прокрутки для Книги рецептов."""
-    total_h = len(RECIPES) * RECIPES_ROW_H
-    visible_h = RECIPES_LIST_BOTTOM - RECIPES_LIST_TOP
-    return max(0, total_h - visible_h)
+RECIPE_BOOK_RECT = pygame.Rect(WIDTH - 720, 74, 690, 932)
+RECIPE_BOOK_LIST_RECT = pygame.Rect(RECIPE_BOOK_RECT.x + 18,
+                                    RECIPE_BOOK_RECT.y + 112, 250, 790)
+RECIPE_BOOK_DETAIL_RECT = pygame.Rect(RECIPE_BOOK_LIST_RECT.right + 14,
+                                      RECIPE_BOOK_LIST_RECT.y, 388, 790)
+RECIPE_BOOK_ROW_H = 58
 
 
-def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func, scroll=0):
+def get_recipe_book_recipe_at(pos, scroll=0):
+    """Возвращает рецепт под курсором в компактной книге."""
+    if not RECIPE_BOOK_LIST_RECT.collidepoint(pos):
+        return None
+    row_index, offset = divmod(pos[1] - RECIPE_BOOK_LIST_RECT.y, RECIPE_BOOK_ROW_H)
+    if row_index >= RECIPE_BOOK_LIST_RECT.h // RECIPE_BOOK_ROW_H or offset >= RECIPE_BOOK_ROW_H - 6:
+        return None
+    index = row_index + scroll
+    keys = list(RECIPES)
+    return keys[index] if 0 <= index < len(keys) else None
+
+
+def get_recipe_book_scroll_max():
+    visible = RECIPE_BOOK_LIST_RECT.h // RECIPE_BOOK_ROW_H
+    return max(0, len(RECIPES) - visible)
+
+
+def draw_recipes_overlay(screen, hand_runes, placed_runes, get_recipe_cells_func,
+                         selected_recipe="mjoelnir", scroll=0):
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 200))
+    overlay.fill((8, 10, 14, 120))
     screen.blit(overlay, (0, 0))
 
-    title = font_huge.render("КНИГА РЕЦЕПТОВ", True, COLOR_HIGHLIGHT)
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, 40)))
+    page = RECIPE_BOOK_RECT
+    pygame.draw.rect(screen, (30, 25, 27), page.inflate(12, 12), border_radius=12)
+    pygame.draw.rect(screen, (50, 39, 38), page, border_radius=9)
+    pygame.draw.rect(screen, (196, 178, 140), page.inflate(-8, -8), 2, border_radius=7)
+    pygame.draw.line(screen, (169, 139, 91), (page.x + 18, page.y + 96),
+                     (page.right - 18, page.y + 96), 2)
 
-    max_scroll = get_recipes_max_scroll()
-    scroll_hint = "  Колесо мыши — прокрутка." if max_scroll > 0 else ""
-    hint = font_small.render(f"ESC / R — закрыть. Игра не останавливается.{scroll_hint}", True, COLOR_TEXT_DIM)
-    screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 75)))
+    title = font_big.render("КНИГА РУН", True, (236, 208, 153))
+    screen.blit(title, (page.x + 24, page.y + 18))
+    screen.blit(font_small.render("Бой продолжается", True, (126, 184, 176)),
+                (page.x + 28, page.y + 56))
+    screen.blit(font_small.render("Кликни рецепт для подробностей", True, (193, 177, 150)),
+                (page.x + 230, page.y + 58))
 
-    available_runes = get_available_runes_in_game(hand_runes, placed_runes)
     mx, my = pygame.mouse.get_pos()
-    hovered_recipe = None
+    keys = list(RECIPES)
+    scroll = max(0, min(scroll, get_recipe_book_scroll_max()))
+    for visible_index, rkey in enumerate(keys[scroll:scroll + RECIPE_BOOK_LIST_RECT.h // RECIPE_BOOK_ROW_H]):
+        recipe = RECIPES[rkey]
+        row = pygame.Rect(RECIPE_BOOK_LIST_RECT.x,
+                          RECIPE_BOOK_LIST_RECT.y + visible_index * RECIPE_BOOK_ROW_H,
+                          RECIPE_BOOK_LIST_RECT.w - 8, RECIPE_BOOK_ROW_H - 6)
+        hovered = row.collidepoint(mx, my)
+        active = rkey == selected_recipe
+        color = (72, 92, 88) if active else (65, 53, 52)
+        if hovered:
+            color = (83, 105, 99)
+        pygame.draw.rect(screen, color, row, border_radius=5)
+        pygame.draw.rect(screen, (169, 201, 185) if active else (130, 105, 79),
+                         row, 2 if active else 1, border_radius=5)
+        sprite = get_tower_sprite(rkey, (30, 30))
+        screen.blit(sprite, sprite.get_rect(center=(row.x + 24, row.centery)))
+        screen.blit(font_small.render(recipe["name"], True, (237, 218, 175)),
+                    (row.x + 48, row.y + 7))
+        cells = get_recipe_cells_func(rkey, placed_runes)
+        status = "ГОТОВО" if cells else "не готово"
+        status_color = (231, 197, 120) if status == "ГОТОВО" else (170, 157, 139)
+        screen.blit(font_small.render(status, True, status_color),
+                    (row.x + 48, row.y + 30))
 
-    scroll = max(0, min(scroll, max_scroll))
-    visible_h = RECIPES_LIST_BOTTOM - RECIPES_LIST_TOP
-    clip_rect = pygame.Rect(40, RECIPES_LIST_TOP - 6, 830, visible_h + 12)
-    screen.set_clip(clip_rect)
+    if get_recipe_book_scroll_max() > 0:
+        screen.blit(font_small.render("колесо — список", True, (171, 155, 132)),
+                    (RECIPE_BOOK_LIST_RECT.x, RECIPE_BOOK_LIST_RECT.bottom + 5))
 
-    y = RECIPES_LIST_TOP - scroll
-    for rkey, recipe in RECIPES.items():
-        if y + RECIPES_ROW_H >= RECIPES_LIST_TOP - 10 and y <= RECIPES_LIST_BOTTOM + 10:
-            cells = get_recipe_cells_func(rkey, placed_runes)
-            req_len = len(recipe["ingredients"]) if "ingredients" in recipe else len(recipe["rune_types"])
-            can_build = len(cells) == req_len
+    recipe = RECIPES.get(selected_recipe, RECIPES[keys[0]])
+    cells = get_recipe_cells_func(selected_recipe, placed_runes) if selected_recipe in RECIPES else []
+    can_build = bool(cells)
+    required, field_counts, hand_counts = get_recipe_supply(recipe, hand_runes, placed_runes)
+    detail = RECIPE_BOOK_DETAIL_RECT
+    pygame.draw.rect(screen, (198, 180, 140), detail, border_radius=7)
+    pygame.draw.rect(screen, (43, 39, 36), detail.inflate(-8, -8), border_radius=5)
+    pygame.draw.rect(screen, (169, 139, 91), detail.inflate(-8, -8), 1, border_radius=5)
+    sprite = get_tower_sprite(keys[0] if selected_recipe not in RECIPES else selected_recipe, (72, 72))
+    screen.blit(sprite, sprite.get_rect(center=(detail.x + 58, detail.y + 58)))
+    screen.blit(font_card.render(recipe["name"], True, recipe["color"]),
+                (detail.x + 108, detail.y + 28))
+    status = "Можно собрать" if can_build else "Пока недоступно"
+    screen.blit(font_small.render(status, True, (231, 197, 120) if can_build else (177, 164, 145)),
+                (detail.x + 108, detail.y + 57))
+    pygame.draw.line(screen, (130, 108, 79), (detail.x + 16, detail.y + 100),
+                     (detail.right - 16, detail.y + 100))
 
-            row_rect = pygame.Rect(45, y - 5, 800, RECIPES_ROW_H - 6)
-            is_hover = clip_rect.collidepoint((mx, my)) and row_rect.collidepoint((mx, my))
-            pygame.draw.rect(screen, COLOR_CARD_HOVER if is_hover else COLOR_CARD_BG,
-                             row_rect, border_radius=5)
-            pygame.draw.rect(screen, COLOR_HIGHLIGHT if can_build else COLOR_BTN_BORDER,
-                             row_rect, 1, border_radius=5)
-
-            spr = get_tower_sprite(rkey, (38, 38))
-            screen.blit(spr, spr.get_rect(center=(70, y + 18)))
-            name_surf = font_card.render(recipe["name"], True, recipe["color"])
-            screen.blit(name_surf, (98, y - 1))
-            availability = "Можно собрать" if can_build else "Пока недоступно"
-            screen.blit(font_small.render(availability, True,
-                                          COLOR_HIGHLIGHT if can_build else COLOR_TEXT_DIM),
-                        (98, y + 22))
-
-            if "ingredients" in recipe:
-                parts = []
-                for item in recipe["ingredients"]:
-                    if item[0] == "recipe":
-                        parts.append(RECIPES.get(item[1], {}).get("name", item[1]))
-                    else:
-                        parts.append(f"{item[1]} ур.{item[2]}")
-                full_text = ", ".join(parts)
-            else:
-                rune_counts = {}
-                for rt in recipe["rune_types"]:
-                    rune_counts[rt] = rune_counts.get(rt, 0) + 1
-                rune_text = "  ".join(f"{rt} ×{cnt}" for rt, cnt in rune_counts.items())
-                lvl = recipe.get("rune_level", 1)
-                full_text = f"{rune_text}  (ур.{lvl})"
-
-            text_font = font_mid if font_mid.size(full_text)[0] <= 385 else font_small
-            text_surf = text_font.render(full_text, True, COLOR_TEXT)
-            screen.blit(text_surf, (300, y + 3))
-
-            icon_x = 700
-            if "ingredients" in recipe:
-                for item in recipe["ingredients"]:
-                    key_or_rune = item[1]
-                    ilvl = item[2] if item[0] == "rune" else 1
-                    spr = get_tower_sprite(key_or_rune, (22, 22), ilvl)
-                    if spr:
-                        screen.blit(spr, spr.get_rect(center=(icon_x, y + 12)))
-                    icon_x += 26
-            else:
-                lvl = recipe.get("rune_level", 1)
-                for rt in recipe["rune_types"]:
-                    spr = get_tower_sprite(rt, (22, 22), lvl)
-                    if spr:
-                        screen.blit(spr, spr.get_rect(center=(icon_x, y + 12)))
-                    else:
-                        pygame.draw.circle(screen, RUNE_COLORS[rt], (icon_x, y + 12), 10)
-                    if rt in available_runes:
-                        pygame.draw.circle(screen, COLOR_HIGHLIGHT, (icon_x, y + 12), 13, 2)
-                    icon_x += 30
-
-            if is_hover:
-                hovered_recipe = rkey
-
-        y += RECIPES_ROW_H
-
-    screen.set_clip(None)
-
-    if max_scroll > 0:
-        track = pygame.Rect(855, RECIPES_LIST_TOP, 6, visible_h)
-        pygame.draw.rect(screen, (40, 45, 58), track, border_radius=3)
-        total_h = len(RECIPES) * RECIPES_ROW_H
-        bar_h = max(30, int(visible_h * (visible_h / total_h)))
-        bar_y = track.y + int((scroll / max_scroll) * (visible_h - bar_h))
-        pygame.draw.rect(screen, COLOR_HIGHLIGHT, (track.x, bar_y, track.w, bar_h), border_radius=3)
-
-    pygame.draw.line(screen, COLOR_BTN_BORDER, (50, RECIPES_LIST_BOTTOM + 12), (WIDTH - 50, RECIPES_LIST_BOTTOM + 12))
+    lvl = recipe.get("rune_level", 1)
+    mode = "Аура" if recipe.get("attack_mode") == "aura" else "Снаряд"
+    speed = "постоянно" if mode == "Аура" else f"{recipe.get('attack_speed', 0):g}/с"
+    stats = [
+        f"Урон: {recipe.get('damage', 0)}",
+        f"Радиус: {recipe.get('range', 0):g} клеток",
+        f"Тип: {mode} · темп {speed}",
+        "Составной рецепт" if "ingredients" in recipe else f"Уровень ингредиентов: {lvl}",
+    ]
+    for i, line in enumerate(stats):
+        screen.blit(font_small.render(line, True, (222, 207, 177)),
+                    (detail.x + 20, detail.y + 120 + i * 22))
+    effect_lines = _wrap_small(f"Эффект: {get_effect_description(recipe)}", detail.w - 40)
+    screen.blit(font_small.render("ЭФФЕКТ", True, (190, 210, 183)),
+                (detail.x + 20, detail.y + 220))
+    for i, line in enumerate(effect_lines[:3]):
+        screen.blit(font_small.render(line, True, (202, 190, 166)),
+                    (detail.x + 20, detail.y + 244 + i * 18))
+    screen.blit(font_small.render("ИНГРЕДИЕНТЫ", True, (190, 210, 183)),
+                (detail.x + 20, detail.y + 304))
+    for i, (rune_type, count) in enumerate(required.items()):
+        if isinstance(rune_type, tuple):
+            name = (RECIPES[rune_type[1]]["name"] if rune_type[0] == "recipe"
+                    else f"{rune_type[1]} {rune_type[2]}")
+            color = RECIPES[rune_type[1]]["color"] if rune_type[0] == "recipe" else RUNE_COLORS[rune_type[1]]
+        else:
+            name, color = f"{rune_type} {lvl}", RUNE_COLORS[rune_type]
+        line = (f"{name}    поле {field_counts.get(rune_type, 0)}/{count}"
+                f"    рука {hand_counts.get(rune_type, 0)}")
+        screen.blit(font_small.render(line, True, color),
+                    (detail.x + 20, detail.y + 330 + i * 22))
+    screen.blit(font_small.render("ESC — закрыть книгу", True, (172, 157, 136)),
+                (detail.x + 20, detail.bottom - 34))
 
     back_btn = get_recipes_back_button()
     back_rect = back_btn["rect"]
     is_hover_back = back_rect.collidepoint(mx, my)
 
-    if is_hover_back:
-        pygame.draw.rect(screen, COLOR_BTN_HOVER, back_rect, border_radius=6)
-    else:
-        pygame.draw.rect(screen, COLOR_BTN_BG, back_rect, border_radius=6)
-    pygame.draw.rect(screen, COLOR_BTN_BORDER, back_rect, 2, border_radius=6)
-    back_txt = font_mid.render(back_btn["text"], True, COLOR_BTN_TEXT)
+    pygame.draw.rect(screen, (130, 102, 71) if is_hover_back else (91, 70, 53),
+                     back_rect, border_radius=6)
+    pygame.draw.rect(screen, (210, 174, 111), back_rect, 2, border_radius=6)
+    back_txt = font_mid.render(back_btn["text"], True, (245, 224, 178))
     screen.blit(back_txt, back_txt.get_rect(center=back_rect.center))
-
-    if hovered_recipe is not None:
-        draw_recipe_tooltip(screen, hovered_recipe, mx, my)
-
-    return hovered_recipe
 
 
 def draw_recipe_tooltip(screen, rkey, mx, my):
@@ -1189,20 +1218,20 @@ def any_hover(mx, my, rect_lists):
     return False
 
 
-def draw_tower_tooltip(screen, data, level_stats, mx, my):
+def draw_tower_tooltip(screen, data, level_stats, mx, my, combat_stats=None):
     """Тултип над башней/стеной на поле."""
     lines, color = [], COLOR_TEXT
     if data["type"] == "wall":
         lines = ["Стена", "Блокирует путь врагам"]
     elif data["type"] == "tower":
-        stats = level_stats[data["rune"]][data.get("level", 1)]
+        stats = combat_stats if combat_stats is not None else level_stats[data["rune"]][data.get("level", 1)]
         color = RUNE_COLORS[data["rune"]]
         lines = [f"{data['rune']} ур.{data.get('level', 1)}",
                  f"Урон: {stats.get('damage', 0)}",
                  f"Радиус: {stats.get('range', 0)}",
                  f"Скор. атаки: {stats.get('attack_speed', 0)}"]
     elif data["type"] == "recipe_tower":
-        recipe = RECIPES[data["recipe"]]
+        recipe = combat_stats if combat_stats is not None else RECIPES[data["recipe"]]
         color = recipe["color"]
         lbl = "Урон/сек" if recipe.get("effect") == "aura_damage" else "Урон"
         lines = [recipe["name"],
@@ -1229,13 +1258,15 @@ def draw_tower_tooltip(screen, data, level_stats, mx, my):
         screen.blit(s, (tx + padding, ty + padding + i * line_h))
 
 
-def draw_range_preview(screen, cell, data, level_stats):
+def draw_range_preview(screen, cell, data, level_stats, combat_stats=None):
     """Пульсирующий круг радиуса при наведении на башню."""
     rng = 0
     if data["type"] == "tower":
         rng = level_stats[data["rune"]][data.get("level", 1)].get("range", 0)
     elif data["type"] == "recipe_tower":
         rng = RECIPES[data["recipe"]]["range"]
+    if combat_stats is not None:
+        rng = combat_stats.get("range", 0)
     if rng <= 0:
         return
     cx = FIELD_X + (cell[0] + 0.5) * CELL
@@ -1573,7 +1604,8 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
 
     for label, val, base_val, kind in stats:
         screen.blit(font_small.render(label, True, COLOR_TEXT_DIM), (px + 16, ry))
-        sv = font_small.render(str(val), True, COLOR_TEXT)
+        value_text = f"{val:g}" if isinstance(val, (int, float)) else str(val)
+        sv = font_small.render(value_text, True, COLOR_TEXT)
         screen.blit(sv, (px + pw - 16 - sv.get_width(), ry))
         if isinstance(val, (int, float)) and abs(val - base_val) > 1e-9:
             if kind == "pct" and base_val:
