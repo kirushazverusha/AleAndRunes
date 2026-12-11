@@ -88,15 +88,16 @@ def random_level(wave_num, luck_bonus=0):
 # ---------- ГЕНЕРАЦИЯ РУКИ ----------
 BASE_HAND_SIZE = 5
 
-def generate_hand(wave_num, extra_runes=0, luck_bonus=0, placed_runes=None):
+def generate_hand(wave_num, extra_runes=0, luck_bonus=0, placed_runes=None, allowed_runes=None):
     """
-    Создаёт руку размера (BASE_HAND_SIZE + extra_runes).
-    Работает корректно при любом количестве Т1-рун (5, 8, 12+):
-    - если Т1-рун <= размера руки — гарантирует по одной каждого типа;
-    - если Т1-рун > размера руки — выбирает уникальные типы с повышенным весом
-      для рун, уже стоящих на поле (помогает собирать рецепты и слияния).
+    Создаёт руку размера (BASE_HAND_SIZE + extra_runes) с учётом открытых игроком рун.
     """
-    rune_names = list(RUNE_COLORS.keys())
+    if allowed_runes is not None:
+        rune_names = [r for r in RUNE_COLORS.keys() if r in allowed_runes]
+    else:
+        rune_names = list(RUNE_COLORS.keys())
+    if not rune_names:
+        rune_names = list(RUNE_COLORS.keys())
     hand_size = max(1, BASE_HAND_SIZE + extra_runes)
     hand = []
 
@@ -128,12 +129,13 @@ def generate_hand(wave_num, extra_runes=0, luck_bonus=0, placed_runes=None):
     random.shuffle(hand)
     return hand
 
-def reroll_hand_rune(hand, index):
+def reroll_hand_rune(hand, index, allowed_runes=None):
     """Заменяет выбранную руну в руке на другую случайную руну того же уровня."""
     if not (0 <= index < len(hand)):
         return False
     old = hand[index]
-    candidates = [r for r in RUNE_COLORS.keys() if r != old["type"]]
+    pool = [r for r in RUNE_COLORS.keys() if allowed_runes is None or r in allowed_runes]
+    candidates = [r for r in pool if r != old["type"]]
     if not candidates:
         return False
     hand[index] = {"type": random.choice(candidates), "level": old["level"]}
@@ -278,57 +280,14 @@ def can_merge_from_hand(placed_runes, target_cell, hand_rune):
     return lvl < 5 and data["rune"] == hand_rune["type"] and data.get("level", 1) == lvl
 
 def find_available_recipe(placed_runes, selected_cell=None):
-
     """
     Ищет первый рецепт, который можно собрать из рун на поле.
     Возвращает (recipe_key, [клетки]) или (None, []).
     selected_cell — клетка, на которую кликнул игрок (её кладём первой).
     """
-    # Проходим по всем рецептам
     for recipe_key in RECIPES:
-        # Проверяем, можно ли собрать
         cells = get_recipe_cells(recipe_key, placed_runes, selected_cell=selected_cell)
-        if cells:                                           # если можно
-            return recipe_key, cells                        # возвращаем
+        if cells:
+            return recipe_key, cells
 
-    # Ничего не нашли
     return None, []
-
-
-def get_merge_cells(placed_runes, selected_cell):
-    """Ищет 3 одинаковые руны-башни одного уровня (1–4) для слияния в уровень +1.
-    selected_cell всегда идёт первой в списке."""
-    data = placed_runes.get(selected_cell)
-    if not data or data.get("type") != "tower":
-        return []
-    rtype = data["rune"]
-    lvl = data.get("level", 1)
-    if lvl >= 5:
-        return []
-
-    others = [
-        cell for cell, d in placed_runes.items()
-        if cell != selected_cell
-        and d.get("type") == "tower"
-        and d.get("rune") == rtype
-        and d.get("level", 1) == lvl
-    ]
-    if len(others) < 2:
-        return []
-    return [selected_cell, others[0], others[1]]
-
-
-def get_all_mergeable_cells(placed_runes):
-    """Возвращает множество всех клеток, где есть 3 одинаковые руны одного уровня (1–4)."""
-    groups = {}
-    for cell, data in placed_runes.items():
-        if data.get("type") == "tower":
-            lvl = data.get("level", 1)
-            if lvl < 5:
-                groups.setdefault((data["rune"], lvl), []).append(cell)
-
-    result = set()
-    for cells in groups.values():
-        if len(cells) >= 3:
-            result.update(cells)
-    return result

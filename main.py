@@ -13,8 +13,18 @@ from game.core.config import (
     DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H,
     MODE_PLAYING, MODE_CARD_SELECT,
     MODE_PAUSE, MODE_WIN, MODE_LOSE,
-    MODE_RECIPES, MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS,
-    COLOR_BG,
+    MODE_RECIPES, MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_LOBBY, MODE_ACHIEVEMENTS,
+    COLOR_BG, get_font, ENEMY_TYPES,
+)
+from game.progression.unlocks import (
+    evaluate_achievements, get_unlocked_runes_set, get_unlocked_recipes_set, is_monster_unlocked,
+)
+
+from game.core.network import NetworkManager
+from game.core.net_sync import (
+    build_coop_snapshot, apply_coop_snapshot, process_client_command,
+    build_versus_snapshot, apply_versus_snapshot, process_versus_client_command,
+    get_versus_wave_budget,
 )
 from game.core.game_rules import (
     MAX_WAVES, SPAWN_INTERVAL, WAVE_SPAWN_INTERVALS,
@@ -154,6 +164,7 @@ sound.set_music_volume(save_data.get("settings", {}).get("music_volume", 0.5))
 sound.set_sfx_volume(save_data.get("settings", {}).get("sfx_volume", 0.8))
 
 discord_rpc = DiscordRPC("1580316781854331043")  # <-- вставь сюда Application ID из Discord Developer Portal
+net = NetworkManager()
 
 # ============================================================
 #  СОЗДАНИЕ И СБРОС СОСТОЯНИЯ ИГРЫ
@@ -171,6 +182,7 @@ def restart_game():
     global state
     prev_diff = getattr(state, "difficulty", "normal")
     prev_god = getattr(state, "patron_god", "none")
+    net.close()
     state = make_initial_state()
     state.difficulty = prev_diff
     state.patron_god = prev_god
@@ -180,15 +192,86 @@ def start_new_run():
     global state
     prev_diff = getattr(state, "difficulty", "normal")
     prev_god = getattr(state, "patron_god", "none")
+    prev_mp_enabled = getattr(state, "mp_enabled", False)
+    prev_mp_role = getattr(state, "mp_role", None)
+    prev_mp_mode = getattr(state, "mp_mode", "coop")
+    prev_mp_conn = getattr(state, "mp_peer_connected", False)
+    prev_p2_runes = set(getattr(state, "p2_unlocked_runes", set()))
+    prev_p2_recipes = set(getattr(state, "p2_unlocked_recipes", set()))
+
+    evaluate_achievements(save_data)
     state = make_initial_state()
     state.difficulty = prev_diff
     state.patron_god = prev_god
+    state.mp_enabled = prev_mp_enabled
+    state.mp_role = prev_mp_role
+    state.mp_mode = prev_mp_mode
+    state.mp_peer_connected = prev_mp_conn
+
+    state.unlocked_runes = get_unlocked_runes_set(save_data)
+    state.unlocked_recipes = get_unlocked_recipes_set(save_data)
+    state.unlocked_monsters = {m for m in ENEMY_TYPES if is_monster_unlocked(save_data, m)}
+    state.p2_unlocked_runes = prev_p2_runes or set(state.unlocked_runes)
+    state.p2_unlocked_recipes = prev_p2_recipes or set(state.unlocked_recipes)
+
     meta.apply_bonuses_to_state(state, save_data)
     apply_patron_to_state(state)
     extra = meta.get_extra_runes(save_data)
     luck = meta.get_rune_luck(save_data) + state.bonus_rune_luck
-    state.hand_runes = generate_hand(1, extra, luck)
+    state.hand_runes = generate_hand(1, extra, luck, allowed_runes=state.unlocked_runes)
+
+    if state.mp_enabled and state.mp_mode == "coop":
+        state.p2_hand_runes = generate_hand(1, extra, luck, allowed_runes=state.p2_unlocked_runes)
+        if state.mp_role == "host":
+            state.max_walls = max(1, state.max_walls // 2)
+    elif state.mp_enabled and state.mp_mode == "versus" and state.mp_role == "host":
+        p2 = make_initial_state()
+        p2.difficulty = prev_diff
+        p2.patron_god = prev_god
+        p2.unlocked_runes = set(state.p2_unlocked_runes)
+        p2.unlocked_recipes = set(state.p2_unlocked_recipes)
+        p2.unlocked_monsters = set(state.unlocked_monsters)
+        meta.apply_bonuses_to_state(p2, save_data)
+        apply_patron_to_state(p2)
+        p2.hand_runes = generate_hand(1, extra, luck, allowed_runes=p2.unlocked_runes)
+        p2.versus_budget = get_versus_wave_budget(1)
+        p2.game_mode = MODE_PLAYING
+        state.p2_state = p2
+        state.versus_budget = get_versus_wave_budget(1)
     state.game_mode = MODE_PLAYING
+
+def start_versus_wave():
+    """Запускает волну в режиме Двух таверн: каждый игрок получает монстров, купленных соперником."""
+    p2 = state.p2_state
+    if p2 is None:
+        return
+    state.versus_builder_open = False
+    p2.versus_builder_open = False
+
+    # Волна Игрока 1 = то, что набрал Игрок 2 (или базовая, если очередь пуста)
+    state.debug_override_wave = list(p2.versus_send_queue) if p2.versus_send_queue else None
+    p2.debug_override_wave = list(state.versus_send_queue) if state.versus_send_queue else None
+    state.versus_send_queue.clear()
+    p2.versus_send_queue.clear()
+
+    start_wave()
+
+    # Запускаем волну на поле Игрока 2
+    p2.wave_number += 1
+    p2.spawn_queue = build_wave_queue(
+        p2.wave_number,
+        override_wave=p2.debug_override_wave,
+        allowed_monsters=p2.unlocked_monsters or None,
+    )
+    p2.debug_override_wave = None
+    p2.enemies_to_spawn = len(p2.spawn_queue)
+    p2.wave_total = len(p2.spawn_queue)
+    p2.wave_tavern_damage = 0
+    p2.spawn_timer = 0
+    p2.spawn_interval = WAVE_SPAWN_INTERVALS.get(p2.wave_number, SPAWN_INTERVAL)
+    p2.wave_rewarded = False
+    p2.wave_in_progress = True
+    p2.selected_rune_index = -1
 
 # ============================================================
 #  КОЛБЭКИ УРОНА И СТАРТ ВОЛНЫ
@@ -207,7 +290,11 @@ def start_wave():
     else:
         state.weather_effect_timer = 0.0
 
-    state.spawn_queue = build_wave_queue(state.wave_number, override_wave=state.debug_override_wave)
+    state.spawn_queue = build_wave_queue(
+        state.wave_number,
+        override_wave=state.debug_override_wave,
+        allowed_monsters=state.unlocked_monsters or None,
+    )
     state.debug_override_wave = None
     state.enemies_to_spawn = len(state.spawn_queue)
     state.wave_total = len(state.spawn_queue)
@@ -226,9 +313,11 @@ def start_wave():
 APP_CONTEXT = {
     "save_data": save_data,
     "sound": sound,
+    "net": net,
     "start_new_run": start_new_run,
     "restart_game": restart_game,
     "start_wave": start_wave,
+    "start_versus_wave": start_versus_wave,
     "is_endless_mode": is_endless_mode,
     "apply_display_mode": apply_display_mode,
     "get_resolution_labels": get_resolution_labels,
@@ -412,14 +501,19 @@ def update_logic(gs=None):
 
     if state.tavern_hp <= 0:
         meta.reward_after_run(state, save_data, won=False)
+        evaluate_achievements(save_data, state)
         state.game_mode = MODE_LOSE
         sound.play("lose", pygame.time.get_ticks())
 
     elif state.wave_in_progress and state.enemies_to_spawn == 0 and not state.enemies:
         state.wave_in_progress = False
+        evaluate_achievements(save_data, state)
+        state.unlocked_runes = get_unlocked_runes_set(save_data)
+        state.unlocked_recipes = get_unlocked_recipes_set(save_data)
+
         if not is_endless_mode() and state.wave_number >= MAX_WAVES:
             meta.reward_after_run(state, save_data, won=True)
-
+            evaluate_achievements(save_data, state)
             state.game_mode = MODE_WIN
             sound.play("win", pygame.time.get_ticks())
         elif not state.wave_rewarded:
@@ -434,20 +528,34 @@ def update_logic(gs=None):
 
             state.active_weather = None
             state.reroll_used = False
+            state.p2_reroll_used = False
 
             state.hand_runes = generate_hand(
                 state.wave_number,
                 meta.get_extra_runes(save_data),
                 meta.get_rune_luck(save_data) + state.bonus_rune_luck,
                 placed_runes=state.placed_runes,
+                allowed_runes=state.unlocked_runes,
             )
-
+            if state.mp_enabled and state.mp_mode == "coop":
+                state.p2_hand_runes = generate_hand(
+                    state.wave_number,
+                    meta.get_extra_runes(save_data),
+                    meta.get_rune_luck(save_data) + state.bonus_rune_luck,
+                    placed_runes=state.placed_runes,
+                    allowed_runes=state.p2_unlocked_runes,
+                )
             state.selected_rune_index = -1
             state.walls_placed = 0
             state.tower_placed = False
+            state.p2_walls_placed = 0
+            state.p2_tower_placed = False
+            state.mp_view_enemy_field = False
+            if state.mp_enabled and state.mp_mode == "versus":
+                state.versus_budget += get_versus_wave_budget(state.wave_number + 1)
+
             if should_show_cards(state.wave_number):
                 show_cards(state)
-
 
 
 # ============================================================
@@ -528,18 +636,84 @@ while running:
                 max_scroll = menu_screens.get_bestiary_max_scroll(state.bestiary_tab)
                 state.bestiary_scroll = max(0, min(state.bestiary_scroll - event.y * 45, max_scroll))
                 state.bestiary_selected = None
+            elif state.game_mode == MODE_ACHIEVEMENTS:
+                state.achievements_scroll = max(0, min(state.achievements_scroll - event.y * 45, 220))
             elif state.game_mode == MODE_SETTINGS and state.resolution_open:
                 max_scroll = max(0, len(RESOLUTIONS) - menu_screens.DROPDOWN_VISIBLE)
                 state.resolution_scroll = max(0, min(state.resolution_scroll - event.y, max_scroll))
+    for msg in net.poll_messages():
+        mtype = msg.get("type")
+        if mtype == "system":
+            if msg.get("event") == "peer_connected":
+                state.mp_peer_connected = True
+                state.mp_status = f"Игрок 2 подключился ({msg.get('addr', '')})! Можно начинать."
+            elif msg.get("event") == "peer_disconnected":
+                state.mp_peer_connected = False
+                state.mp_status = "Соединение с напарником разорвано."
+        elif mtype == "hello" and state.mp_role == "host":
+            state.p2_unlocked_runes = set(msg.get("unlocked_runes", []))
+            state.p2_unlocked_recipes = set(msg.get("unlocked_recipes", []))
+        elif mtype == "start_match" and state.mp_role == "client":
+            state.mp_mode = msg.get("mp_mode", "coop")
+            state.difficulty = msg.get("difficulty", "normal")
+            start_new_run()
+        elif mtype == "cmd" and state.mp_role == "host":
+            if state.mp_mode == "coop":
+                process_client_command(state, msg, APP_CONTEXT)
+            elif state.mp_mode == "versus":
+                process_versus_client_command(state, msg, APP_CONTEXT)
+        elif mtype == "snapshot" and state.mp_role == "client":
+            if state.mp_mode == "coop":
+                apply_coop_snapshot(state, msg)
+        elif mtype == "versus_snapshot" and state.mp_role == "client":
+            if state.mp_mode == "versus":
+                apply_versus_snapshot(state, msg)
 
-    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
+    sound.update_music(state.game_mode in (MODE_PREPARE, MODE_LOBBY, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_PAUSE))
     discord_rpc.update(state)
     if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
-        update_logic(delta_frames * state.game_speed)
+        if not state.mp_enabled or state.mp_role == "host":
+            update_logic(delta_frames * state.game_speed)
+            if state.mp_enabled and state.mp_mode == "versus" and state.p2_state is not None:
+                p1_ref = state
+                state = state.p2_state
+                update_logic(delta_frames * p1_ref.game_speed)
+                state = p1_ref
+                # Проверка победы/поражения в PvP
+                if state.game_mode == MODE_LOSE:
+                    state.p2_state.game_mode = MODE_WIN
+                elif state.p2_state.game_mode == MODE_LOSE:
+                    state.game_mode = MODE_WIN
+
+    if state.mp_enabled and state.mp_role == "host" and state.mp_peer_connected:
+        state.net_sync_timer = (state.net_sync_timer + 1) % 3
+        if state.net_sync_timer == 0:
+            if state.mp_mode == "coop":
+                net.send(build_coop_snapshot(state))
+            elif state.mp_mode == "versus" and state.p2_state is not None:
+                net.send(build_versus_snapshot(state, state.p2_state))
 
     # --- Отрисовка кадра ---
     screen.fill(COLOR_BG)
-    draw_field(screen, state)
+    if (state.mp_enabled and state.mp_mode == "versus"
+            and state.wave_in_progress and state.mp_view_enemy_field):
+        if state.mp_role == "host" and state.p2_state is not None:
+            draw_field(screen, state.p2_state)
+        elif state.mp_role == "client" and state.enemy_field_view is not None:
+            enemy_proxy = make_initial_state()
+            enemy_proxy.placed_runes = state.enemy_field_view["placed_runes"]
+            enemy_proxy.enemies = state.enemy_field_view["enemies"]
+            enemy_proxy.projectiles = state.enemy_field_view["projectiles"]
+            enemy_proxy.tavern_hp = state.enemy_field_view["tavern_hp"]
+            enemy_proxy.max_tavern_hp = state.enemy_field_view["max_tavern_hp"]
+            draw_field(screen, enemy_proxy)
+        else:
+            draw_field(screen, state)
+        banner = get_font(22, bold=True).render("ПОЛЕ СОПЕРНИКА (TAB — вернуться к своему)", True, (255, 190, 100))
+        screen.blit(banner, banner.get_rect(center=(WIDTH // 2, 74)))
+    else:
+        draw_field(screen, state)
+
 
     if (state.game_mode in (MODE_PLAYING, MODE_RECIPES)
             and not state.choice_panel_open and state.selected_rune_index < 0):
@@ -558,7 +732,9 @@ while running:
     if state.info_panel_open:
         ui.draw_info_panel(
             screen, state.placed_runes, state.info_cell, state.rune_stats,
-            available_recipes=get_available_recipes(state.info_cell, state.placed_runes),
+            available_recipes=get_available_recipes(
+                state.info_cell, state.placed_runes, allowed_recipes=state.unlocked_recipes
+            ),
             aura_bonus=get_aura_bonus(state, state.info_cell, state.placed_runes),
             recipe_stats=state.recipe_stats,
             can_merge=bool(get_merge_cells(state.placed_runes, state.info_cell)),
@@ -585,12 +761,13 @@ while running:
         # НОВОЕ: панель урона рисуется ПОСЛЕ блока статистики — то есть поверх него
     if state.dmg_panel_open and state.game_mode in (MODE_PLAYING, MODE_RECIPES):
         draw_damage_panel(screen, state)
+    is_mp_ready_phase = (state.mp_enabled and state.mp_mode in ("coop", "versus") and not state.wave_in_progress)
     hud_state = {
         "wave_number": state.wave_number,
         "max_waves": MAX_WAVES,
         "endless": is_endless_mode(),
         "game_speed": state.game_speed,
-        "can_start": can_start_wave(
+        "can_start": True if is_mp_ready_phase else can_start_wave(
             state.tower_placed, state.wave_in_progress,
             state.enemies_to_spawn, state.enemies,
             state.wave_number, MAX_WAVES, endless=is_endless_mode()
@@ -608,9 +785,27 @@ while running:
         state.hovered_prepare = menu_screens.draw_prepare_screen(
             screen, save_data["silver"], state.difficulty, best_endless, state.patron_god
         )
-
-
         ui.set_hand_cursor(state.hovered_prepare >= 0)
+        end_frame()
+        continue
+
+    if mode == MODE_LOBBY:
+        state.hovered_lobby = menu_screens.draw_lobby_screen(
+            screen,
+            state,
+            net.get_local_ip(),
+            discovered=net.discovered_lobbies,
+            saved_servers=save_data.get("saved_servers", []),
+        )
+        ui.set_hand_cursor(state.hovered_lobby >= 0)
+        end_frame()
+        continue
+
+    if mode == MODE_ACHIEVEMENTS:
+        state.hovered_achievements = menu_screens.draw_achievements_screen(
+            screen, save_data, state.achievements_scroll
+        )
+        ui.set_hand_cursor(state.hovered_achievements >= 0)
         end_frame()
         continue
 
@@ -627,10 +822,12 @@ while running:
             screen, state.bestiary_tab, state.bestiary_selected, state.bestiary_scroll,
             wave_builder=state.bestiary_wave_builder,
             custom_wave=state.debug_custom_wave,
+            save_data=save_data,
         )
         ui.set_hand_cursor(hovered_bestiary)
         end_frame()
         continue
+
 
     if mode == MODE_SETTINGS:
         fs = save_data["settings"]["fullscreen"]
@@ -646,8 +843,12 @@ while running:
         end_frame()
         continue
 
+    if state.versus_builder_open and mode == MODE_PLAYING and not state.wave_in_progress:
+        menu_screens.draw_versus_builder_overlay(screen, state)
+
     if mode == MODE_CARD_SELECT:
         state.hovered_card = ui.draw_cards(screen, state.active_cards)
+
 
     if state.debug_menu_open and mode in (MODE_PLAYING, MODE_RECIPES, MODE_CARD_SELECT):
         ui.draw_debug_dropdown(screen, state)
@@ -670,5 +871,6 @@ while running:
     ui.set_hand_cursor(any_hover_interactive())
     end_frame()
 
+net.close()
 discord_rpc.close()
 pygame.quit()

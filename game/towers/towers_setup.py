@@ -92,7 +92,23 @@ RUNES_CONFIG = {
             5: {"range": 2.7, "effect": "aura_speed", "aura_attack_speed": 0.30},
         },
     },
+    "Турисаз": {
+        "color": (210, 125, 65),
+        "sprite": "thurisaz.png",
+        "kind": "thurisaz",
+        "attack_mode": "projectile",
+        "damage_school": "physical",
+        "effect_desc": "Шипастый снаряд (25% шанс оглушения)",
+        "levels": {
+            1: {"damage": 14,  "range": 1.7, "attack_speed": 0.85, "effect": "stun", "stun_chance": 0.25, "stun_duration": 30},
+            2: {"damage": 24,  "range": 2.0, "attack_speed": 0.95, "effect": "stun", "stun_chance": 0.25, "stun_duration": 35},
+            3: {"damage": 42,  "range": 2.3, "attack_speed": 1.05, "effect": "stun", "stun_chance": 0.25, "stun_duration": 40},
+            4: {"damage": 70,  "range": 2.6, "attack_speed": 1.15, "effect": "stun", "stun_chance": 0.25, "stun_duration": 45},
+            5: {"damage": 110, "range": 2.9, "attack_speed": 1.25, "effect": "stun", "stun_chance": 0.25, "stun_duration": 50},
+        },
+    },
 }
+
 
 # Автогенерация производных словарей для обратной совместимости со всеми модулями
 RUNE_COLORS = {k: v["color"] for k, v in RUNES_CONFIG.items()}
@@ -301,6 +317,21 @@ RECIPES = {
         "aura_slow_factor": 0.45,
         "poison_dps": 16,
         "poison_duration": 180,
+    },
+    "skadi_bow": {
+        "name": "Лук Скади",
+        "rune_types": ["Иса", "Иса", "Альгиз"],
+        "rune_level": 1,
+        "damage": 52,
+        "range": 3.5,
+        "attack_speed": 1.15,
+        "color": (140, 225, 255),
+        "attack_mode": "projectile",
+        "damage_school": "physical",
+        "effect": ["slow", "armor_pierce"],
+        "slow_factor": 0.65,
+        "slow_duration": 120,
+        "armor_pierce": 0.40,
     },
     "ragnarok": {
         "name": "Рагнарёк",

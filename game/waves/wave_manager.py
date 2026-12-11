@@ -83,7 +83,7 @@ def is_path_valid(placed_runes, extra_block=None):
 # ============================================================
 #  ВОЛНЫ
 # ============================================================
-def build_wave_queue(wave_num, override_wave=None):
+def build_wave_queue(wave_num, override_wave=None, allowed_monsters=None):
     """
     Собирает очередь врагов для волны на основе game/waves/waves_setup.py.
     Если передан override_wave — использует ТОЛЬКО его, игнорируя стандартную волну.
@@ -122,7 +122,7 @@ def build_wave_queue(wave_num, override_wave=None):
             theme = random.choice(stage["themes"])
             weights_map = {
                 k: w for k, w in theme["weights"].items()
-                if k in ENEMY_TYPES and w > 0
+                if k in ENEMY_TYPES and w > 0 and (allowed_monsters is None or k in allowed_monsters)
             }
             if not weights_map:
                 break
@@ -150,6 +150,8 @@ def build_wave_queue(wave_num, override_wave=None):
     enemy_weights = []
     for etype, data in ENEMY_TYPES.items():
         if etype in BOSS_TYPES or data.get("summon_only", False):
+            continue
+        if allowed_monsters is not None and etype not in allowed_monsters:
             continue
         w = data.get("spawn_weight", custom_weights.get(etype, default_weight))
         if w > 0:

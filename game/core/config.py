@@ -122,6 +122,8 @@ MODE_PREPARE = "prepare"
 MODE_SHOP = "shop"
 MODE_BESTIARY = "bestiary"
 MODE_SETTINGS = "settings"
+MODE_LOBBY = "lobby"
+MODE_ACHIEVEMENTS = "achievements"
 
 
 # ---------- ШРИФТЫ С ФОЛБЭКОМ ----------

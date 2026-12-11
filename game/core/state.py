@@ -126,6 +126,40 @@ class GameState:
     debug_custom_wave: list = field(default_factory=list)
     debug_override_wave: Any = None
 
+    # --- Мультиплеер (Этап 1: лобби, Режим 1: coop, Режим 2: versus) ---
+    mp_enabled: bool = False
+    mp_role: Any = None                  # "host" | "client" | None
+    mp_mode: str = "coop"                # "coop" (общая таверна) | "versus" (две таверны)
+    mp_lobby_tab: str = "create"         # "create" | "list" | "direct"
+    mp_ip_input: str = "127.0.0.1"
+    mp_status: str = ""
+
+    mp_peer_connected: bool = False
+    mp_peer_ready: bool = False
+    mp_local_ready: bool = False
+    mp_view_enemy_field: bool = False    # Для режима "versus": просмотр поля соперника во время волны
+    hovered_lobby: int = -1
+    p2_hand_runes: list = field(default_factory=list)
+    p2_walls_placed: int = 0
+    p2_tower_placed: bool = False
+    p2_reroll_used: bool = False
+    net_sync_timer: int = 0
+
+    # --- Режим 2: Две таверны (PvP / Versus) ---
+    p2_state: Any = None
+    versus_budget: int = 85
+    versus_send_queue: list = field(default_factory=list)
+    versus_builder_open: bool = False
+    enemy_field_view: Any = None         # Снимок поля соперника (доступен только при wave_in_progress)
+
+    # --- Персональные разблокировки игрока (изолированы между игроками) ---
+    unlocked_runes: set = field(default_factory=set)
+    unlocked_recipes: set = field(default_factory=set)
+    unlocked_monsters: set = field(default_factory=set)
+    p2_unlocked_runes: set = field(default_factory=set)
+    p2_unlocked_recipes: set = field(default_factory=set)
+    hovered_achievements: int = -1
+    achievements_scroll: int = 0
 
         # --- Статистика урона по башням (панель по клавише Q) ---
     damage_records: dict = field(default_factory=dict)   # {(cx,cy): {kind, key, level, waves: {...}}}

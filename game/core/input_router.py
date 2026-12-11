@@ -12,8 +12,12 @@ from game.core.config import (
     CHECKPOINTS,
     MODE_PLAYING, MODE_CARD_SELECT,
     MODE_PAUSE, MODE_WIN, MODE_LOSE,
-    MODE_RECIPES, MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS,
+    MODE_RECIPES, MODE_PREPARE, MODE_SHOP, MODE_BESTIARY, MODE_SETTINGS, MODE_LOBBY, MODE_ACHIEVEMENTS,
 )
+from game.progression.unlocks import (
+    buy_monster_unlock, evaluate_achievements, get_unlocked_runes_set, get_unlocked_recipes_set,
+)
+
 from game.core.game_rules import (
     MAX_WAVES, SPEED_LEVELS, STARTING_TOWERS_LIMIT,
     TARGET_MODES, DIFFICULTY_MODES,
@@ -45,6 +49,19 @@ def set_volume_from_mouse(slider, mouse_x, sound, save_data):
 
 def handle_keydown(event, state, app):
     key = event.key
+    if state.game_mode == MODE_LOBBY:
+        if key == pygame.K_ESCAPE:
+            app["net"].close()
+            state.mp_enabled = False
+            state.mp_role = None
+            state.mp_peer_connected = False
+            state.game_mode = MODE_PREPARE
+        elif key == pygame.K_BACKSPACE:
+            state.mp_ip_input = state.mp_ip_input[:-1]
+        elif event.unicode and event.unicode in "0123456789.:" and len(state.mp_ip_input) < 21:
+            state.mp_ip_input += event.unicode
+        return
+
     if key == pygame.K_ESCAPE:
         if state.debug_menu_open:
             state.debug_menu_open = False
@@ -72,7 +89,7 @@ def handle_keydown(event, state, app):
                 state.selected_rune_index = -1
             else:
                 state.game_mode = MODE_PAUSE
-        elif state.game_mode == MODE_SHOP:
+        elif state.game_mode in (MODE_SHOP, MODE_ACHIEVEMENTS):
             state.game_mode = MODE_PREPARE
         elif state.game_mode == MODE_BESTIARY:
             if state.bestiary_wave_builder:
@@ -83,6 +100,14 @@ def handle_keydown(event, state, app):
             else:
                 state.game_mode = MODE_PREPARE
 
+    elif key == pygame.K_v:
+        if state.mp_enabled and state.mp_mode == "versus" and state.game_mode == MODE_PLAYING and not state.wave_in_progress:
+            state.versus_builder_open = not state.versus_builder_open
+    elif key == pygame.K_TAB:
+        if state.mp_enabled and state.mp_mode == "versus" and state.wave_in_progress:
+            state.mp_view_enemy_field = not state.mp_view_enemy_field
+        else:
+            state.mp_view_enemy_field = False
     elif key == pygame.K_f:
         state.speed_level_index = (state.speed_level_index + 1) % len(SPEED_LEVELS)
         state.game_speed = SPEED_LEVELS[state.speed_level_index]
@@ -108,6 +133,19 @@ def handle_keydown(event, state, app):
         app["sound"].toggle()
     elif key == pygame.K_SPACE:
         if state.game_mode in (MODE_PLAYING, MODE_RECIPES):
+            if state.mp_enabled and state.mp_mode in ("coop", "versus"):
+                if state.mp_role == "client":
+                    app["net"].send({"type": "cmd", "action": "toggle_ready"})
+                else:
+                    state.mp_local_ready = not state.mp_local_ready
+                    if state.mp_local_ready and state.mp_peer_ready:
+                        state.mp_local_ready = False
+                        state.mp_peer_ready = False
+                        if state.mp_mode == "versus":
+                            app["start_versus_wave"]()
+                        else:
+                            app["start_wave"]()
+                return
             if can_start_wave(state.tower_placed, state.wave_in_progress,
                               state.enemies_to_spawn, state.enemies,
                               state.wave_number, MAX_WAVES, endless=app["is_endless_mode"]()):
@@ -198,7 +236,17 @@ def _click_prepare(event, mx, my, state, app):
         return None
     action = button["action"]
     if action == "start_run":
+        state.mp_enabled = False
         app["start_new_run"]()
+    elif action == "multiplayer":
+        state.mp_status = ""
+        state.mp_lobby_tab = "create"
+        app["net"].scan_lobbies()
+        state.game_mode = MODE_LOBBY
+    elif action == "achievements":
+        evaluate_achievements(app["save_data"])
+        state.achievements_scroll = 0
+        state.game_mode = MODE_ACHIEVEMENTS
     elif action == "difficulty":
         keys = list(DIFFICULTY_MODES.keys())
         cur_idx = keys.index(state.difficulty) if state.difficulty in keys else 0
@@ -229,9 +277,18 @@ def _click_shop(event, mx, my, state, app):
         return None
     for i, rect in enumerate(menu_screens.get_shop_upgrade_rects(len(state.shop_upgrades))):
         if rect.collidepoint(mx, my):
-            save.buy_upgrade(app["save_data"], state.shop_upgrades[i])
-            break
+            if save.buy_upgrade(app["save_data"], state.shop_upgrades[i]):
+                evaluate_achievements(app["save_data"])
+                app["sound"].play("coin", pygame.time.get_ticks())
+            return None
+    for mkey, rect in menu_screens.get_shop_monster_rects():
+        if rect.collidepoint(mx, my):
+            if buy_monster_unlock(app["save_data"], mkey):
+                evaluate_achievements(app["save_data"])
+                app["sound"].play("coin", pygame.time.get_ticks())
+            return None
     return None
+
 def _click_bestiary(event, mx, my, state, app):
     if state.bestiary_wave_builder:
         if event.button == 1:
@@ -372,6 +429,24 @@ def _click_top_hud(mx, my, state, app):
         return False
     action = button["action"]
     if action == "start":
+        if state.mp_enabled and state.mp_mode in ("coop", "versus"):
+            if state.mp_role == "client":
+                app["net"].send({"type": "cmd", "action": "toggle_ready"})
+                return True
+            else:
+                state.mp_local_ready = not state.mp_local_ready
+                if state.mp_local_ready and state.mp_peer_ready:
+                    state.mp_local_ready = False
+                    state.mp_peer_ready = False
+                    if state.mp_mode == "versus":
+                        app["start_versus_wave"]()
+                    else:
+                        app["start_wave"]()
+                else:
+                    state.wave_message = "Ожидание готовности Игрока 2..." if state.mp_local_ready else "Готовность снята"
+                    state.wave_message_timer = 90
+                return True
+
         if can_start_wave(state.tower_placed, state.wave_in_progress,
                           state.enemies_to_spawn, state.enemies,
                           state.wave_number, MAX_WAVES, endless=app["is_endless_mode"]()):
@@ -398,11 +473,44 @@ def _click_card_select(event, mx, my, state, app):
             return None
         for i in range(len(state.active_cards)):
             if ui.get_card_rect(i).collidepoint(mx, my):
-                pick_card(state, i)
+                if state.mp_enabled and state.mp_role == "client":
+                    app["net"].send({"type": "cmd", "action": "pick_card", "index": i})
+                else:
+                    pick_card(state, i)
                 break
     return None
 def _click_playing(event, mx, my, state, app):
     sound = app["sound"]
+    is_client_net = (state.mp_enabled and state.mp_role == "client" and state.mp_mode in ("coop", "versus"))
+
+    # Оверлей найма монстров сопернику (режим Две таверны)
+    if state.versus_builder_open and event.button == 1:
+        from game.core.net_sync import buy_versus_monster, clear_versus_queue
+        panel, items, clear_btn, close_btn = menu_screens.get_versus_builder_rects()
+        if close_btn.collidepoint((mx, my)) or not panel.collidepoint((mx, my)):
+            state.versus_builder_open = False
+            return None
+        if clear_btn.collidepoint((mx, my)):
+            if is_client_net:
+                app["net"].send({"type": "cmd", "action": "clear_queue"})
+            else:
+                clear_versus_queue(state)
+            return None
+        for etype, rect in items:
+            if rect.collidepoint((mx, my)):
+                if is_client_net:
+                    app["net"].send({"type": "cmd", "action": "buy_monster", "etype": etype})
+                elif buy_versus_monster(state, etype):
+                    sound.play("coin", pygame.time.get_ticks())
+                return None
+        return None
+
+    # Во время просмотра поля соперника блокируем строительство
+    if state.mp_view_enemy_field and state.wave_in_progress:
+        if event.button == 1:
+            _click_top_hud(mx, my, state, app)
+        return None
+
     if event.button == 1:
         if _click_top_hud(mx, my, state, app):
             return None
@@ -414,35 +522,50 @@ def _click_playing(event, mx, my, state, app):
                     cell = state.info_cell
                     data = state.placed_runes.get(cell)
                     if btn["action"] == "delete" and data:
-                        if data["type"] == "wall":
-                            state.walls_placed = max(0, state.walls_placed - 1)
+                        if is_client_net:
+                            app["net"].send({"type": "cmd", "action": "delete_obj", "cell": list(cell)})
                         else:
-                            state.tower_placed = False
-                        del state.placed_runes[cell]
+                            if data["type"] == "wall":
+                                state.walls_placed = max(0, state.walls_placed - 1)
+                            else:
+                                state.tower_placed = False
+                            del state.placed_runes[cell]
                         state.info_panel_open = False
                         state.info_cell = None
                         return None
                     if btn["action"] == "target" and data and data["type"] in ("tower", "recipe_tower"):
-                        cur = data.get("target_mode", TARGET_MODES[0])
-                        data["target_mode"] = TARGET_MODES[(TARGET_MODES.index(cur) + 1) % len(TARGET_MODES)]
+                        if is_client_net:
+                            app["net"].send({"type": "cmd", "action": "cycle_target", "cell": list(cell)})
+                        else:
+                            cur = data.get("target_mode", TARGET_MODES[0])
+                            data["target_mode"] = TARGET_MODES[(TARGET_MODES.index(cur) + 1) % len(TARGET_MODES)]
                         return None
 
             merge_cells = get_merge_cells(state.placed_runes, state.info_cell)
             if merge_cells and ui.get_info_merge_rect().collidepoint(mx, my):
-                if merge_rune_towers(merge_cells, state.placed_runes, state.tower_cooldowns):
+                if is_client_net:
+                    app["net"].send({"type": "cmd", "action": "merge_field", "cell": list(state.info_cell)})
+                elif merge_rune_towers(merge_cells, state.placed_runes, state.tower_cooldowns):
                     sound.play("coin", pygame.time.get_ticks())
                 return None
 
-            available = get_available_recipes(state.info_cell, state.placed_runes)
+            available = get_available_recipes(
+                state.info_cell, state.placed_runes, allowed_recipes=state.unlocked_recipes
+            )
             if available:
                 for i, rect in enumerate(ui.get_info_recipe_rects(len(available))):
                     if rect.collidepoint(mx, my):
-                        cells = get_recipe_cells(available[i], state.placed_runes, selected_cell=state.info_cell)
-                        if cells:
-                            create_recipe_tower(available[i], cells, state.placed_runes,
-                                                state.tower_cooldowns, selected_cell=state.info_cell)
+                        if is_client_net:
+                            app["net"].send({"type": "cmd", "action": "craft_recipe", "cell": list(state.info_cell), "rkey": available[i]})
                             state.info_panel_open = False
                             state.info_cell = None
+                        else:
+                            cells = get_recipe_cells(available[i], state.placed_runes, selected_cell=state.info_cell)
+                            if cells:
+                                create_recipe_tower(available[i], cells, state.placed_runes,
+                                                    state.tower_cooldowns, selected_cell=state.info_cell)
+                                state.info_panel_open = False
+                                state.info_cell = None
                         return None
             return None
 
@@ -451,7 +574,9 @@ def _click_playing(event, mx, my, state, app):
             if (not state.reroll_used
                     and 0 <= state.selected_rune_index < len(state.hand_runes)
                     and ui.get_reroll_button_rect().collidepoint(mx, my)):
-                if reroll_hand_rune(state.hand_runes, state.selected_rune_index):
+                if is_client_net:
+                    app["net"].send({"type": "cmd", "action": "reroll_hand", "hand_idx": state.selected_rune_index})
+                elif reroll_hand_rune(state.hand_runes, state.selected_rune_index, allowed_runes=state.unlocked_runes):
                     state.reroll_used = True
                     sound.play("coin", pygame.time.get_ticks())
                 return None
@@ -471,7 +596,28 @@ def _click_playing(event, mx, my, state, app):
 
             cell_data = state.placed_runes.get((gx, gy))
 
+            if is_client_net:
+                if 0 <= state.selected_rune_index < len(state.hand_runes) and cell_data is not None:
+                    app["net"].send({
+                        "type": "cmd",
+                        "action": "place_tower",
+                        "gx": gx,
+                        "gy": gy,
+                        "hand_idx": state.selected_rune_index,
+                    })
+                    state.selected_rune_index = -1
+                    return None
+                if cell_data is not None:
+                    state.info_panel_open = True
+                    state.info_cell = (gx, gy)
+                    state.selected_rune_index = -1
+                else:
+                    state.info_panel_open = False
+                    state.info_cell = None
+                return None
+
             if 0 <= state.selected_rune_index < len(state.hand_runes) and cell_data is not None:
+
                 hand_rune = state.hand_runes[state.selected_rune_index]
                 if can_merge_from_hand(state.placed_runes, (gx, gy), hand_rune):
                     state.hand_runes.pop(state.selected_rune_index)
@@ -530,8 +676,12 @@ def _click_playing(event, mx, my, state, app):
     # Игровое поле (ПКМ — установка стены)
     if event.button == 3:
         if FIELD_Y <= my < FIELD_Y + FIELD_H and FIELD_X <= mx < FIELD_X + FIELD_W:
+            gx, gy = (mx - FIELD_X) // CELL, (my - FIELD_Y) // CELL
+            if is_client_net:
+                app["net"].send({"type": "cmd", "action": "place_wall", "gx": gx, "gy": gy})
+                return None
+
             if state.walls_placed < state.max_walls:
-                gx, gy = (mx - FIELD_X) // CELL, (my - FIELD_Y) // CELL
                 if (gx, gy) in CHECKPOINTS:
                     state.error_message = "Нельзя на контрольную точку!"
                     state.error_message_timer = 90
@@ -552,8 +702,115 @@ def _click_recipes(event, mx, my, state, app):
     return None
 
 
+def _connect_to_addr(addr, state, app):
+    net = app["net"]
+    state.mp_ip_input = addr
+    state.mp_status = f"Подключение к {addr}..."
+    if net.connect_client(addr):
+        state.mp_enabled = True
+        state.mp_role = "client"
+        state.mp_peer_connected = True
+        state.mp_status = "Подключено к Хосту! Ожидание старта игры..."
+        evaluate_achievements(app["save_data"])
+        net.send({
+            "type": "hello",
+            "name": "Игрок 2",
+            "unlocked_runes": list(get_unlocked_runes_set(app["save_data"])),
+            "unlocked_recipes": list(get_unlocked_recipes_set(app["save_data"])),
+        })
+    else:
+        state.mp_status = net.error
+
+
+def _click_lobby(event, mx, my, state, app):
+    if event.button != 1:
+        return None
+    net = app["net"]
+    tab = getattr(state, "mp_lobby_tab", "create")
+
+    # Клик по строке в списке лобби
+    if tab == "list":
+        all_lobbies = list(net.discovered_lobbies.values())
+        for addr in app["save_data"].get("saved_servers", []):
+            if not any(l["ip"] == addr for l in all_lobbies):
+                all_lobbies.append({"name": addr, "mode": "coop", "ip": addr, "port": 25565})
+        for lob, lrect in menu_screens.get_lobby_list_item_rects(all_lobbies):
+            if lrect.collidepoint(mx, my):
+                target = lob["ip"] if ":" in lob["ip"] or lob.get("port", 25565) == 25565 else f"{lob['ip']}:{lob['port']}"
+                _connect_to_addr(target, state, app)
+                return None
+
+    button = next((b for b in menu_screens.get_lobby_action_buttons(tab) if b["rect"].collidepoint(mx, my)), None)
+    if not button:
+        return None
+
+    act = button["action"]
+    if act == "tab_create":
+        state.mp_lobby_tab = "create"
+    elif act == "tab_list":
+        state.mp_lobby_tab = "list"
+        net.scan_lobbies()
+    elif act == "tab_direct":
+        state.mp_lobby_tab = "direct"
+    elif act == "refresh_list":
+        net.discovered_lobbies.clear()
+        net.scan_lobbies()
+        state.mp_status = "Поиск открытых лобби в сети..."
+    elif act == "mode_coop":
+        state.mp_mode = "coop"
+        net.host_lobby_info["mode"] = "coop"
+    elif act == "mode_versus":
+        state.mp_mode = "versus"
+        net.host_lobby_info["mode"] = "versus"
+    elif act == "host":
+        if net.start_host(mp_mode=state.mp_mode):
+            state.mp_enabled = True
+            state.mp_role = "host"
+            state.mp_peer_connected = False
+            state.mp_status = "Лобби открыто! Ожидание подключения второго игрока..."
+        else:
+            state.mp_status = net.error
+    elif act == "join":
+        _connect_to_addr(state.mp_ip_input, state, app)
+    elif act == "save_ip":
+        addr = state.mp_ip_input.strip()
+        if addr:
+            srv_list = app["save_data"].setdefault("saved_servers", [])
+            if addr not in srv_list:
+                srv_list.append(addr)
+                save.save_game(app["save_data"])
+            state.mp_status = f"Адрес {addr} добавлен в Список лобби!"
+    elif act == "start_mp":
+        if state.mp_role == "host" and state.mp_peer_connected:
+            net.send({"type": "start_match", "mp_mode": state.mp_mode, "difficulty": state.difficulty})
+            app["start_new_run"]()
+    elif act == "back":
+        net.close()
+        state.mp_enabled = False
+        state.mp_role = None
+        state.mp_peer_connected = False
+        state.game_mode = MODE_PREPARE
+    return None
+
+def _click_achievements(event, mx, my, state, app):
+    if event.button != 1:
+        return None
+    back_btn, monster_rects = menu_screens.get_achievements_ui_rects()
+    if back_btn.collidepoint((mx, my)):
+        state.game_mode = MODE_PREPARE
+        return None
+    for mkey, rect in monster_rects:
+        if rect.collidepoint((mx, my)):
+            if buy_monster_unlock(app["save_data"], mkey):
+                evaluate_achievements(app["save_data"])
+                app["sound"].play("coin", pygame.time.get_ticks())
+            break
+    return None
+
 CLICK_HANDLERS = {
-    MODE_PREPARE:     _click_prepare,
+    MODE_PREPARE:      _click_prepare,
+    MODE_LOBBY:        _click_lobby,
+    MODE_ACHIEVEMENTS: _click_achievements,
     MODE_SHOP:        _click_shop,
     MODE_BESTIARY:    _click_bestiary,
     MODE_SETTINGS:    _click_settings,

@@ -1,0 +1,27 @@
+{
+  "silver": 270,
+  "upgrades": {
+    "strong_tavern": 0,
+    "ases_endurance": 0,
+    "ancestors_wrath": 0,
+    "rune_wisdom": 0,
+    "stone_masonry": 0,
+    "rune_bastion": 0,
+    "rich_hand": 0
+  },
+  "stats": {
+    "total_waves_passed": 4,
+    "total_wins": 0,
+    "total_losses": 1,
+    "total_damage": 570,
+    "best_endless_wave": 0,
+    "max_wave_reached": 3
+  },
+  "settings": {
+    "fullscreen": false
+  },
+  "unlocked_achievements": [],
+  "unlocked_monsters": [],
+  "unlocked_runes": [],
+  "unlocked_recipes": []
+}

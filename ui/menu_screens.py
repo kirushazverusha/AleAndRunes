@@ -55,17 +55,19 @@ def _get_prepare_bg():
 #  1. ГЛАВНОЕ МЕНЮ (ПОДГОТОВКА)
 # ============================================================
 def get_prepare_buttons():
-    btn_w, btn_h, gap = 380, 52, 10
-    start_y = HEIGHT // 2 - 185
+    btn_w, btn_h, gap = 380, 44, 7
+    start_y = HEIGHT // 2 - 220
     start_x = WIDTH // 2 - btn_w // 2
     return [
         {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h), "text": "Начать забег", "action": "start_run"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h), "text": "Сложность", "action": "difficulty"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h), "text": "Покровитель", "action": "patron"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 3, btn_w, btn_h), "text": "Лавка", "action": "shop"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 4, btn_w, btn_h), "text": "Бестиарий", "action": "bestiary"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 5, btn_w, btn_h), "text": "Настройки", "action": "settings"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 6, btn_w, btn_h), "text": "Выход", "action": "quit"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h), "text": "Мультиплеер", "action": "multiplayer"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h), "text": "Достижения", "action": "achievements"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 3, btn_w, btn_h), "text": "Сложность", "action": "difficulty"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 4, btn_w, btn_h), "text": "Покровитель", "action": "patron"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 5, btn_w, btn_h), "text": "Лавка", "action": "shop"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 6, btn_w, btn_h), "text": "Бестиарий", "action": "bestiary"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 7, btn_w, btn_h), "text": "Настройки", "action": "settings"},
+        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 8, btn_w, btn_h), "text": "Выход", "action": "quit"},
     ]
 
 def draw_prepare_screen(screen, silver, difficulty="normal", best_endless=0, patron_god="none"):
@@ -467,8 +469,30 @@ def _draw_bestiary_popup(screen, item):
 
     return popup_rect
 
+def _get_bestiary_lock_info(tab, key, save_data):
+    """Возвращает (is_locked, reason_text) для элемента в Бестиарии."""
+    if not save_data:
+        return False, ""
+    from game.progression.unlocks import (
+        UNLOCKABLE_MONSTERS, UNLOCKABLE_RUNES, UNLOCKABLE_RECIPES, ACHIEVEMENTS,
+        is_monster_unlocked, is_rune_unlocked, is_recipe_unlocked,
+    )
+    if tab == "monsters" and not is_monster_unlocked(save_data, key):
+        price = UNLOCKABLE_MONSTERS.get(key, {}).get("price", 0)
+        return True, f"Купить в Лавке ({price} серебра)"
+    if tab == "runes" and not is_rune_unlocked(save_data, key):
+        ach_id = UNLOCKABLE_RUNES.get(key)
+        ach_name = ACHIEVEMENTS.get(ach_id, {}).get("name", "Достижение")
+        return True, f"Достижение: «{ach_name}»"
+    if tab == "recipes" and not is_recipe_unlocked(save_data, key):
+        ach_id = UNLOCKABLE_RECIPES.get(key)
+        ach_name = ACHIEVEMENTS.get(ach_id, {}).get("name", "Достижение")
+        return True, f"Достижение: «{ach_name}»"
+    return False, ""
+
+
 def draw_bestiary_screen(screen, tab="monsters", selected_key=None, scroll=0,
-                         wave_builder=False, custom_wave=None):
+                         wave_builder=False, custom_wave=None, save_data=None):
     """Отрисовка экрана Бестиария. Возвращает (hovered_any, popup_rect)."""
     screen.fill(COLOR_BG)
     font_huge = get_font(36, bold=True)
@@ -604,6 +628,20 @@ def draw_bestiary_screen(screen, tab="monsters", selected_key=None, scroll=0,
             cnt_txt = font_mid.render(f"×{wave_counts[item['key']]}", True, (120, 240, 140))
             screen.blit(cnt_txt, (r.right - cnt_txt.get_width() - 10, r.y + 14))
 
+        # Замок поверх закрытого контента
+        lock_tab = "monsters" if item["kind"] == "monster" else ("runes" if item["kind"] == "rune" else "recipes")
+        is_locked, lock_reason = _get_bestiary_lock_info(lock_tab, item["key"], save_data)
+        if is_locked and not wave_builder:
+            lock_ov = pygame.Surface((r.width, r.height), pygame.SRCALPHA)
+            lock_ov.fill((10, 12, 18, 185))
+            screen.blit(lock_ov, r.topleft)
+            pygame.draw.rect(screen, (195, 95, 95), r, 2, border_radius=8)
+            lt1 = get_font(15, bold=True).render("🔒 ЗАБЛОКИРОВАНО", True, (255, 130, 130))
+            screen.blit(lt1, lt1.get_rect(center=(r.centerx, r.centery - 11)))
+            lt2 = get_font(13).render(lock_reason, True, (225, 205, 160))
+            screen.blit(lt2, lt2.get_rect(center=(r.centerx, r.centery + 12)))
+
+
     if get_bestiary_max_scroll(tab) > 0:
         hint = font_small.render("Колесо мыши — прокрутка списка", True, COLOR_TEXT_DIM)
         screen.blit(hint, (WIDTH - hint.get_width() - 30, 110))
@@ -730,6 +768,29 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
         price_surf = font_big.render(price_text, True, price_color)
         screen.blit(price_surf, price_surf.get_rect(midright=(rect.right - 20, rect.centery)))
 
+    from game.progression.unlocks import UNLOCKABLE_MONSTERS, is_monster_unlocked
+
+    m_title = get_font(22, bold=True).render("Открытие новых врагов в забегах:", True, COLOR_HIGHLIGHT)
+    screen.blit(m_title, m_title.get_rect(center=(WIDTH // 2, 595)))
+
+    for idx, (mkey, mrect) in enumerate(get_shop_monster_rects()):
+        cfg = UNLOCKABLE_MONSTERS[mkey]
+        mname = ENEMY_TYPES.get(mkey, {}).get("name", mkey)
+        unlocked = is_monster_unlocked(save_data, mkey)
+        can_buy = (not unlocked) and save_data.get("silver", 0) >= cfg["price"]
+        is_hov = mrect.collidepoint((mx, my)) and can_buy
+        if is_hov:
+            hovered = 100 + idx
+
+        bg = (34, 58, 44) if unlocked else (COLOR_BTN_HOVER if is_hov else COLOR_BTN_BG)
+        border = (120, 230, 140) if unlocked else (COLOR_HIGHLIGHT if is_hov else COLOR_BTN_BORDER)
+        pygame.draw.rect(screen, bg, mrect, border_radius=8)
+        pygame.draw.rect(screen, border, mrect, 2, border_radius=8)
+
+        header = f"{mname} — ОТКРЫТО" if unlocked else f"{mname} — Открыть ({cfg['price']} серебра)"
+        screen.blit(get_font(18, bold=True).render(header, True, (180, 255, 190) if unlocked else COLOR_TEXT), (mrect.x + 16, mrect.y + 12))
+        screen.blit(get_font(14).render(cfg["hint"], True, COLOR_TEXT_DIM), (mrect.x + 16, mrect.y + 44))
+
     back_btn = get_shop_back_button()
     back_rect = back_btn["rect"]
     if back_rect.collidepoint(mx, my):
@@ -741,6 +802,20 @@ def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
     screen.blit(back_txt, back_txt.get_rect(center=back_rect.center))
 
     return hovered
+
+
+def get_shop_monster_rects():
+    from game.progression.unlocks import UNLOCKABLE_MONSTERS
+    cols = 2
+    card_w, card_h, gap_x, gap_y = 520, 76, 24, 14
+    total_w = cols * card_w + (cols - 1) * gap_x
+    start_x = WIDTH // 2 - total_w // 2
+    start_y = 625
+    rects = []
+    for i, mkey in enumerate(UNLOCKABLE_MONSTERS.keys()):
+        r, c = i // cols, i % cols
+        rects.append((mkey, pygame.Rect(start_x + c * (card_w + gap_x), start_y + r * (card_h + gap_y), card_w, card_h)))
+    return rects
 
 # ============================================================
 #  4. НАСТРОЙКИ
@@ -867,5 +942,318 @@ def draw_settings_screen(screen, fullscreen, music_vol, sfx_vol,
             bar_h = max(24, int(track.h * DROPDOWN_VISIBLE / len(res_labels)))
             bar_y = track.y + int((dropdown_scroll / max_scroll) * (track.h - bar_h))
             pygame.draw.rect(screen, (150, 150, 180), (track.x, bar_y, track.w, bar_h), border_radius=3)
+
+    return hovered
+# ============================================================
+#  ЭКРАН СЕТЕВОГО ЛОББИ (3 ДЕЙСТВИЯ: СОЗДАТЬ / СПИСОК / НАПРЯМУЮ)
+# ============================================================
+def get_lobby_tab_buttons():
+    cx = WIDTH // 2
+    w, h, gap = 250, 50, 16
+    total_w = w * 3 + gap * 2
+    sx = cx - total_w // 2
+    return [
+        {"rect": pygame.Rect(sx, 200, w, h),               "text": "1. Создать лобби",        "action": "tab_create"},
+        {"rect": pygame.Rect(sx + (w + gap), 200, w, h),   "text": "2. Список лобби",         "action": "tab_list"},
+        {"rect": pygame.Rect(sx + (w + gap)*2, 200, w, h), "text": "3. Подключиться напрямую", "action": "tab_direct"},
+    ]
+
+
+def get_lobby_action_buttons(tab):
+    cx = WIDTH // 2
+    buttons = list(get_lobby_tab_buttons())
+    if tab == "create":
+        buttons.extend([
+            {"rect": pygame.Rect(cx - 290, 300, 280, 52), "text": "Режим: Общая таверна",    "action": "mode_coop"},
+            {"rect": pygame.Rect(cx + 10,  300, 280, 52), "text": "Режим: Две таверны (PvP)", "action": "mode_versus"},
+            {"rect": pygame.Rect(cx - 290, 385, 580, 56), "text": "Открыть лобби (Хост)",     "action": "host"},
+            {"rect": pygame.Rect(cx - 290, 465, 580, 58), "text": "Начать сетевую игру",      "action": "start_mp"},
+        ])
+    elif tab == "list":
+        buttons.extend([
+            {"rect": pygame.Rect(cx - 290, 280, 580, 46), "text": "Обновить список лобби",    "action": "refresh_list"},
+        ])
+    elif tab == "direct":
+        buttons.extend([
+            {"rect": pygame.Rect(cx - 290, 410, 380, 56), "text": "Подключиться по IP",       "action": "join"},
+            {"rect": pygame.Rect(cx + 110, 410, 180, 56), "text": "Сохранить IP",             "action": "save_ip"},
+        ])
+
+    buttons.append({"rect": pygame.Rect(cx - 180, HEIGHT - 95, 360, 48), "text": "Назад в меню", "action": "back"})
+    return buttons
+
+
+def get_lobby_list_item_rects(lobbies):
+    cx = WIDTH // 2
+    rects = []
+    y = 345
+    for lob in lobbies[:5]:
+        rects.append((lob, pygame.Rect(cx - 340, y, 680, 64)))
+        y += 74
+    return rects
+
+
+def draw_lobby_screen(screen, state, local_ip="127.0.0.1", discovered=None, saved_servers=None):
+    bg, stars = _get_prepare_bg()
+    screen.blit(bg, (0, 0))
+    t = pygame.time.get_ticks() / 1000.0
+    for sx, sy in stars:
+        brightness = max(80, min(255, int(150 + 100 * math.sin(t * 2 + sx))))
+        pygame.draw.circle(screen, (brightness, brightness, brightness), (sx, sy), 1)
+
+    title = get_font(38, bold=True).render("МУЛЬТИПЛЕЕР (2 ИГРОКА)", True, COLOR_HIGHLIGHT)
+    screen.blit(title, title.get_rect(center=(WIDTH // 2, 95)))
+
+    sub = get_font(17).render(
+        f"Ваш локальный / VPN IP: {local_ip}   |   Порт по умолчанию: 25565",
+        True, (185, 200, 215),
+    )
+    screen.blit(sub, sub.get_rect(center=(WIDTH // 2, 145)))
+
+    tab = getattr(state, "mp_lobby_tab", "create")
+    mx, my = pygame.mouse.get_pos()
+    hovered = -1
+    buttons = get_lobby_action_buttons(tab)
+
+    for i, btn in enumerate(buttons):
+        rect = btn["rect"]
+        act = btn["action"]
+        is_selected = (
+            (act == "tab_create" and tab == "create")
+            or (act == "tab_list" and tab == "list")
+            or (act == "tab_direct" and tab == "direct")
+            or (act == "mode_coop" and state.mp_mode == "coop")
+            or (act == "mode_versus" and state.mp_mode == "versus")
+        )
+        can_click = (act != "start_mp") or (state.mp_role == "host" and state.mp_peer_connected)
+
+        if rect.collidepoint((mx, my)) and can_click:
+            hovered = i
+
+        bg_col = (53, 61, 64) if not can_click else (
+            (150, 128, 79) if is_selected else (COLOR_BTN_HOVER if hovered == i else COLOR_BTN_BG)
+        )
+        pygame.draw.rect(screen, bg_col, rect, border_radius=8)
+        pygame.draw.rect(
+            screen,
+            COLOR_HIGHLIGHT if (is_selected or hovered == i) and can_click else COLOR_BTN_BORDER,
+            rect,
+            2,
+            border_radius=8,
+        )
+        txt = get_font(19, bold=True).render(
+            btn["text"], True, COLOR_BTN_TEXT if can_click else COLOR_TEXT_DIM
+        )
+        screen.blit(txt, txt.get_rect(center=rect.center))
+
+    # Содержимое активной вкладки
+    if tab == "create":
+        hint = get_font(16).render(
+            "1) Выберите режим   2) Нажмите «Открыть лобби»   3) Передайте свой IP другу",
+            True, COLOR_TEXT_DIM,
+        )
+        screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 560)))
+
+    elif tab == "list":
+        all_lobbies = list((discovered or {}).values())
+        for addr in (saved_servers or []):
+            if not any(l["ip"] == addr for l in all_lobbies):
+                all_lobbies.append({
+                    "name": f"Сохранённый сервер ({addr})",
+                    "mode": "coop / pvp",
+                    "ip": addr,
+                    "port": 25565,
+                    "source": "Избранное",
+                })
+
+        if not all_lobbies:
+            empty = get_font(18).render(
+                "Открытых лобби не найдено. Нажмите «Обновить» или подключитесь напрямую по IP.",
+                True, COLOR_TEXT_DIM,
+            )
+            screen.blit(empty, empty.get_rect(center=(WIDTH // 2, 430)))
+        else:
+            for idx, (lob, lrect) in enumerate(get_lobby_list_item_rects(all_lobbies)):
+                is_hov = lrect.collidepoint((mx, my))
+                if is_hov:
+                    hovered = 50 + idx
+                pygame.draw.rect(screen, COLOR_CARD_HOVER if is_hov else COLOR_CARD_BG, lrect, border_radius=8)
+                pygame.draw.rect(screen, COLOR_HIGHLIGHT if is_hov else COLOR_BTN_BORDER, lrect, 2, border_radius=8)
+
+                mode_lbl = "Общая таверна" if lob["mode"] == "coop" else ("Две таверны" if lob["mode"] == "versus" else lob["mode"])
+                t1 = get_font(18, bold=True).render(f"{lob['name']}  [{mode_lbl}]", True, COLOR_TEXT)
+                t2 = get_font(15).render(f"Адрес: {lob['ip']}  ({lob.get('source', 'Сеть')})  — клик для входа", True, COLOR_TEXT_DIM)
+                screen.blit(t1, (lrect.x + 18, lrect.y + 10))
+                screen.blit(t2, (lrect.x + 18, lrect.y + 36))
+
+    elif tab == "direct":
+        ip_box = pygame.Rect(WIDTH // 2 - 290, 320, 580, 56)
+        pygame.draw.rect(screen, (22, 30, 42), ip_box, border_radius=8)
+        pygame.draw.rect(screen, COLOR_HIGHLIGHT, ip_box, 2, border_radius=8)
+        ip_lbl = get_font(20).render(f"IP или IP:ПОРТ Хоста:   {state.mp_ip_input}_", True, COLOR_TEXT)
+        screen.blit(ip_lbl, ip_lbl.get_rect(center=ip_box.center))
+
+    # Строка статуса
+    status_text = state.mp_status or "Выберите нужное действие выше"
+    st_color = (120, 235, 145) if state.mp_peer_connected else (235, 200, 120)
+    st_surf = get_font(18, bold=True).render(status_text, True, st_color)
+    screen.blit(st_surf, st_surf.get_rect(center=(WIDTH // 2, HEIGHT - 145)))
+
+    return hovered
+
+# ============================================================
+#  ПАНЕЛЬ ОТПРАВКИ ВОЛНЫ СОПЕРНИКУ (РЕЖИМ «ДВЕ ТАВЕРНЫ»)
+# ============================================================
+def get_versus_builder_rects():
+    from game.core.net_sync import VERSUS_MONSTER_COSTS
+    keys = list(VERSUS_MONSTER_COSTS.keys())
+    panel = pygame.Rect(WIDTH // 2 - 420, 140, 840, 680)
+    items = []
+    cols = 3
+    bw, bh, gx, gy = 250, 56, 18, 14
+    sx = panel.x + 27
+    sy = panel.y + 115
+    for i, k in enumerate(keys):
+        r, c = i // cols, i % cols
+        items.append((k, pygame.Rect(sx + c * (bw + gx), sy + r * (bh + gy), bw, bh)))
+    clear_btn = pygame.Rect(panel.x + 40, panel.bottom - 68, 220, 44)
+    close_btn = pygame.Rect(panel.right - 260, panel.bottom - 68, 220, 44)
+    return panel, items, clear_btn, close_btn
+
+def draw_versus_builder_overlay(screen, state):
+    from game.core.config import ENEMY_TYPES
+    from game.core.net_sync import VERSUS_MONSTER_COSTS
+
+    panel, items, clear_btn, close_btn = get_versus_builder_rects()
+    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    overlay.fill((8, 12, 20, 190))
+    screen.blit(overlay, (0, 0))
+
+    pygame.draw.rect(screen, (26, 35, 48), panel, border_radius=12)
+    pygame.draw.rect(screen, COLOR_HIGHLIGHT, panel, 2, border_radius=12)
+
+    title = get_font(26, bold=True).render("ОТПРАВИТЬ ОРДУ СОПЕРНИКУ", True, COLOR_HIGHLIGHT)
+    screen.blit(title, title.get_rect(center=(panel.centerx, panel.y + 34)))
+
+    info = get_font(18, bold=True).render(
+        f"Очки найма: {state.versus_budget}   |   В отряде для врага: {len(state.versus_send_queue)} монстров",
+        True, (150, 230, 175),
+    )
+    screen.blit(info, info.get_rect(center=(panel.centerx, panel.y + 72)))
+
+    mx, my = pygame.mouse.get_pos()
+    for etype, rect in items:
+        cost = VERSUS_MONSTER_COSTS[etype]
+        name = ENEMY_TYPES.get(etype, {}).get("name", etype)
+        cnt = state.versus_send_queue.count(etype)
+        can_buy = state.versus_budget >= cost
+        hover = rect.collidepoint((mx, my)) and can_buy
+
+        bg = (55, 75, 65) if hover else ((38, 48, 62) if can_buy else (28, 32, 40))
+        pygame.draw.rect(screen, bg, rect, border_radius=7)
+        pygame.draw.rect(screen, COLOR_HIGHLIGHT if hover else COLOR_BTN_BORDER, rect, 1, border_radius=7)
+
+        lbl = f"{name} ({cost})" + (f"  ×{cnt}" if cnt > 0 else "")
+        ts = get_font(16, bold=(cnt > 0)).render(lbl, True, COLOR_TEXT if can_buy else COLOR_TEXT_DIM)
+        screen.blit(ts, ts.get_rect(center=rect.center))
+
+    for btn, text in ((clear_btn, "Сбросить отряд"), (close_btn, "Готово [V]")):
+        hov = btn.collidepoint((mx, my))
+        pygame.draw.rect(screen, COLOR_BTN_HOVER if hov else COLOR_BTN_BG, btn, border_radius=7)
+        pygame.draw.rect(screen, COLOR_HIGHLIGHT if hov else COLOR_BTN_BORDER, btn, 2, border_radius=7)
+        ts = get_font(18, bold=True).render(text, True, COLOR_BTN_TEXT)
+        screen.blit(ts, ts.get_rect(center=btn.center))
+        # ============================================================
+#  ЭКРАН ДОСТИЖЕНИЙ И РАЗБЛОКИРОВКИ МОНСТРОВ
+# ============================================================
+def get_achievements_ui_rects():
+    from game.progression.unlocks import UNLOCKABLE_MONSTERS
+    back_btn = pygame.Rect(WIDTH // 2 - 180, HEIGHT - 78, 360, 48)
+    monster_rects = []
+    rx = WIDTH - 620
+    ry = 180
+    for mkey in UNLOCKABLE_MONSTERS:
+        monster_rects.append((mkey, pygame.Rect(rx, ry, 540, 105)))
+        ry += 120
+    return back_btn, monster_rects
+
+
+def draw_achievements_screen(screen, save_data, scroll=0):
+    from game.core.config import ENEMY_TYPES
+    from game.progression.unlocks import (
+        ACHIEVEMENTS, UNLOCKABLE_MONSTERS, is_monster_unlocked, ensure_unlock_fields,
+    )
+    ensure_unlock_fields(save_data)
+
+    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    overlay.fill((10, 14, 22, 238))
+    screen.blit(overlay, (0, 0))
+
+    title = get_font(36, bold=True).render("ДОСТИЖЕНИЯ И ОТКРЫТИЯ", True, COLOR_HIGHLIGHT)
+    screen.blit(title, title.get_rect(center=(WIDTH // 2, 55)))
+
+    silver_txt = get_font(22, bold=True).render(f"Серебро в казне: {save_data.get('silver', 0)}", True, (255, 220, 100))
+    screen.blit(silver_txt, silver_txt.get_rect(center=(WIDTH // 2, 98)))
+
+    # Левая колонка: 10 достижений
+    hdr_left = get_font(22, bold=True).render("Достижения (открывают руны и рецепты):", True, COLOR_TEXT)
+    screen.blit(hdr_left, (80, 138))
+
+    done_set = set(save_data.get("unlocked_achievements", []))
+    y = 180 - scroll
+    for ach_id, cfg in ACHIEVEMENTS.items():
+        box = pygame.Rect(80, y, 1140, 74)
+        if 145 <= box.bottom and box.top <= HEIGHT - 95:
+            is_done = ach_id in done_set
+            cur = min(cfg["target"], cfg["progress_fn"](save_data, None))
+            bg = (34, 58, 44) if is_done else (28, 36, 48)
+            border = (120, 230, 140) if is_done else COLOR_BTN_BORDER
+            pygame.draw.rect(screen, bg, box, border_radius=8)
+            pygame.draw.rect(screen, border, box, 2 if is_done else 1, border_radius=8)
+
+            status_mark = "✓ " if is_done else ""
+            t_name = get_font(19, bold=True).render(
+                f"{status_mark}{cfg['name']} — {cfg['desc']}",
+                True, (170, 255, 185) if is_done else COLOR_TEXT,
+            )
+            screen.blit(t_name, (box.x + 16, box.y + 10))
+
+            t_rew = get_font(15).render(
+                f"Награда: {cfg['reward_text']}   |   Прогресс: {cur} / {cfg['target']}",
+                True, (235, 205, 130) if is_done else COLOR_TEXT_DIM,
+            )
+            screen.blit(t_rew, (box.x + 16, box.y + 42))
+        y += 82
+
+    # Правая колонка: монстры за серебро
+    hdr_right = get_font(22, bold=True).render("Новые монстры (за серебро):", True, COLOR_TEXT)
+    screen.blit(hdr_right, (WIDTH - 620, 138))
+
+    mx, my = pygame.mouse.get_pos()
+    hovered = -1
+    back_btn, monster_rects = get_achievements_ui_rects()
+
+    for idx, (mkey, rect) in enumerate(monster_rects):
+        cfg = UNLOCKABLE_MONSTERS[mkey]
+        mname = ENEMY_TYPES.get(mkey, {}).get("name", mkey)
+        unlocked = is_monster_unlocked(save_data, mkey)
+        can_buy = (not unlocked) and save_data.get("silver", 0) >= cfg["price"]
+        if rect.collidepoint((mx, my)) and can_buy:
+            hovered = idx
+
+        bg = (34, 58, 44) if unlocked else ((55, 72, 65) if hovered == idx else (30, 38, 50))
+        pygame.draw.rect(screen, bg, rect, border_radius=8)
+        pygame.draw.rect(screen, (120, 230, 140) if unlocked else COLOR_BTN_BORDER, rect, 2, border_radius=8)
+
+        lbl = f"{mname} — ОТКРЫТО" if unlocked else f"{mname} — Открыть за {cfg['price']} серебра"
+        screen.blit(get_font(19, bold=True).render(lbl, True, (180, 255, 190) if unlocked else COLOR_HIGHLIGHT), (rect.x + 16, rect.y + 14))
+        screen.blit(get_font(15).render(cfg["hint"], True, COLOR_TEXT_DIM), (rect.x + 16, rect.y + 52))
+
+    if back_btn.collidepoint((mx, my)):
+        hovered = 99
+    pygame.draw.rect(screen, COLOR_BTN_HOVER if hovered == 99 else COLOR_BTN_BG, back_btn, border_radius=8)
+    pygame.draw.rect(screen, COLOR_HIGHLIGHT if hovered == 99 else COLOR_BTN_BORDER, back_btn, 2, border_radius=8)
+    btxt = get_font(20, bold=True).render("Назад в меню", True, COLOR_BTN_TEXT)
+    screen.blit(btxt, btxt.get_rect(center=back_btn.center))
 
     return hovered

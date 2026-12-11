@@ -160,5 +160,25 @@
     "radius": 20,
     "color":[150, 30, 30],
     "abilities": ["lindworm_scales"]
+  },
+  "valkyrie": {
+    "name": "Валькирия",
+    "hp": 145,
+    "speed": 1.45,
+    "reward": 24,
+    "radius": 15,
+    "color":[150, 30, 30],
+    "abilities": ["flying", "magic_resist_25"],
+    "description": "Небесная воительница, парящая над стенами."
+  },
+  "fenrir_spawn": {
+    "name": "Отродье Фенрира",
+    "hp": 170,
+    "speed": 1.60,
+    "reward": 28,
+    "radius": 16,
+    "color":[150, 30, 30],
+    "abilities": ["enrage", "phys_resist_25"],
+    "description": "Свирепый волк-вожак с закалённой шкурой."
   }
 }

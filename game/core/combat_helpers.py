@@ -69,13 +69,14 @@ def aura_damage_callback(state, damage, source_type, source_key, target=None, so
         )
 
 
-def get_available_recipes(cell, placed_runes):
+def get_available_recipes(cell, placed_runes, allowed_recipes=None):
     data = placed_runes.get(cell)
     if not data or data.get("type") not in ("tower", "recipe_tower"):
         return []
     return [
         rkey for rkey in RECIPES
-        if get_recipe_cells(rkey, placed_runes, selected_cell=cell)
+        if (allowed_recipes is None or rkey in allowed_recipes)
+        and get_recipe_cells(rkey, placed_runes, selected_cell=cell)
     ]
 
 

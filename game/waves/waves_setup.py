@@ -53,10 +53,10 @@ WAVE_STAGE_TEMPLATES = [
         "base_count": 18,
         "count_per_wave": 1,
         "themes": [
-            {"weights": {"warg": 5, "wolf": 4, "berserker": 4}},
+            {"weights": {"warg": 5, "wolf": 4, "berserker": 4, "fenrir_spawn": 3}},
             {"weights": {"haugbui": 4, "troll": 4, "jotun": 3, "seer": 2}},
-            {"weights": {"nix": 3, "fossegrim": 6, "einherjar": 4}},
-            {"weights": {"lindworm": 4, "jotun": 3, "seer": 2}},
+            {"weights": {"nix": 3, "fossegrim": 6, "einherjar": 4, "valkyrie": 3}},
+            {"weights": {"lindworm": 4, "jotun": 3, "seer": 2, "valkyrie": 2}},
         ],
         "milestone_bosses": {
             25: {"dragon": 2},
@@ -103,5 +103,7 @@ ENDLESS_WAVE_SETTINGS = {
         "seer": 8,
         "lindworm": 10,
         "jotun": 8,
+        "valkyrie": 9,
+        "fenrir_spawn": 9,
     },
 }
