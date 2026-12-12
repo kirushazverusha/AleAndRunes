@@ -767,14 +767,56 @@ func _launch_wave_now() -> void:
 	_recalculate_all_auras()
 
 	var has_boss := false
+	var boss_key := ""
 	for k in _spawn_queue:
 		if k in GameData.boss_types:
 			has_boss = true
+			boss_key = k
 			break
 	AudioManager.play_music("boss" if has_boss else "battle")
 	AudioManager.play_sfx("wave_start", 0, 0.55)
+	if has_boss:
+		_show_boss_banner(boss_key)
 	_show_msg("Волна %d" % MatchState.wave_number)
 	_refresh_ui()
+
+func _show_boss_banner(boss_key: String) -> void:
+	var banner := PanelContainer.new()
+	banner.name = "BossIntro"
+	banner.position = Vector2(510, 250)
+	banner.size = Vector2(900, 260)
+	banner.z_index = 80
+	UiTheme.style_panel(banner, Color(0.06, 0.04, 0.06, 0.94), Color("#d24d54"), 12)
+	add_child(banner)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 24)
+	banner.add_child(row)
+	var art := TextureRect.new()
+	art.custom_minimum_size = Vector2(180, 180)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.texture = EnemyVisual.texture_for(boss_key, 0, "idle")
+	row.add_child(art)
+	var text_box := VBoxContainer.new()
+	text_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(text_box)
+	var title := Label.new()
+	title.text = "БОСС ВЫШЕЛ НА ПОЛЕ"
+	title.add_theme_font_size_override("font_size", 26)
+	title.modulate = Color("#ffb84d")
+	text_box.add_child(title)
+	var name := Label.new()
+	name.text = str(GameData.enemy_types.get(boss_key, {}).get("name", boss_key))
+	name.add_theme_font_size_override("font_size", 34)
+	name.modulate = Color("#ffd9a1")
+	text_box.add_child(name)
+	banner.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(banner, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(2.2)
+	tw.tween_property(banner, "modulate:a", 0.0, 0.45)
+	tw.tween_callback(banner.queue_free)
 
 func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int) -> void:
 	var e := ENEMY_SCENE.instantiate() as Enemy
