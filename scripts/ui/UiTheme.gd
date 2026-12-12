@@ -31,5 +31,37 @@ static func style_button(btn: Button, accent := false) -> void:
 	btn.add_theme_color_override("font_hover_color", COL_GOLD)
 	btn.add_theme_color_override("font_disabled_color", COL_DIM)
 
+static func _menu_art_box(region: Rect2, pad: int = 18) -> StyleBoxTexture:
+	var box := StyleBoxTexture.new()
+	var path := "res://assets/images/menu-art.png"
+	if ResourceLoader.exists(path):
+		var atlas := AtlasTexture.new()
+		atlas.atlas = load(path)
+		atlas.region = region
+		box.texture = atlas
+		box.texture_margin_left = pad
+		box.texture_margin_right = pad
+		box.texture_margin_top = pad
+		box.texture_margin_bottom = pad
+		box.content_margin_left = 18.0
+		box.content_margin_right = 18.0
+		box.content_margin_top = 8.0
+		box.content_margin_bottom = 8.0
+	return box
+
+static func style_menu_button(btn: Button, accent := false) -> void:
+	var normal := _menu_art_box(Rect2(0, 766, 1254, 224))
+	var hover := _menu_art_box(Rect2(0, 1012, 1254, 233))
+	if normal.texture != null:
+		btn.add_theme_stylebox_override("normal", normal)
+		btn.add_theme_stylebox_override("hover", hover)
+		btn.add_theme_stylebox_override("pressed", hover)
+	else:
+		style_button(btn, accent)
+	btn.add_theme_color_override("font_color", COL_GOLD if accent else COL_TEXT)
+	btn.add_theme_color_override("font_hover_color", Color("#fff0bd"))
+	btn.add_theme_color_override("font_pressed_color", COL_GOLD)
+	btn.add_theme_color_override("font_disabled_color", COL_DIM)
+
 static func style_panel(panel: Control, bg := COL_PANEL, border := COL_BORDER, radius: int = 8) -> void:
 	panel.add_theme_stylebox_override("panel", make_box(bg, border, 2, radius, 12))

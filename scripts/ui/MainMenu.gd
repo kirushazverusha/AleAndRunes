@@ -67,7 +67,7 @@ func _build_main_layout() -> void:
 	_menu_card = PanelContainer.new()
 	_menu_card.position = Vector2(88, 326)
 	_menu_card.size = Vector2(426, 650)
-	UiTheme.style_panel(_menu_card, UiTheme.COL_PANEL_DARK, UiTheme.COL_BORDER, 12)
+	UiTheme.style_panel(_menu_card, Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0)
 	_main_view.add_child(_menu_card)
 
 	var vbox := VBoxContainer.new()
@@ -142,7 +142,7 @@ func _add_menu_btn(parent: Control, text: String, callback: Callable, accent := 
 	btn.text = text
 	btn.custom_minimum_size = Vector2(410, 56)
 	btn.add_theme_font_size_override("font_size", 22)
-	UiTheme.style_button(btn, accent)
+	UiTheme.style_menu_button(btn, accent)
 	btn.pressed.connect(func():
 		AudioManager.play_sfx("click", 80, 0.4)
 		callback.call()
@@ -265,6 +265,7 @@ func _build_sub_screen() -> void:
 	_sub_screen.visible = false
 	add_child(_sub_screen)
 	_screen_art = _add_art(_sub_screen, "menu-hall.png", Vector2.ZERO, Vector2(1920, 1080), 0.45)
+	_add_art(_sub_screen, "menu-frame.png", Vector2(120, 80), Vector2(1680, 920), 0.92)
 
 	_modal_title = Label.new()
 	_modal_title.position = Vector2(0, 32)
@@ -277,7 +278,7 @@ func _build_sub_screen() -> void:
 	var frame := PanelContainer.new()
 	frame.position = Vector2(180, 100)
 	frame.size = Vector2(1560, 870)
-	UiTheme.style_panel(frame, UiTheme.COL_PANEL_DARK, UiTheme.COL_BORDER, 10)
+	UiTheme.style_panel(frame, Color(0.03, 0.05, 0.08, 0.84), Color("#a97d46"), 4)
 	_sub_screen.add_child(frame)
 
 	var scroll := ScrollContainer.new()
