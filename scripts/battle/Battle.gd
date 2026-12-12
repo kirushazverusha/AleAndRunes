@@ -1051,6 +1051,15 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UiTheme.style_panel(overlay, Color(0.04, 0.07, 0.11, 0.92), Color.TRANSPARENT, 0)
 	add_child(overlay)
+	var gift_art := TextureRect.new()
+	gift_art.position = Vector2(620, 150)
+	gift_art.size = Vector2(680, 680)
+	gift_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gift_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	gift_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gift_art.modulate = Color(1, 1, 1, 0.22)
+	gift_art.texture = load("res://assets/images/divine-gifts.png")
+	overlay.add_child(gift_art)
 
 	var title := Label.new()
 	title.text = "ВЫБЕРИ ДАР БОГОВ"
@@ -1076,6 +1085,7 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 		btn.text = ("%s%s\n\n%s" % ["★ РЕДКИЙ ДАР\n" if is_rare else "", card[1], card[2]])
 		if is_rare:
 			btn.modulate = Color("#ffe16e")
+		UiTheme.style_button(btn, is_rare)
 		var cid: String = card[0]
 		btn.pressed.connect(func():
 			if NetworkManager.is_coop_client():

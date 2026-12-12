@@ -14,6 +14,15 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UiTheme.style_panel(bg, Color(0.05, 0.07, 0.11, 0.85), Color.TRANSPARENT, 0)
 	add_child(bg)
+	var frame := TextureRect.new()
+	frame.position = Vector2(590, 190)
+	frame.size = Vector2(740, 700)
+	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.modulate = Color(1, 1, 1, 0.88)
+	frame.texture = load("res://assets/images/menu-frame.png")
+	add_child(frame)
 
 	var box := PanelContainer.new()
 	box.position = Vector2(1920 * 0.5 - 200, 1080 * 0.5 - 230)
