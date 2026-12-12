@@ -29,7 +29,9 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 	scroll.add_child(vbox)
 
 	for rkey: String in GameData.RECIPES.keys():
-		var rec: Dictionary = GameData.RECIPES[rkey]
+		# Карточка показывает текущие значения забега (карты и покровитель
+		# уже применены к MatchState.recipe_stats), а не исходный справочник.
+		var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
 		var unlocked: bool = SaveManager.is_recipe_unlocked(rkey)
 		var can_build: bool = unlocked and not RuneManager.get_recipe_cells(rkey, placed_runes).is_empty()
 
@@ -158,7 +160,7 @@ static func open_debug_tower_picker(parent: Control, on_picked: Callable) -> Pan
 			vbox.add_child(btn)
 
 	for rkey: String in GameData.RECIPES.keys():
-		var rec: Dictionary = GameData.RECIPES[rkey]
+		var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
 		var btn := Button.new()
 		btn.text = rec.get("name", rkey)
 		btn.modulate = rec.get("color", Color.WHITE)

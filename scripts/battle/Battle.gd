@@ -7,7 +7,6 @@ const FLOATING_TEXT_SCENE := preload("res://scenes/entities/FloatingText.tscn")
 const VersusOverlay := preload("res://scripts/ui/VersusOverlay.gd")
 const BattleAtmosphere := preload("res://scripts/ui/BattleAtmosphere.gd")
 const DamageStatsPanel := preload("res://scripts/ui/DamageStatsPanel.gd")
-const ImpactBurst := preload("res://scripts/ui/ImpactBurst.gd")
 
 
 const FIELD_POS := Vector2(148.0, 58.0)
@@ -62,7 +61,6 @@ var _opponent_snapshot: Dictionary = {}
 var _opponent_view: OpponentField
 var _pending_cards: Array = []
 var _atmosphere: BattleAtmosphere
-var _displayed_hp := Vector2i(-1, -1)
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
@@ -159,7 +157,8 @@ func _ready() -> void:
 	AudioManager.play_music("battle")
 	_draw_grid_markers()
 	_atmosphere = BattleAtmosphere.new()
-	field_container.add_child(_atmosphere)
+	_atmosphere.position = FIELD_POS
+	add_child(_atmosphere)
 	_refresh_ui()
 
 
@@ -205,8 +204,9 @@ func _draw_grid_markers() -> void:
 	_path_line.default_color = Color(0.38, 0.78, 0.85, 0.42)
 	_path_line.z_index = -6
 	field_container.add_child(_path_line)
-
 	field_container.add_child(navigation)
+
+	# Круг предпросмотра радиуса при наведении мыши
 
 	# Эти объекты уже входят в map-background.png. Повторный спрайт создавал
 	# второй маленький портал и вторую таверну поверх карты.
@@ -214,7 +214,7 @@ func _draw_grid_markers() -> void:
 		_add_landmark_visual(GameData.SPAWN_CELL, "spawn-portal.png", Color("#2ebeff"), "ВХОД")
 		_add_landmark_visual(GameData.TAVERN_CELL, "tavern-v2.png", Color("#ffa440"), "ТАВЕРНА")
 	for i in range(GameData.CHECKPOINTS.size() - 1):
-		_add_cell_marker(GameData.CHECKPOINTS[i], Color("#5bd3ca"), str(i + 1))
+		_add_cell_marker(GameData.CHECKPOINTS[i], Color(0.25, 0.65, 0.7, 0.45), str(i + 1))
 
 	_update_path_preview()
 
@@ -246,25 +246,24 @@ func _update_path_preview() -> void:
 
 
 func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
-	var badge := Panel.new()
-	badge.position = navigation.center(cell) - Vector2(15, 15)
-	badge.size = Vector2(30, 30)
-	badge.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#102531"), col, 2, 15, 0))
-	badge.z_index = -5
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rect := Panel.new()
+	rect.position = navigation.center(cell) - Vector2(15, 15)
+	rect.size = Vector2(30, 30)
+	rect.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#102531"), col, 2, 15, 0))
+	rect.z_index = -5
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lbl := Label.new()
 	lbl.text = title
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size = badge.size
+	lbl.size = rect.size
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.add_child(lbl)
-	field_container.add_child(badge)
+	rect.add_child(lbl)
+	field_container.add_child(rect)
 
 func _process(delta: float) -> void:
-	if _displayed_hp != Vector2i(MatchState.tavern_hp, MatchState.max_tavern_hp):
-		_display_tavern_hp(MatchState.tavern_hp, MatchState.max_tavern_hp)
-	var mouse_cell := Vector2i((field_container.get_local_mouse_position() / CELL).floor())
+	var mouse_local := get_global_mouse_position() - field_container.global_position
+	var mouse_cell := Vector2i(floor(mouse_local.x / CELL), floor(mouse_local.y / CELL))
 	navigation.hovered = _tower_nodes.get(mouse_cell)
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_weather(str(MatchState.active_weather) if MatchState.active_weather != null else "")
@@ -565,9 +564,6 @@ func _spawn_tower_node(cell: Vector2i, ttype: String, key: String, lvl: int) -> 
 		t.setup_rune(cell, key, lvl)
 	else:
 		t.setup_recipe(cell, key)
-	t.scale = Vector2(0.35, 0.35)
-	var grow := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	grow.tween_property(t, "scale", Vector2.ONE, 0.42)
 	t.shoot_requested.connect(_on_tower_shoot)
 	t.aura_damage_dealt.connect(_on_aura_damage)
 	_tower_nodes[cell] = t
@@ -633,10 +629,6 @@ func _on_lightning(points: PackedVector2Array, col: Color) -> void:
 
 
 func _on_projectile_hit(enemy: Enemy, dealt: float, src_type: String, src_key: String) -> void:
-	var burst := ImpactBurst.new()
-	fx_layer.add_child(burst)
-	var impact_col: Color = GameData.RUNES_CONFIG.get(src_key, {}).get("color", GameData.RECIPES.get(src_key, {}).get("color", Color("#ffe678")))
-	burst.setup(fx_layer.to_local(enemy.global_position), impact_col, src_key == "Уруз")
 	_record_damage(dealt, src_type, src_key, enemy.global_position)
 
 func _on_aura_damage(_enemy: Enemy, dealt: float, src_type: String, src_key: String) -> void:
@@ -941,11 +933,7 @@ func _apply_rune_merge(target_c: Vector2i, second_c: Vector2i) -> void:
 	var next_lvl := int(data["level"]) + 1
 	data["level"] = next_lvl
 	if _tower_nodes.has(target_c):
-		var merged_tower: Tower = _tower_nodes[target_c]
-		merged_tower.setup_rune(target_c, data["rune"], next_lvl)
-		var pulse := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		pulse.tween_property(merged_tower, "scale", Vector2(1.22, 1.22), 0.12)
-		pulse.tween_property(merged_tower, "scale", Vector2.ONE, 0.34)
+		_tower_nodes[target_c].setup_rune(target_c, data["rune"], next_lvl)
 
 	if _tower_nodes.has(second_c):
 		_tower_nodes[second_c].queue_free()
@@ -988,12 +976,8 @@ func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vect
 	_recalculate_all_auras()
 
 
-func _display_tavern_hp(new_hp: int, max_hp: int) -> void:
-	_displayed_hp = Vector2i(new_hp, max_hp)
-	tavern_hp_label.text = "Таверна: %d / %d HP" % [new_hp, max_hp]
-
 func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:
-	_display_tavern_hp(new_hp, max_hp)
+	tavern_hp_label.text = "Таверна: %d / %d HP" % [new_hp, max_hp]
 	if NetworkManager.is_mp:
 		NetworkManager.send_state_sync({"tavern_hp": new_hp})
 
@@ -1167,7 +1151,7 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 		hbox.add_child(btn)
 
 func _apply_selected_card(card_id: String) -> void:
-	var found := false
+	var found: bool = false
 	for card in _pending_cards:
 		if str(card[0]) == card_id:
 			found = true
@@ -1198,8 +1182,10 @@ func _show_msg(txt: String) -> void:
 
 func _refresh_ui() -> void:
 	navigation.refresh(_selected_cell)
-	wave_label.text = "Волна: %d / %d" % [MatchState.wave_number, GameData.MAX_WAVES]
-	_display_tavern_hp(MatchState.tavern_hp, MatchState.max_tavern_hp)
+	var endless: bool = bool(GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false)) or MatchState.wave_number > GameData.MAX_WAVES
+	var wave_limit: String = "∞" if endless else str(GameData.MAX_WAVES)
+	wave_label.text = "ВОЛНА  %d / %s" % [MatchState.wave_number, wave_limit]
+	tavern_hp_label.text = "Таверна: %d / %d HP" % [MatchState.tavern_hp, MatchState.max_tavern_hp]
 	start_btn.disabled = MatchState.wave_in_progress or not MatchState.tower_placed
 
 	if _mp.is_active():
@@ -1269,6 +1255,8 @@ func _update_info_panel() -> void:
 	info_panel.visible = true
 	var data: Dictionary = MatchState.placed_runes[_selected_cell]
 	var ttype: String = data["type"]
+	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_label.custom_minimum_size = Vector2(268, 168)
 
 	for child in craft_box.get_children():
 		child.queue_free()
@@ -1282,8 +1270,14 @@ func _update_info_panel() -> void:
 	var t: Tower = _tower_nodes[_selected_cell]
 	target_btn.text = "Цель: %s" % t.target_mode
 	var st := t.get_stats()
-	var title: String = "%s (ур.%d)" % [data["rune"], data["level"]] if ttype == "tower" else st.get("name", "")
-	info_label.text = "%s\nУрон: %s | Рад: %s" % [title, str(st.get("damage", 0)), str(st.get("range", 0))]
+	var title: String = "%s (ур.%d)" % [data["rune"], data["level"]] if ttype == "tower" else "%s (ур.1)" % st.get("name", "")
+	var mode_label: String = "аура" if str(st.get("attack_mode", "projectile")) == "aura" else "снаряд"
+	var effective_speed: float = float(st.get("attack_speed", 0.0)) * (1.0 + float(t.cached_aura_bonus)) * float(t._get_hex_debuff())
+	var speed_label: String = "постоянно" if mode_label == "аура" else str(snappedf(effective_speed, 0.01))
+	var school_label: String = str({"physical": "физический", "magic": "магический", "hybrid": "гибридный"}.get(str(st.get("damage_school", "")), str(st.get("damage_school", ""))))
+	var effect_value: Variant = st.get("effect", st.get("effects", "—"))
+	info_label.text = "%s\nДействие: цель «%s» или рецепт\nУрон%s: %s   Радиус: %s\nСкорость: %s   Тип: %s\nШкола: %s\nЭффект: %s" % [title, t.target_mode, "/с" if mode_label == "аура" else "", str(st.get("damage", 0)), str(st.get("range", 0)), speed_label, mode_label, school_label, str(effect_value)]
+	info_panel.tooltip_text = "%s\n%s" % [title, info_label.text]
 
 	if ttype == "tower":
 		var merge_cells := RuneManager.get_merge_cells(MatchState.placed_runes, _selected_cell)
@@ -1299,14 +1293,33 @@ func _update_info_panel() -> void:
 			continue
 		if not RuneManager.get_recipe_cells(rkey, MatchState.placed_runes, _selected_cell).is_empty():
 			var cbtn := Button.new()
-			cbtn.text = "Собрать: %s" % GameData.RECIPES[rkey]["name"]
+			var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
+			var rec_damage := str(rec.get("damage", 0))
+			var rec_range := str(rec.get("range", 0))
+			cbtn.text = "Собрать: %s" % rec.get("name", rkey)
+			cbtn.tooltip_text = "%s\nУрон: %s\nРадиус: %s\nДействие: заменить руны" % [rec.get("name", rkey), rec_damage, rec_range]
+			UiTheme.style_button(cbtn)
+			cbtn.add_theme_color_override("font_color", rec.get("color", UiTheme.COL_TEXT))
 			var rk := rkey
+			var recipe_short := cbtn.text
+			var recipe_detail := "%s\nУрон: %s   Радиус: %s" % [rec.get("name", rkey), rec_damage, rec_range]
+			cbtn.mouse_entered.connect(func(): cbtn.text = recipe_detail)
+			cbtn.mouse_exited.connect(func(): cbtn.text = recipe_short)
+			cbtn.focus_entered.connect(func(): cbtn.text = recipe_detail)
+			cbtn.focus_exited.connect(func(): cbtn.text = recipe_short)
+			cbtn.custom_minimum_size = Vector2(268, 44)
+			cbtn.pressed.connect(func(): _craft_recipe(rk))
 			cbtn.mouse_entered.connect(navigation.show_recipe.bind(rk))
 			cbtn.mouse_exited.connect(navigation.show_recipe.bind(""))
 			cbtn.focus_entered.connect(navigation.show_recipe.bind(rk))
 			cbtn.focus_exited.connect(navigation.show_recipe.bind(""))
-			cbtn.pressed.connect(func(): _craft_recipe(rk))
 			craft_box.add_child(cbtn)
+	if craft_box.get_child_count() == 0:
+		var unavailable := Label.new()
+		unavailable.text = "Рецепты недоступны: нужны руны\nподходящего уровня на поле."
+		unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		unavailable.add_theme_color_override("font_color", UiTheme.COL_DIM)
+		craft_box.add_child(unavailable)
 
 func _toggle_versus_builder() -> void:
 	if _is_game_over or not _mp.is_versus() or MatchState.wave_in_progress or _mp.local_ready:

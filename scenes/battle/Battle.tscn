@@ -32,31 +32,32 @@ offset_bottom = 50.0
 
 [node name="WaveLabel" type="Label" parent="HudTop" unique_id=1943803544]
 layout_mode = 0
-offset_left = 750.0
+offset_left = 650.0
 offset_top = 12.0
-offset_right = 930.0
+offset_right = 1110.0
 offset_bottom = 35.0
+horizontal_alignment = 1
 
 [node name="TavernHpLabel" type="Label" parent="HudTop" unique_id=229543347]
 layout_mode = 0
-offset_left = 1050.0
+offset_left = 1120.0
 offset_top = 12.0
-offset_right = 1320.0
+offset_right = 1360.0
 offset_bottom = 35.0
 
 [node name="StartBtn" type="Button" parent="HudTop" unique_id=1530341676]
 layout_mode = 0
-offset_left = 1380.0
+offset_left = 1400.0
 offset_top = 10.0
-offset_right = 1434.0
+offset_right = 1510.0
 offset_bottom = 41.0
 text = "Старт"
 
 [node name="SpeedBtn" type="Button" parent="HudTop" unique_id=1836970341]
 layout_mode = 0
-offset_left = 1490.0
+offset_left = 1530.0
 offset_top = 10.0
-offset_right = 1516.0
+offset_right = 1580.0
 offset_bottom = 41.0
 text = "x1"
 
@@ -72,6 +73,7 @@ offset_left = 10.0
 offset_top = 48.0
 offset_right = 130.0
 offset_bottom = 870.0
+theme_override_constants/separation = 7
 
 [node name="HandTitle" type="Label" parent="HandPanel" unique_id=1308663246]
 layout_mode = 0
@@ -106,10 +108,10 @@ offset_bottom = 38.0
 
 [node name="InfoPanel" type="PanelContainer" parent="RightPanel" unique_id=860167844]
 layout_mode = 0
-offset_left = 10.0
+offset_left = 4.0
 offset_top = 550.0
-offset_right = 290.0
-offset_bottom = 601.0
+offset_right = 296.0
+offset_bottom = 1018.0
 
 [node name="VBox" type="VBoxContainer" parent="RightPanel/InfoPanel" unique_id=866690513]
 layout_mode = 2
