@@ -346,7 +346,7 @@ func _build_sub_screen() -> void:
 	close_btn.position = Vector2(1920 * 0.5 - 140, 995)
 	close_btn.size = Vector2(280, 52)
 	close_btn.add_theme_font_size_override("font_size", 21)
-	UiTheme.style_button(close_btn)
+	UiTheme.style_menu_button(close_btn)
 	close_btn.pressed.connect(_close_sub_screen)
 	_sub_screen.add_child(close_btn)
 
@@ -764,7 +764,7 @@ func _open_multiplayer(tab: String) -> void:
 		b.text = pair[0]
 		b.custom_minimum_size = Vector2(280, 48)
 		b.add_theme_font_size_override("font_size", 18)
-		UiTheme.style_button(b, tab == pair[1])
+		UiTheme.style_menu_button(b, tab == pair[1])
 		var tk: String = pair[1]
 		b.pressed.connect(func(): _open_multiplayer(tk))
 		tabs.add_child(b)

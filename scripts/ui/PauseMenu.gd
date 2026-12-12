@@ -59,7 +59,7 @@ func _add_btn(parent: Control, txt: String, cb: Callable, accent := false) -> vo
 	b.text = txt
 	b.custom_minimum_size = Vector2(340, 52)
 	b.add_theme_font_size_override("font_size", 21)
-	UiTheme.style_button(b, accent)
+	UiTheme.style_menu_button(b, accent)
 	b.pressed.connect(func():
 		AudioManager.play_sfx("click", 80, 0.4)
 		cb.call()
