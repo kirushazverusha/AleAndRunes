@@ -112,16 +112,27 @@ func _build_main_layout() -> void:
 	patron_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	patron_row.add_theme_constant_override("separation", 8)
 	patron_box.add_child(patron_row)
+	var god_index := 0
 	for god_key: String in GameData.PATRON_GODS.keys():
 		var god: Dictionary = GameData.PATRON_GODS[god_key]
 		var god_btn := Button.new()
-		god_btn.text = "✦" if god_key != "none" else "×"
+		god_btn.text = "×" if god_key == "none" else ""
 		god_btn.tooltip_text = str(god.get("name", god_key))
 		god_btn.custom_minimum_size = Vector2(58, 52)
 		god_btn.add_theme_font_size_override("font_size", 24)
 		god_btn.add_theme_color_override("font_color", god.get("color", UiTheme.COL_TEXT))
 		god_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 		UiTheme.style_button(god_btn, god_key == MatchState.patron_god)
+		if god_key != "none":
+			var god_icon := TextureRect.new()
+			god_icon.position = Vector2(8, 5)
+			god_icon.size = Vector2(42, 42)
+			god_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			god_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			god_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			god_icon.texture = _load_divine_icon(god_index)
+			god_btn.add_child(god_icon)
+			god_index += 1
 		var selected_key := god_key
 		god_btn.pressed.connect(func():
 			MatchState.patron_god = selected_key
@@ -276,6 +287,17 @@ func _load_shop_icon(key: String) -> Texture2D:
 	var tex := AtlasTexture.new()
 	tex.atlas = atlas
 	tex.region = Rect2(col * tile_w, y_starts[row], tile_w, y_ends[row] - y_starts[row])
+	return tex
+
+func _load_divine_icon(index: int) -> Texture2D:
+	var path := "res://assets/images/divine-gifts.png"
+	if not ResourceLoader.exists(path):
+		return null
+	var atlas := load(path) as Texture2D
+	var side := atlas.get_width() / 4.0
+	var tex := AtlasTexture.new()
+	tex.atlas = atlas
+	tex.region = Rect2((index % 4) * side, (index / 4) * side, side, side)
 	return tex
 
 func _load_monster_icon(mkey: String) -> Texture2D:
