@@ -611,6 +611,9 @@ func _spawn_tower_node(cell: Vector2i, ttype: String, key: String, lvl: int) -> 
 		t.setup_rune(cell, key, lvl)
 	else:
 		t.setup_recipe(cell, key)
+	t.scale = Vector2(0.35, 0.35)
+	var grow := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	grow.tween_property(t, "scale", Vector2.ONE, 0.42)
 	t.shoot_requested.connect(_on_tower_shoot)
 	t.aura_damage_dealt.connect(_on_aura_damage)
 	_tower_nodes[cell] = t
@@ -984,7 +987,11 @@ func _apply_rune_merge(target_c: Vector2i, second_c: Vector2i) -> void:
 	var next_lvl := int(data["level"]) + 1
 	data["level"] = next_lvl
 	if _tower_nodes.has(target_c):
-		_tower_nodes[target_c].setup_rune(target_c, data["rune"], next_lvl)
+		var merged_tower: Tower = _tower_nodes[target_c]
+		merged_tower.setup_rune(target_c, data["rune"], next_lvl)
+		var pulse := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		pulse.tween_property(merged_tower, "scale", Vector2(1.22, 1.22), 0.12)
+		pulse.tween_property(merged_tower, "scale", Vector2.ONE, 0.34)
 
 	if _tower_nodes.has(second_c):
 		_tower_nodes[second_c].queue_free()
