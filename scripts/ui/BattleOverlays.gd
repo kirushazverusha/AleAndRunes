@@ -6,6 +6,7 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 	var overlay := Panel.new()
 	overlay.name = "RecipeBookOverlay"
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiTheme.style_panel(overlay, Color(0.04, 0.07, 0.11, 0.94), Color.TRANSPARENT, 0)
 	parent.add_child(overlay)
 
 	var title := Label.new()

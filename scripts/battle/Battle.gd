@@ -197,8 +197,11 @@ func _draw_grid_markers() -> void:
 	_hover_range_circle.z_index = 5
 	field_container.add_child(_hover_range_circle)
 
-	_add_landmark_visual(GameData.SPAWN_CELL, "spawn-portal.png", Color("#2ebeff"), "ВХОД")
-	_add_landmark_visual(GameData.TAVERN_CELL, "tavern-v2.png", Color("#ffa440"), "ТАВЕРНА")
+	# Эти объекты уже входят в map-background.png. Повторный спрайт создавал
+	# второй маленький портал и вторую таверну поверх карты.
+	if not ResourceLoader.exists("res://assets/images/map-background.png"):
+		_add_landmark_visual(GameData.SPAWN_CELL, "spawn-portal.png", Color("#2ebeff"), "ВХОД")
+		_add_landmark_visual(GameData.TAVERN_CELL, "tavern-v2.png", Color("#ffa440"), "ТАВЕРНА")
 	for i in range(GameData.CHECKPOINTS.size() - 1):
 		_add_cell_marker(GameData.CHECKPOINTS[i], Color(0.25, 0.65, 0.7, 0.45), str(i + 1))
 
@@ -1042,6 +1045,7 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 	var overlay := Panel.new()
 	overlay.name = "GodCardsOverlay"
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiTheme.style_panel(overlay, Color(0.04, 0.07, 0.11, 0.92), Color.TRANSPARENT, 0)
 	add_child(overlay)
 
 	var title := Label.new()

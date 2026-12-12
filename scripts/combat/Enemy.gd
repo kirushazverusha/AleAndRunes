@@ -39,6 +39,9 @@ var shield_active: float = 0.0
 var nix_invulnerable: bool = false
 var enraged: bool = false
 var animation_clock: float = 0.0
+var fallback_visual := false
+var fallback_radius := 18.0
+var fallback_color := Color("#b45f78")
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var hp_bar: ProgressBar = $HpBar
@@ -116,15 +119,14 @@ func _load_visual(etype: String) -> void:
 		var sc: float = target_px / max_side
 		sprite.scale = Vector2(sc, sc)
 	else:
-		# Не используем PlaceholderTexture2D, поскольку Godot показывает его ярко-розовым.
-		# Цветная заглушка сохраняет читаемость сущности до появления отдельного PNG.
+		# У крысы пока нет отдельного PNG. Рисуем небольшой силуэт вместо розового
+		# PlaceholderTexture2D, который выглядит как ошибка загрузки.
+		fallback_visual = true
+		sprite.visible = false
+		fallback_radius = target_px * 0.34
 		var col_arr: Array = data.get("color", [180, 90, 110])
 		if col_arr.size() >= 3:
-			sprite.modulate = Color(float(col_arr[0]) / 255.0, float(col_arr[1]) / 255.0, float(col_arr[2]) / 255.0)
-		var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-		image.fill(Color.WHITE)
-		sprite.texture = ImageTexture.create_from_image(image)
-		sprite.scale = Vector2(target_px / 32.0, target_px / 32.0)
+			fallback_color = Color(float(col_arr[0]) / 255.0, float(col_arr[1]) / 255.0, float(col_arr[2]) / 255.0)
 
 
 func recalculate_path() -> void:
@@ -376,6 +378,14 @@ func _die() -> void:
 func _draw() -> void:
 	if not alive:
 		return
+	if fallback_visual:
+		var body := Color(fallback_color, 0.95)
+		draw_circle(Vector2(0, 0), fallback_radius, body)
+		draw_circle(Vector2(-fallback_radius * 0.55, -fallback_radius * 0.65), fallback_radius * 0.42, body)
+		draw_circle(Vector2(fallback_radius * 0.55, -fallback_radius * 0.65), fallback_radius * 0.42, body)
+		draw_circle(Vector2(-fallback_radius * 0.32, -fallback_radius * 0.12), fallback_radius * 0.12, Color("#211b25"))
+		draw_circle(Vector2(fallback_radius * 0.32, -fallback_radius * 0.12), fallback_radius * 0.12, Color("#211b25"))
+		draw_line(Vector2(fallback_radius * 0.72, fallback_radius * 0.2), Vector2(fallback_radius * 1.35, fallback_radius * 0.05), body, 2.0)
 	if shield_active > 0.0 or nix_invulnerable:
 		draw_arc(Vector2.ZERO, 29.0, 0.0, TAU, 32, Color(0.35, 0.75, 1.0, 0.7), 2.0)
 	if poison_timer > 0.0:

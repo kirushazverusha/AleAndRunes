@@ -533,6 +533,7 @@ func _add_bestiary_cards_grid(sec_title: String, list: Array[Dictionary], kind: 
 		hbox.add_child(info)
 
 func _open_achievements() -> void:
+	_screen_art.texture = load("res://assets/images/run-results.png")
 	SaveManager.evaluate_achievements()
 	_clear_modal("ДОСТИЖЕНИЯ")
 	var done_list: Array = SaveManager.data.get("unlocked_achievements", [])
@@ -563,6 +564,7 @@ func _open_achievements() -> void:
 		card.add_child(lbl)
 
 func _open_settings() -> void:
+	_screen_art.texture = load("res://assets/images/menu-hall.png")
 	_clear_modal("НАСТРОЙКИ")
 	var resolution_picker := OptionButton.new()
 	for resolution in GameData.RESOLUTIONS:
@@ -648,6 +650,7 @@ var _mp_start_btn: Button
 var _mp_lobbies_box: VBoxContainer
 
 func _open_multiplayer(tab: String) -> void:
+	_screen_art.texture = load("res://assets/images/menu-hall.png")
 	_clear_modal("МУЛЬТИПЛЕЕР (Ваш IP: %s)" % NetworkManager.get_local_ip())
 	if not NetworkManager.lobby_updated.is_connected(_on_mp_lobby_updated):
 		NetworkManager.lobby_updated.connect(_on_mp_lobby_updated)
