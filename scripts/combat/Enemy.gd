@@ -42,6 +42,7 @@ var animation_clock: float = 0.0
 var fallback_visual := false
 var fallback_radius := 18.0
 var fallback_color := Color("#b45f78")
+var boss_visual := false
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var hp_bar: ProgressBar = $HpBar
@@ -111,6 +112,7 @@ func _load_visual(etype: String) -> void:
 	var data: Dictionary = GameData.enemy_types.get(etype, {})
 	var rad: float = float(data.get("radius", 14.0))
 	var is_boss: bool = bool(data.get("is_boss", false))
+	boss_visual = is_boss
 	var target_px: float = clampf(rad * (4.2 if is_boss else 4.6), 52.0, 118.0)
 
 	if sprite.texture != null:
@@ -357,6 +359,10 @@ func _update_hp_ui() -> void:
 func _die() -> void:
 	if not alive:
 		return
+	if boss_visual:
+		var pulse := 1.0 + sin(animation_clock * 3.0) * 0.06
+		draw_arc(Vector2.ZERO, 38.0 * pulse, 0.0, TAU, 48, Color("#ffb84d", 0.72), 2.5)
+		draw_arc(Vector2.ZERO, 45.0 * pulse, -0.8, 1.3, 18, Color("#e04b54", 0.60), 3.0)
 	alive = false
 	AudioManager.play_sfx("death", 200, 0.6)
 	if "split_rats" in abilities:
