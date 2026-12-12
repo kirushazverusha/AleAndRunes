@@ -32,10 +32,10 @@ func _build_main_layout() -> void:
 	_main_view = Control.new()
 	_main_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_main_view)
-	_add_art(_main_view, "menu-art.png", Vector2(1340, 170), Vector2(520, 730), 0.85)
+	_add_menu_atlas_slice(_main_view, Rect2(0, 0, 1254, 763), Vector2(63, 17), Vector2(476, 286))
 
 	var silver_box := PanelContainer.new()
-	silver_box.position = Vector2(30, 28)
+	silver_box.position = Vector2(1644, 28)
 	UiTheme.style_panel(silver_box, UiTheme.COL_PANEL_DARK, UiTheme.COL_GOLD, 8)
 	_main_view.add_child(silver_box)
 
@@ -51,6 +51,7 @@ func _build_main_layout() -> void:
 	_title_lbl.size = Vector2(1920, 64)
 	_title_lbl.add_theme_font_size_override("font_size", 52)
 	_title_lbl.modulate = UiTheme.COL_GOLD
+	_title_lbl.visible = false
 	_main_view.add_child(_title_lbl)
 
 	var sub := Label.new()
@@ -60,11 +61,12 @@ func _build_main_layout() -> void:
 	sub.size = Vector2(1920, 36)
 	sub.add_theme_font_size_override("font_size", 22)
 	sub.modulate = UiTheme.COL_DIM
+	sub.visible = false
 	_main_view.add_child(sub)
 
 	_menu_card = PanelContainer.new()
-	_menu_card.position = Vector2(1920 * 0.5 - 230, 210)
-	_menu_card.size = Vector2(460, 640)
+	_menu_card.position = Vector2(88, 326)
+	_menu_card.size = Vector2(426, 650)
 	UiTheme.style_panel(_menu_card, UiTheme.COL_PANEL_DARK, UiTheme.COL_BORDER, 12)
 	_main_view.add_child(_menu_card)
 
@@ -85,12 +87,41 @@ func _build_main_layout() -> void:
 	_add_menu_btn(vbox, "Выход", func(): get_tree().quit())
 
 	_desc_label = Label.new()
-	_desc_label.position = Vector2(260, 910)
-	_desc_label.size = Vector2(1400, 90)
+	_desc_label.position = Vector2(45, 942)
+	_desc_label.size = Vector2(510, 70)
 	_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_desc_label.add_theme_font_size_override("font_size", 19)
 	_desc_label.modulate = UiTheme.COL_TEXT
 	_main_view.add_child(_desc_label)
+
+	var patron_panel := PanelContainer.new()
+	patron_panel.position = Vector2(1202, 802)
+	patron_panel.size = Vector2(580, 220)
+	UiTheme.style_panel(patron_panel, Color(0.07, 0.10, 0.13, 0.90), UiTheme.COL_GOLD, 10)
+	_main_view.add_child(patron_panel)
+	var patron_text := Label.new()
+	patron_text.text = "ПОКРОВИТЕЛЬ\n\nВыберите бога в меню, чтобы получить бонус\nи особый эффект на время забега."
+	patron_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	patron_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	patron_text.add_theme_font_size_override("font_size", 20)
+	patron_text.modulate = UiTheme.COL_TEXT
+	patron_panel.add_child(patron_text)
+
+func _add_menu_atlas_slice(parent: Node, region: Rect2, pos: Vector2, dimensions: Vector2) -> TextureRect:
+	var art := TextureRect.new()
+	art.position = pos
+	art.size = dimensions
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var path := "res://assets/images/menu-art.png"
+	if ResourceLoader.exists(path):
+		var atlas := AtlasTexture.new()
+		atlas.atlas = load(path)
+		atlas.region = region
+		art.texture = atlas
+	parent.add_child(art)
+	return art
 
 func _add_art(parent: Node, filename: String, pos: Vector2, dimensions: Vector2, opacity: float = 1.0) -> TextureRect:
 	var art := TextureRect.new()
