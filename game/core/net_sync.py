@@ -4,6 +4,8 @@
 # ============================================================
 
 import pygame
+from game.core.config import MODE_WIN, MODE_LOSE
+from game.core.damage_stats import get_aggregated_stats
 from game.core.config import CHECKPOINTS, TAVERN_X, TAVERN_Y, SPAWN_X, SPAWN_Y, ENEMY_TYPES
 from game.core.game_rules import STARTING_TOWERS_LIMIT, TARGET_MODES
 from game.towers.towers_setup import RECIPES
@@ -129,6 +131,8 @@ def build_coop_snapshot(state):
     ]
     return {
         "type": "snapshot",
+        **({"top_sources": get_aggregated_stats(state)[0][:3]}
+           if state.game_mode in (MODE_WIN, MODE_LOSE) else {}),
         **_patron_view(state),
         "game_mode": state.game_mode,
         "wave_number": state.wave_number,
@@ -197,6 +201,7 @@ def apply_coop_snapshot(state, snap, sound=None):
     state.tavern_regen = snap["tavern_regen"]
     state.tavern_flash = snap["tavern_flash"]
     state.total_damage = snap["total_damage"]
+    state.remote_top_sources = snap.get("top_sources", [])
     state.game_speed = snap["game_speed"]
     state.active_weather = snap["active_weather"]
     state.wave_message = snap["wave_message"]

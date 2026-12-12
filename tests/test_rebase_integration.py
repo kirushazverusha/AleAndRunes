@@ -107,7 +107,7 @@ class RebaseIntegrationTests(unittest.TestCase):
         apply_range_boost(self.state, 0.25)
         data = {"type": "recipe_tower", "recipe": "ragnarok"}
         stats = self.scope["get_effective_tower_stats"](self.state, data)
-        with patch.object(ui, "font_small", wraps=ui.font_small) as font:
+        with patch.object(ui, "font_mid", wraps=ui.font_mid) as font:
             ui.draw_tower_tooltip(self.scope["screen"], data, self.state.rune_stats, 500, 500, stats)
             texts = [call.args[0] for call in font.render.call_args_list]
             self.assertIn("Урон: 504", texts)

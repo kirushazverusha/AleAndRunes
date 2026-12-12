@@ -76,6 +76,9 @@ def handle_keydown(event, state, app):
         if state.game_mode == MODE_CARD_SELECT:
             state.game_mode = MODE_PLAYING
         elif state.game_mode == MODE_SETTINGS:
+            if state.volume_drag:
+                state.volume_drag = None
+                save.save_game(app["save_data"])
             if state.resolution_open:
                 state.resolution_open = False
             elif state.settings_from == "pause":
@@ -253,6 +256,7 @@ def _click_prepare(event, mx, my, state, app):
     elif action == "patron":
         state.patron_god = button["key"]
     elif action == "shop":
+        state.shop_purchase = None
         state.game_mode = MODE_SHOP
     elif action == "bestiary":
         state.bestiary_selected = None
@@ -275,12 +279,14 @@ def _click_shop(event, mx, my, state, app):
     for i, rect in enumerate(menu_screens.get_shop_upgrade_rects(len(state.shop_upgrades))):
         if rect.collidepoint(mx, my):
             if save.buy_upgrade(app["save_data"], state.shop_upgrades[i]):
+                state.shop_purchase = (state.shop_upgrades[i], pygame.time.get_ticks())
                 evaluate_achievements(app["save_data"])
                 app["sound"].play("coin", pygame.time.get_ticks())
             return None
     for mkey, rect in menu_screens.get_shop_monster_rects():
         if rect.collidepoint(mx, my):
             if buy_monster_unlock(app["save_data"], mkey):
+                state.shop_purchase = (mkey, pygame.time.get_ticks())
                 evaluate_achievements(app["save_data"])
                 app["sound"].play("coin", pygame.time.get_ticks())
             return None
@@ -360,6 +366,7 @@ def _click_settings(event, mx, my, state, app):
                 state.resolution_open = False
                 return None
         state.resolution_open = False
+        return None
 
     for slider in menu_screens.get_settings_sliders():
         if slider["rect"].inflate(20, 40).collidepoint((mx, my)):
@@ -371,7 +378,10 @@ def _click_settings(event, mx, my, state, app):
     if button:
         action = button["action"]
         if action == "resolution":
-            state.resolution_open = not state.resolution_open
+            state.resolution_open = True
+            current = save_data["settings"].get("resolution", 1)
+            visible = menu_screens.DROPDOWN_VISIBLE
+            state.resolution_scroll = max(0, min(current - visible//2, len(res_labels)-visible))
         elif action == "fullscreen":
             fs = not save_data["settings"]["fullscreen"]
             save_data["settings"]["fullscreen"] = fs

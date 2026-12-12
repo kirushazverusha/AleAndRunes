@@ -4,6 +4,8 @@
 # ============================================================
 
 import math
+from collections import Counter
+from functools import lru_cache
 import random
 import pygame
 
@@ -14,7 +16,8 @@ from game.core.config import (
     COLOR_CARD_BG, COLOR_CARD_BORDER, COLOR_CARD_HOVER,
     COLOR_HIGHLIGHT, ENEMY_TYPES, get_font,
 )
-from game.core.game_rules import UPGRADES
+from ui.workshop import (draw_shop_screen, get_shop_back_button, get_shop_monster_rects,
+                         get_shop_upgrade_rects)
 from game.progression.pantheon import PATRON_GODS, WEATHER_EVENTS, WEATHER_CHANCE
 from game.waves.waves_setup import BOSS_TYPES
 from game.enemies.enemy_abilities import get_ability_description
@@ -22,8 +25,12 @@ from game.towers.towers_setup import (
     RUNE_COLORS, RUNE_STATS, RUNE_EFFECTS, RUNE_COMBAT_PROPS,
     RECIPES, SCHOOL_LABELS, MODE_LABELS, get_effect_description,
 )
-from game.media.sprites_loader import get_enemy_sprite, get_tower_sprite
-from ui.tavern_menu import draw_prepare_screen, get_prepare_buttons
+from ui.tavern_menu import draw_prepare_screen, get_prepare_buttons, _art, _label
+from game.media.sprites_loader import get_enemy_sprite, get_tower_sprite, get_sprite
+from ui.enemy_fx import ANIMATED
+from ui.patron_fx import emblem
+from ui.menu_panels import (DROPDOWN_VISIBLE, draw_settings_screen, get_resolution_items,
+                            get_settings_buttons, get_settings_sliders)
 _prepare_bg_cache = None
 _prepare_stars = None
 
@@ -58,12 +65,13 @@ def _get_prepare_bg():
 # ============================================================
 #  2. БЕСТИАРИЙ (СЕТКА И ПОДГОТОВКА ДАННЫХ)
 # ============================================================
-BESTIARY_COLS = 6
-BESTIARY_CELL_W = 240
-BESTIARY_CELL_H = 112
-BESTIARY_GAP_X = 16
-BESTIARY_GAP_Y = 14
-BESTIARY_START_Y = 165
+BESTIARY_COLS = 3
+BESTIARY_CELL_W = 214
+BESTIARY_CELL_H = 118
+BESTIARY_GAP_X = 9
+BESTIARY_GAP_Y = 9
+BESTIARY_START_Y = 194
+BOOK_LIST = pygame.Rect(222, BESTIARY_START_Y, 660, 641)
 
 
 def get_bestiary_tab_buttons():
@@ -74,8 +82,8 @@ def get_bestiary_tab_buttons():
     ]
     btn_w, btn_h, gap = 200, 42, 16
     total_w = btn_w * len(tabs) + gap * (len(tabs) - 1)
-    start_x = WIDTH // 2 - total_w // 2
-    y = 95
+    start_x = BOOK_LIST.centerx - total_w // 2
+    y = 132
     return [
         {"rect": pygame.Rect(start_x + i * (btn_w + gap), y, btn_w, btn_h), "text": text, "tab": tab_key}
         for i, (text, tab_key) in enumerate(tabs)
@@ -196,8 +204,8 @@ def _layout_bestiary(tab, scroll=0):
     Возвращает (visible_headers, visible_items, total_content_h)."""
     sections = _build_bestiary_sections(tab)
     total_w = BESTIARY_COLS * BESTIARY_CELL_W + (BESTIARY_COLS - 1) * BESTIARY_GAP_X
-    start_x = (WIDTH - total_w) // 2
-    visible_bottom = HEIGHT - 85
+    start_x = BOOK_LIST.left
+    visible_bottom = BOOK_LIST.bottom
 
     visible_headers = []
     visible_items = []
@@ -217,7 +225,7 @@ def _layout_bestiary(tab, scroll=0):
             x = start_x + col * (BESTIARY_CELL_W + BESTIARY_GAP_X)
             y = BESTIARY_START_Y + cur_y + row * (BESTIARY_CELL_H + BESTIARY_GAP_Y) - scroll
             rect = pygame.Rect(x, y, BESTIARY_CELL_W, BESTIARY_CELL_H)
-            if rect.bottom >= BESTIARY_START_Y and rect.top <= visible_bottom:
+            if rect.colliderect(BOOK_LIST):
                 item_copy = dict(item)
                 item_copy["rect"] = rect
                 visible_items.append(item_copy)
@@ -230,13 +238,15 @@ def _layout_bestiary(tab, scroll=0):
 def get_bestiary_grid_items(tab, scroll=0):
     """Возвращает видимые карточки таблицы с их прямоугольниками."""
     _, visible_items, _ = _layout_bestiary(tab, scroll)
+    for item in visible_items:
+        item["rect"] = item["rect"].clip(BOOK_LIST)
     return visible_items, len(visible_items)
 
 
 def get_bestiary_max_scroll(tab):
     """Максимальный сдвиг прокрутки для вкладки Бестиария."""
     _, _, total_h = _layout_bestiary(tab, 0)
-    visible_h = (HEIGHT - 85) - BESTIARY_START_Y
+    visible_h = BOOK_LIST.height
     return max(0, total_h - visible_h)
 
 def _wrap_text(text, font, max_w):
@@ -328,49 +338,6 @@ def _format_bestiary_details(item):
 
 
 
-def _draw_bestiary_popup(screen, item):
-    """Рисует выплывающее окно с характеристиками прямо под выбранной карточкой."""
-    font_title = get_font(20, bold=True)
-    font_body = get_font(15)
-    font_hint = get_font(13)
-
-    card_rect = item["rect"]
-    lines_raw = _format_bestiary_details(item)
-    popup_w = 560
-    pad = 14
-    wrapped = []
-    for raw in lines_raw:
-        wrapped.extend(_wrap_text(raw, font_body, popup_w - pad * 2))
-
-    line_h = 22
-    popup_h = 46 + len(wrapped) * line_h + pad
-
-    px = card_rect.centerx - popup_w // 2
-    px = max(20, min(WIDTH - popup_w - 20, px))
-    py = card_rect.bottom + 8
-    if py + popup_h > HEIGHT - 75:
-        py = max(BESTIARY_START_Y, card_rect.top - popup_h - 8)
-
-    popup_rect = pygame.Rect(px, py, popup_w, popup_h)
-    shadow = popup_rect.move(4, 4)
-    pygame.draw.rect(screen, (8, 10, 16), shadow, border_radius=10)
-    pygame.draw.rect(screen, (22, 30, 42), popup_rect, border_radius=10)
-    pygame.draw.rect(screen, item["color"], popup_rect, 2, border_radius=10)
-
-    title_surf = font_title.render(item["name"], True, item["color"])
-    screen.blit(title_surf, (px + pad, py + 10))
-    close_surf = font_hint.render("[клик — закрыть]", True, COLOR_TEXT_DIM)
-    screen.blit(close_surf, (px + popup_w - close_surf.get_width() - pad, py + 14))
-
-    pygame.draw.line(screen, (60, 75, 95), (px + pad, py + 38), (px + popup_w - pad, py + 38))
-
-    ty = py + 44
-    for line in wrapped:
-        ls = font_body.render(line, True, COLOR_TEXT)
-        screen.blit(ls, (px + pad, ty))
-        ty += line_h
-
-    return popup_rect
 
 def _get_bestiary_lock_info(tab, key, save_data):
     """Возвращает (is_locked, reason_text) для элемента в Бестиарии."""
@@ -394,459 +361,220 @@ def _get_bestiary_lock_info(tab, key, save_data):
     return False, ""
 
 
+INK = (51, 30, 21)
+RUST = (126, 46, 26)
+BRASS = (148, 97, 50)
+PAGE_X = 1354
+
+
+def _inscribe(screen, line, x, y, size, color=INK, width=610, bold=False):
+    font = get_font(size, bold=bold)
+    while size > 13 and font.size(line)[0] > width:
+        size -= 1
+        font = get_font(size, bold=bold)
+    glyph = font.render(line, True, color)
+    screen.blit(glyph, glyph.get_rect(center=(x, y)))
+
+
+def _illustration(screen, item, pos, size, animate=False):
+    key, kind = item["key"], item["kind"]
+    if kind == "monster":
+        moving = animate and key in ANIMATED
+        frame = (pygame.time.get_ticks() // 185) % 4 if moving else 0
+        sprite = get_enemy_sprite(key, (size, size), "walk" if moving else "idle", frame, -1)
+    elif kind == "god":
+        sprite = emblem(key.removeprefix("god_"), size)
+    elif kind == "weather":
+        sprite = _weather_seal(key, size)
+    else:
+        sprite = get_tower_sprite(key, (size, size), 1)
+    if sprite:
+        screen.blit(sprite, sprite.get_rect(center=pos))
+
+
+@lru_cache(maxsize=12)
+def _weather_seal(key, size):
+    seal = pygame.Surface((200, 200), pygame.SRCALPHA)
+    pygame.draw.circle(seal, (35, 44, 58), (100, 100), 75)
+    pygame.draw.circle(seal, BRASS, (100, 100), 80, 3)
+    color = WEATHER_EVENTS[key.removeprefix("weather_")]["color"]
+    if key == "weather_blood_moon":
+        pygame.draw.circle(seal, color, (100, 100), 51)
+        pygame.draw.circle(seal, (35, 44, 58), (119, 87), 42)
+    elif key == "weather_storm":
+        pygame.draw.polygon(seal, color, [(107,39),(62,108),(94,108),(83,161),(140,88),(107,88)])
+    elif key == "weather_blizzard":
+        for i in range(6):
+            direction = pygame.Vector2(1, 0).rotate(60*i)
+            origin = pygame.Vector2(100, 100)
+            pygame.draw.line(seal, color, origin, origin+direction*56, 6)
+            for a in (-40, 40):
+                p = origin + direction*30
+                pygame.draw.line(seal, color, p, p+direction.rotate(a)*22, 5)
+    else:
+        for i in range(4):
+            x = 49 + (i%2)*18
+            pygame.draw.line(seal, color, (x, 65+i*24), (x+83, 65+i*24), 7)
+    return pygame.transform.smoothscale(seal, (size, size))
+
+
+def _entry_lock(item, save_data):
+    group = {"monster": "monsters", "rune": "runes", "recipe": "recipes"}.get(item["kind"])
+    return _get_bestiary_lock_info(group, item["key"], save_data)[1] if group else ""
+
+
+def _detail_rows(item):
+    data = item["data"]
+    if item["kind"] == "monster":
+        rows = [("Описание", data["description"])] if data.get("description") else []
+        for ability in data.get("abilities", []):
+            desc = get_ability_description(ability, data)
+            name, sep, body = desc.partition(": ")
+            rows.append((name, body) if sep else ("Особенность", desc))
+        return rows or [("Способности", "Обычный противник")]
+    rows = []
+    for line in _format_bestiary_details(item):
+        title, _, body = line.partition(": ")
+        if title != "По уровням":
+            rows.append((title, body))
+    return rows
+
+
+def _entry_page(screen, item, lock):
+    key, data = item["key"], item["data"]
+    monster = item["kind"] == "monster"
+    category = {"monster": "Босс" if key in BOSS_TYPES else "Противник",
+                "rune": "Руна", "recipe": "Рецепт", "weather": "Погода", "god": "Покровитель"}
+    _inscribe(screen, category[item["kind"]].upper(), PAGE_X, 101, 19, RUST, bold=True)
+    _inscribe(screen, item["name"].removeprefix("Руна: "), PAGE_X, 150, 40, INK, 565, True)
+    for radius in (141, 147):
+        pygame.draw.circle(screen, BRASS, (PAGE_X, 339), radius, 1)
+    for i in range(32):
+        v = pygame.Vector2(1, 0).rotate(i*11.25)
+        center = pygame.Vector2(PAGE_X, 339)
+        pygame.draw.aaline(screen, RUST, center+v*147, center+v*(158 if i%4 == 0 else 151))
+    _illustration(screen, item, (PAGE_X, 337), 267, True)
+    y = 520
+    if lock:
+        _inscribe(screen, "Закрыто   ·   "+lock, PAGE_X, y, 20, RUST, bold=True)
+        y += 38
+    if monster:
+        for i, (title, field) in enumerate((("Здоровье", "hp"), ("Скорость", "speed"), ("Награда", "reward"))):
+            x = PAGE_X + (i-1)*188
+            _inscribe(screen, title.upper(), x, y+5, 16, RUST, bold=True)
+            _inscribe(screen, str(data.get(field, 0)), x, y+36, 27, bold=True)
+        y += 77
+    rows = _detail_rows(item)
+    rune = item["kind"] == "rune"
+    bottom = 688 if rune else 890
+    for size in range(23, 15, -1):
+        font = get_font(size)
+        lines = [(title, _wrap_text(body, font, 562)) for title, body in rows]
+        if y + sum(37+len(parts)*(size+4) for _, parts in lines) <= bottom:
+            break
+    for title, parts in lines:
+        pygame.draw.polygon(screen, RUST, [(1045,y+11),(1053,y+2),(1061,y+11),(1053,y+20)])
+        screen.blit(get_font(19, bold=True).render(title.upper(), True, RUST), (1075,y))
+        y += 25
+        for line in parts:
+            screen.blit(font.render(line, True, INK), (1075,y))
+            y += size+4
+        y += 12
+    if rune:
+        columns = (1106, 1260, 1420, 1575)
+        for x, label in zip(columns, ("Уровень", "Урон", "Радиус", "Скорость")):
+            _inscribe(screen, label, x, 700, 19, RUST, bold=True)
+        pygame.draw.line(screen, BRASS, (1040, 717), (1660, 717))
+        for i, (level, stats) in enumerate(sorted(data.items())):
+            values = (level, stats.get("damage"), stats.get("range"), stats.get("attack_speed"))
+            for x, value in zip(columns, values):
+                _inscribe(screen, str(value) if value is not None else "—", x, 736+30*i, 21)
+
+
+def _wave_page(screen, counts):
+    _inscribe(screen, f"Состав волны   ·   {sum(counts.values())}", PAGE_X, 142, 33, bold=True)
+    _inscribe(screen, "ЛКМ добавляет врага, ПКМ убирает одного", PAGE_X, 195, 21, RUST)
+    for i, (key, count) in enumerate(counts.items()):
+        x, y = 1040 + (i//11)*317, 256 + i%11*55
+        name = ENEMY_TYPES.get(key, {}).get("name", key)
+        _inscribe(screen, name, x+116, y, 20, width=225)
+        _inscribe(screen, f"×{count}", x+262, y, 19, RUST, 58, True)
+
+
 def draw_bestiary_screen(screen, tab="monsters", selected_key=None, scroll=0,
                          wave_builder=False, custom_wave=None, save_data=None):
-    """Отрисовка экрана Бестиария. Возвращает (hovered_any, popup_rect)."""
-    screen.fill(COLOR_BG)
-    font_huge = get_font(36, bold=True)
-    font_mid = get_font(16, bold=True)
-    font_small = get_font(14)
-
-    title_text = "КОНСТРУКТОР ВОЛНЫ (ДЕБАГ)" if wave_builder else "БЕСТИАРИЙ"
-    title = font_huge.render(title_text, True, COLOR_HIGHLIGHT)
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, 38)))
-
-    mx, my = pygame.mouse.get_pos()
-    hovered_any = False
-    wave_counts = {}
-
+    book = get_sprite("bestiary-book.png", (WIDTH, HEIGHT))
+    if book:
+        screen.blit(book, (0, 0))
+    else:
+        screen.fill((236, 199, 144))
+    mouse = pygame.mouse.get_pos()
+    hovered = False
+    counts = Counter(custom_wave or [])
     if wave_builder:
-        custom_wave = custom_wave or []
-        for k in custom_wave:
-            wave_counts[k] = wave_counts.get(k, 0) + 1
+        tab = "monsters"
+        _wave_page(screen, counts)
+    _inscribe(screen, "Конструктор волны" if wave_builder else "БЕСТИАРИЙ",
+              BOOK_LIST.centerx, 93, 36, RUST, bold=True)
+    buttons = get_wave_builder_buttons() if wave_builder else get_bestiary_tab_buttons()+[get_bestiary_back_button()]
+    for btn in buttons:
+        rect = btn["rect"]
+        hot = rect.collidepoint(mouse)
+        hovered |= hot
+        active = btn.get("tab") == tab or btn.get("action") == "apply"
+        screen.blit(pygame.transform.smoothscale(_art(1 if active else 2, hot), rect.size), rect)
+        _label(screen, btn["text"], 19, rect.center, limit=rect.w-48)
 
-        if wave_counts:
-            summary_parts = [
-                f"{ENEMY_TYPES.get(k, {}).get('name', k)} ×{cnt}"
-                for k, cnt in wave_counts.items()
-            ]
-            summary = f"Состав ({len(custom_wave)}): " + ", ".join(summary_parts)
-        else:
-            summary = "ЛКМ по монстру — добавить в волну, ПКМ — убрать 1 шт."
+    headers, items, total = _layout_bestiary(tab, scroll)
+    preview = None
+    clip = screen.get_clip()
+    screen.set_clip(clip.clip(BOOK_LIST))
+    try:
+        for title, rect in headers:
+            _inscribe(screen, title, rect.centerx, rect.centery, 20, RUST, bold=True)
+        for item in items:
+            r = item["rect"]
+            hot = BOOK_LIST.collidepoint(mouse) and r.collidepoint(mouse)
+            if hot:
+                hovered = True
+                preview = item
+            selected = item["key"] == selected_key
+            if selected or hot:
+                pygame.draw.rect(screen, (243, 197, 129), r, border_radius=8)
+            pygame.draw.rect(screen, RUST if selected or hot else BRASS, r,
+                             3 if selected else 1, border_radius=8)
+            _illustration(screen, item, (r.centerx, r.y+44), 82, hot)
+            _inscribe(screen, item["name"].removeprefix("Руна: "), r.centerx, r.y+98,
+                      18, INK, r.w-10, True)
+            if wave_builder and item["key"] in counts:
+                _inscribe(screen, f'×{counts[item["key"]]}', r.right-30, r.y+19, 17, RUST, 54, True)
+            elif not wave_builder and _entry_lock(item, save_data):
+                pygame.draw.arc(screen, RUST, (r.x+15,r.y+10,14,20), 0, math.pi, 3)
+                pygame.draw.rect(screen, RUST, (r.x+12,r.y+19,20,15), border_radius=3)
+    finally:
+        screen.set_clip(clip)
+    if total > BOOK_LIST.h:
+        track = pygame.Rect(898, BOOK_LIST.top, 4, BOOK_LIST.h)
+        pygame.draw.rect(screen, BRASS, track)
+        thumb = round(track.h*track.h/total)
+        y = track.y + round((track.h-thumb)*scroll/(total-track.h))
+        pygame.draw.rect(screen, RUST, (894,y,12,thumb), border_radius=6)
+        _inscribe(screen, "Колесо мыши для прокрутки", BOOK_LIST.centerx, 876, 18)
+    if not wave_builder:
+        pinned = next((entry for _, group in _build_bestiary_sections(tab)
+                       for entry in group if entry["key"] == selected_key), None)
+        current = pinned or preview or next((entry for entry in items
+                                              if entry["rect"].centery >= BOOK_LIST.top), None)
+        if current:
+            _entry_page(screen, current, _entry_lock(current, save_data))
+        hint = "Повторный клик снимает выбор" if pinned else "Нажмите на карточку, чтобы закрепить запись"
+        _inscribe(screen, hint, PAGE_X, 908, 17, RUST, 520)
+    return hovered, None
 
-        sum_surf = font_mid.render(summary, True, COLOR_TEXT)
-        if sum_surf.get_width() > WIDTH - 120:
-            sum_surf = font_small.render(summary, True, COLOR_TEXT)
-        screen.blit(sum_surf, sum_surf.get_rect(center=(WIDTH // 2, 108)))
-    else:
-        for btn in get_bestiary_tab_buttons():
-            r = btn["rect"]
-            is_active = (btn["tab"] == tab)
-            is_hover = r.collidepoint((mx, my))
-            if is_hover:
-                hovered_any = True
-            bg = COLOR_BTN_HOVER if (is_active or is_hover) else COLOR_BTN_BG
-            border = COLOR_HIGHLIGHT if is_active else COLOR_BTN_BORDER
-            pygame.draw.rect(screen, bg, r, border_radius=8)
-            pygame.draw.rect(screen, border, r, 2, border_radius=8)
-            ts = font_mid.render(btn["text"], True, COLOR_HIGHLIGHT if is_active else COLOR_BTN_TEXT)
-            screen.blit(ts, ts.get_rect(center=r.center))
-
-    # Заголовки секций и таблица карточек
-    visible_headers, visible_items, _ = _layout_bestiary(tab, scroll)
-    sec_font = get_font(20, bold=True)
-    for sec_title, hrect in visible_headers:
-        stxt = sec_font.render(sec_title, True, COLOR_HIGHLIGHT)
-        screen.blit(stxt, (hrect.x, hrect.y + 4))
-        line_x = hrect.x + stxt.get_width() + 14
-        if line_x < hrect.right:
-            pygame.draw.line(screen, (65, 80, 100), (line_x, hrect.y + 16), (hrect.right, hrect.y + 16), 1)
-    selected_item = None
-    for item in visible_items:
-        r = item["rect"]
-        is_sel = (item["key"] == selected_key)
-        is_hover = r.collidepoint((mx, my))
-        if is_hover:
-            hovered_any = True
-        if is_sel:
-            selected_item = item
-
-        bg = COLOR_CARD_HOVER if (is_sel or is_hover) else COLOR_CARD_BG
-        border = COLOR_HIGHLIGHT if is_sel else item["color"]
-        pygame.draw.rect(screen, bg, r, border_radius=8)
-        pygame.draw.rect(screen, border, r, 2 if is_sel else 1, border_radius=8)
-
-        # Визуал слева
-        icon_center = (r.x + 48, r.centery)
-        if item["kind"] == "monster":
-            spr = get_enemy_sprite(item["key"], (68, 68), "idle", 0, -1)
-            if spr:
-                screen.blit(spr, spr.get_rect(center=icon_center))
-            else:
-                pygame.draw.circle(screen, item["color"], icon_center, 22)
-        elif item["kind"] in ("god", "weather"):
-            pygame.draw.circle(screen, (26, 34, 48), icon_center, 25)
-            pygame.draw.circle(screen, item["color"], icon_center, 25, 2)
-            emblem = "☀" if item["kind"] == "weather" else item["name"][0].upper()
-            emb_surf = get_font(22, bold=True).render(emblem, True, item["color"])
-            screen.blit(emb_surf, emb_surf.get_rect(center=icon_center))
-        else:
-            spr = get_tower_sprite(item["key"], (58, 66), 1)
-            if spr:
-                screen.blit(spr, spr.get_rect(center=icon_center))
-            else:
-                pygame.draw.circle(screen, item["color"], icon_center, 22)
-
-        # Краткая инфа справа от иконки
-        tx = r.x + 92
-        max_text_w = r.w - 100
-        name_s = font_mid.render(item["name"], True, item["color"])
-        if name_s.get_width() > max_text_w:
-            name_s = font_small.render(item["name"], True, item["color"])
-        screen.blit(name_s, (tx, r.y + 18))
-
-        if item["kind"] == "monster":
-            d = item["data"]
-            sub1 = f"HP: {d.get('hp', '?')}   Ск: {d.get('speed', '?')}"
-            sub2 = f"Награда: {d.get('reward', 0)}" + ("  ★ БОСС" if d.get("is_boss") else "")
-        elif item["kind"] == "rune":
-            st1 = item["data"].get(1, {})
-            dmg = st1.get("damage")
-            sub1 = f"Урон ур.1: {dmg}" if dmg is not None else "Аура поддержки"
-            sub2 = f"Радиус: {st1.get('range', 0)}"
-        elif item["kind"] == "god":
-            d = item["data"]
-            sub1 = f"+ {d.get('bonus_text', '')}"
-            sub2 = f"- {d.get('malus_text', '')}"
-        elif item["kind"] == "weather":
-            sub1 = f"Шанс: {int(round(WEATHER_CHANCE * 100))}% на волну"
-            sub2 = item["data"].get("desc", "")
-        else:
-            d = item["data"]
-            lbl = "Урон/с" if d.get("attack_mode") == "aura" else "Урон"
-            sub1 = f"{lbl}: {d.get('damage', 0)}"
-            sub2 = f"Радиус: {d.get('range', 0)}"
-
-        def _fit_sub(txt):
-            while font_small.size(txt)[0] > max_text_w and len(txt) > 4:
-                txt = txt[:-4] + "..."
-            return txt
-
-        screen.blit(font_small.render(_fit_sub(sub1), True, COLOR_TEXT), (tx, r.y + 48))
-        screen.blit(font_small.render(_fit_sub(sub2), True, COLOR_TEXT_DIM), (tx, r.y + 70))
-
-
-        # Счётчик добавленных в волну монстров прямо на карточке
-        if wave_builder and item["key"] in wave_counts:
-            cnt_txt = font_mid.render(f"×{wave_counts[item['key']]}", True, (120, 240, 140))
-            screen.blit(cnt_txt, (r.right - cnt_txt.get_width() - 10, r.y + 14))
-
-        # Замок поверх закрытого контента
-        lock_tab = "monsters" if item["kind"] == "monster" else ("runes" if item["kind"] == "rune" else "recipes")
-        is_locked, lock_reason = _get_bestiary_lock_info(lock_tab, item["key"], save_data)
-        if is_locked and not wave_builder:
-            lock_ov = pygame.Surface((r.width, r.height), pygame.SRCALPHA)
-            lock_ov.fill((10, 12, 18, 185))
-            screen.blit(lock_ov, r.topleft)
-            pygame.draw.rect(screen, (195, 95, 95), r, 2, border_radius=8)
-            lt1 = get_font(15, bold=True).render("🔒 ЗАБЛОКИРОВАНО", True, (255, 130, 130))
-            screen.blit(lt1, lt1.get_rect(center=(r.centerx, r.centery - 11)))
-            lt2 = get_font(13).render(lock_reason, True, (225, 205, 160))
-            screen.blit(lt2, lt2.get_rect(center=(r.centerx, r.centery + 12)))
-
-
-    if get_bestiary_max_scroll(tab) > 0:
-        hint = font_small.render("Колесо мыши — прокрутка списка", True, COLOR_TEXT_DIM)
-        screen.blit(hint, (WIDTH - hint.get_width() - 30, 110))
-
-    popup_rect = None
-    if selected_item is not None and not wave_builder:
-        popup_rect = _draw_bestiary_popup(screen, selected_item)
-
-    if wave_builder:
-        for btn in get_wave_builder_buttons():
-            r = btn["rect"]
-            is_hover = r.collidepoint((mx, my))
-            if is_hover:
-                hovered_any = True
-            bg = COLOR_BTN_HOVER if is_hover else COLOR_BTN_BG
-            border = (120, 220, 120) if btn["action"] == "apply" else COLOR_BTN_BORDER
-            pygame.draw.rect(screen, bg, r, border_radius=8)
-            pygame.draw.rect(screen, border, r, 2, border_radius=8)
-            btxt = get_font(20).render(btn["text"], True, COLOR_BTN_TEXT)
-            screen.blit(btxt, btxt.get_rect(center=r.center))
-    else:
-        back_btn = get_bestiary_back_button()
-        br = back_btn["rect"]
-        if br.collidepoint((mx, my)):
-            hovered_any = True
-            pygame.draw.rect(screen, COLOR_BTN_HOVER, br, border_radius=8)
-        else:
-            pygame.draw.rect(screen, COLOR_BTN_BG, br, border_radius=8)
-        pygame.draw.rect(screen, COLOR_BTN_BORDER, br, 2, border_radius=8)
-        btxt = get_font(22).render(back_btn["text"], True, COLOR_BTN_TEXT)
-        screen.blit(btxt, btxt.get_rect(center=br.center))
-
-    return hovered_any, popup_rect
-
-# ============================================================
-#  3. ЛАВКА
-# ============================================================
-def get_shop_upgrade_rects(num_upgrades):
-    cols = 2
-    card_w, card_h, gap_x, gap_y = 520, 92, 24, 16
-    total_w = cols * card_w + (cols - 1) * gap_x
-    start_x = WIDTH // 2 - total_w // 2
-    start_y = 140
-    rects = []
-    for i in range(num_upgrades):
-        row = i // cols
-        col = i % cols
-        rects.append(pygame.Rect(
-            start_x + col * (card_w + gap_x),
-            start_y + row * (card_h + gap_y),
-            card_w,
-            card_h,
-        ))
-    return rects
-
-def get_shop_back_button():
-    btn_w, btn_h = 160, 50
-    return {
-        "rect": pygame.Rect(WIDTH // 2 - btn_w // 2, HEIGHT - 80, btn_w, btn_h),
-        "text": "Назад",
-        "action": "back",
-    }
-
-
-def draw_shop_screen(screen, save_data, upgrades_list, get_price_func):
-    screen.fill(COLOR_BG)
-    font_huge = get_font(36, bold=True)
-    font_big = get_font(24)
-    font_card = get_font(18)
-    font_mid = get_font(16)
-
-    title = font_huge.render("ЛАВКА", True, COLOR_HIGHLIGHT)
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, 40)))
-
-    hint = font_card.render("ESC — назад в подготовку", True, COLOR_TEXT_DIM)
-    screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 80)))
-
-    silver_text = font_big.render(f"Серебро: {int(save_data['silver'])}", True, COLOR_HIGHLIGHT)
-    screen.blit(silver_text, silver_text.get_rect(topright=(WIDTH - 20, 30)))
-
-    rects = get_shop_upgrade_rects(len(upgrades_list))
-    mx, my = pygame.mouse.get_pos()
-    hovered = -1
-
-    for i, (ukey, rect) in enumerate(zip(upgrades_list, rects)):
-        upgrade = UPGRADES[ukey]
-        current_level = save_data["upgrades"].get(ukey, 0)
-        max_level = upgrade["max_level"]
-        price = get_price_func(save_data, ukey)
-        is_maxed = (price is None)
-        can_afford = (not is_maxed) and (save_data["silver"] >= price)
-        is_hover = rect.collidepoint(mx, my)
-        if is_hover:
-            hovered = i
-
-        if is_maxed:
-            bg_color = (42, 59, 52)
-        elif can_afford:
-            bg_color = COLOR_CARD_HOVER if is_hover else COLOR_CARD_BG
-        else:
-            bg_color = COLOR_UI_BG
-
-        pygame.draw.rect(screen, bg_color, rect, border_radius=8)
-        pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=8)
-
-        icon_center = (rect.x + 43, rect.centery)
-        pygame.draw.circle(screen, (29, 42, 48), icon_center, 22)
-        pygame.draw.circle(screen, COLOR_BTN_BORDER, icon_center, 22, 2)
-        icon_surf = font_big.render(upgrade["name"][0], True, COLOR_HIGHLIGHT)
-        screen.blit(icon_surf, icon_surf.get_rect(center=icon_center))
-
-        screen.blit(font_big.render(upgrade["name"], True, COLOR_TEXT), (rect.x + 80, rect.y + 12))
-        screen.blit(font_card.render(upgrade["desc"], True, COLOR_TEXT_DIM), (rect.x + 80, rect.y + 45))
-
-        level_surf = font_mid.render(f"{current_level}/{max_level}", True, COLOR_TEXT)
-        screen.blit(level_surf, level_surf.get_rect(midright=(rect.right - 160, rect.centery)))
-
-        if is_maxed:
-            price_text, price_color = "MAX", (120, 220, 120)
-        else:
-            price_text = f"{price}"
-            price_color = (255, 220, 100) if can_afford else (180, 80, 80)
-
-        price_surf = font_big.render(price_text, True, price_color)
-        screen.blit(price_surf, price_surf.get_rect(midright=(rect.right - 20, rect.centery)))
-
-    from game.progression.unlocks import UNLOCKABLE_MONSTERS, is_monster_unlocked
-
-    m_title = get_font(22, bold=True).render("Открытие новых врагов в забегах:", True, COLOR_HIGHLIGHT)
-    screen.blit(m_title, m_title.get_rect(center=(WIDTH // 2, 595)))
-
-    for idx, (mkey, mrect) in enumerate(get_shop_monster_rects()):
-        cfg = UNLOCKABLE_MONSTERS[mkey]
-        mname = ENEMY_TYPES.get(mkey, {}).get("name", mkey)
-        unlocked = is_monster_unlocked(save_data, mkey)
-        can_buy = (not unlocked) and save_data.get("silver", 0) >= cfg["price"]
-        is_hov = mrect.collidepoint((mx, my)) and can_buy
-        if is_hov:
-            hovered = 100 + idx
-
-        bg = (34, 58, 44) if unlocked else (COLOR_BTN_HOVER if is_hov else COLOR_BTN_BG)
-        border = (120, 230, 140) if unlocked else (COLOR_HIGHLIGHT if is_hov else COLOR_BTN_BORDER)
-        pygame.draw.rect(screen, bg, mrect, border_radius=8)
-        pygame.draw.rect(screen, border, mrect, 2, border_radius=8)
-
-        header = f"{mname} — ОТКРЫТО" if unlocked else f"{mname} — Открыть ({cfg['price']} серебра)"
-        screen.blit(get_font(18, bold=True).render(header, True, (180, 255, 190) if unlocked else COLOR_TEXT), (mrect.x + 16, mrect.y + 12))
-        screen.blit(get_font(14).render(cfg["hint"], True, COLOR_TEXT_DIM), (mrect.x + 16, mrect.y + 44))
-
-    back_btn = get_shop_back_button()
-    back_rect = back_btn["rect"]
-    if back_rect.collidepoint(mx, my):
-        pygame.draw.rect(screen, COLOR_BTN_HOVER, back_rect, border_radius=8)
-    else:
-        pygame.draw.rect(screen, COLOR_BTN_BG, back_rect, border_radius=8)
-    pygame.draw.rect(screen, COLOR_BTN_BORDER, back_rect, 2, border_radius=8)
-    back_txt = font_big.render(back_btn["text"], True, COLOR_BTN_TEXT)
-    screen.blit(back_txt, back_txt.get_rect(center=back_rect.center))
-
-    return hovered
-
-
-def get_shop_monster_rects():
-    from game.progression.unlocks import UNLOCKABLE_MONSTERS
-    cols = 2
-    card_w, card_h, gap_x, gap_y = 520, 76, 24, 14
-    total_w = cols * card_w + (cols - 1) * gap_x
-    start_x = WIDTH // 2 - total_w // 2
-    start_y = 625
-    rects = []
-    for i, mkey in enumerate(UNLOCKABLE_MONSTERS.keys()):
-        r, c = i // cols, i % cols
-        rects.append((mkey, pygame.Rect(start_x + c * (card_w + gap_x), start_y + r * (card_h + gap_y), card_w, card_h)))
-    return rects
 
 # ============================================================
 #  4. НАСТРОЙКИ
 # ============================================================
-DROPDOWN_VISIBLE = 6
-
-
-def get_settings_sliders():
-    slider_w, track_h = 400, 12
-    start_x = WIDTH // 2 - slider_w // 2
-    y_music = HEIGHT // 2 - 190
-    return [
-        {"rect": pygame.Rect(start_x, y_music, slider_w, track_h), "action": "music"},
-        {"rect": pygame.Rect(start_x, y_music + 70, slider_w, track_h), "action": "sfx"},
-    ]
-
-
-def get_settings_buttons(resolution_name="1920x1080"):
-    btn_w, btn_h, gap = 320, 60, 20
-    start_y = HEIGHT // 2 - 30
-    start_x = WIDTH // 2 - btn_w // 2
-    return [
-        {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h),
-         "text": f"Разрешение: {resolution_name}", "action": "resolution"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h),
-         "text": "Полный экран: ВЫКЛ", "action": "fullscreen"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h),
-         "text": "Назад", "action": "back"},
-    ]
-
-
-def get_resolution_items(labels, scroll=0):
-    res_btn = get_settings_buttons()[0]["rect"]
-    item_h, step = 44, 4
-    visible_bottom = HEIGHT - 10
-    items = []
-    for i, lab in enumerate(labels):
-        y = res_btn.bottom + 4 + (i - scroll) * (item_h + step)
-        if y + item_h > visible_bottom:
-            break
-        if y < res_btn.bottom:
-            continue
-        items.append({"rect": pygame.Rect(res_btn.x, y, res_btn.w, item_h), "label": lab, "idx": i})
-    return items
-
-
-def draw_slider(screen, slider, value):
-    font_mid = get_font(16)
-    rect = slider["rect"]
-    pygame.draw.rect(screen, (40, 40, 55), rect, border_radius=6)
-    fill_w = int(rect.w * value)
-    if fill_w > 0:
-        pygame.draw.rect(screen, (120, 180, 120), (rect.x, rect.y, fill_w, rect.h), border_radius=6)
-    pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=6)
-
-    handle_x = rect.x + int(rect.w * value)
-    pygame.draw.circle(screen, (255, 220, 100), (handle_x, rect.centery), 13)
-    pygame.draw.circle(screen, (80, 80, 90), (handle_x, rect.centery), 13, 2)
-
-    label = "Музыка" if slider["action"] == "music" else "Звуки"
-    label_surf = font_mid.render(label, True, COLOR_TEXT)
-    screen.blit(label_surf, label_surf.get_rect(midbottom=(rect.centerx, rect.y - 6)))
-    pct_surf = font_mid.render(f"{int(value * 100)}%", True, COLOR_TEXT_DIM)
-    screen.blit(pct_surf, pct_surf.get_rect(midleft=(rect.right + 15, rect.centery)))
-
-
-def draw_settings_screen(screen, fullscreen, music_vol, sfx_vol,
-                         dropdown_open=False, res_labels=None, res_idx=1,
-                         resolution_name="1920x1080", dropdown_scroll=0):
-    if res_labels is None:
-        res_labels = ["1280x720", "1600x900", "1920x1080", "2560x1440"]
-    screen.fill(COLOR_BG)
-    font_huge = get_font(36, bold=True)
-    font_big = get_font(24)
-    font_mid = get_font(16)
-    font_small = get_font(13)
-
-    title = font_huge.render("НАСТРОЙКИ", True, COLOR_HIGHLIGHT)
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, 80)))
-    hint = font_small.render("Тяни ползунок мышью или кликай по дорожке", True, COLOR_TEXT_DIM)
-    screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 120)))
-
-    for slider in get_settings_sliders():
-        value = music_vol if slider["action"] == "music" else sfx_vol
-        draw_slider(screen, slider, value)
-
-    mx, my = pygame.mouse.get_pos()
-    hovered = -1
-
-    for i, btn in enumerate(get_settings_buttons(resolution_name)):
-        rect = btn["rect"]
-        is_hover = rect.collidepoint(mx, my)
-        txt = f"Полный экран: {'ВКЛ' if fullscreen else 'ВЫКЛ'}" if btn["action"] == "fullscreen" else btn["text"]
-
-        if is_hover:
-            hovered = i
-            pygame.draw.rect(screen, COLOR_BTN_HOVER, rect, border_radius=10)
-        else:
-            pygame.draw.rect(screen, COLOR_BTN_BG, rect, border_radius=10)
-        pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 3, border_radius=10)
-
-        txt_surf = font_big.render(txt, True, COLOR_BTN_TEXT)
-        screen.blit(txt_surf, txt_surf.get_rect(center=rect.center))
-
-    if dropdown_open:
-        items = get_resolution_items(res_labels, dropdown_scroll)
-        for item in items:
-            r = item["rect"]
-            is_cur = item["idx"] == res_idx
-            is_hover = r.collidepoint(mx, my)
-            bg = COLOR_BTN_HOVER if is_hover else ((60, 95, 70) if is_cur else COLOR_BTN_BG)
-            pygame.draw.rect(screen, bg, r, border_radius=8)
-            pygame.draw.rect(screen, COLOR_BTN_BORDER, r, 2, border_radius=8)
-            mark = "✓ " if is_cur else ""
-            surf = font_mid.render(f"{mark}{item['label']}", True, COLOR_BTN_TEXT)
-            screen.blit(surf, surf.get_rect(midleft=(r.x + 20, r.centery)))
-
-        if len(res_labels) > DROPDOWN_VISIBLE and items:
-            top = items[0]["rect"].y
-            bottom = items[-1]["rect"].bottom
-            track = pygame.Rect(items[0]["rect"].right + 6, top, 6, bottom - top)
-            pygame.draw.rect(screen, (40, 40, 55), track, border_radius=3)
-            max_scroll = max(1, len(res_labels) - DROPDOWN_VISIBLE)
-            bar_h = max(24, int(track.h * DROPDOWN_VISIBLE / len(res_labels)))
-            bar_y = track.y + int((dropdown_scroll / max_scroll) * (track.h - bar_h))
-            pygame.draw.rect(screen, (150, 150, 180), (track.x, bar_y, track.w, bar_h), border_radius=3)
-
-    return hovered
 # ============================================================
 #  ЭКРАН СЕТЕВОГО ЛОББИ (3 ДЕЙСТВИЯ: СОЗДАТЬ / СПИСОК / НАПРЯМУЮ)
 # ============================================================

@@ -518,7 +518,7 @@ def update_logic(gs=None):
         state.tavern_flash = max(0.0, state.tavern_flash - 0.05)
 
     if state.tavern_hp <= 0:
-        meta.reward_after_run(state, save_data, won=False)
+        state.run_silver = meta.reward_after_run(state, save_data, won=False)
         evaluate_achievements(save_data, state)
         state.game_mode = MODE_LOSE
         sound.play("lose", pygame.time.get_ticks())
@@ -530,7 +530,7 @@ def update_logic(gs=None):
         state.unlocked_recipes = get_unlocked_recipes_set(save_data)
 
         if not is_endless_mode() and state.wave_number >= MAX_WAVES:
-            meta.reward_after_run(state, save_data, won=True)
+            state.run_silver = meta.reward_after_run(state, save_data, won=True)
             evaluate_achievements(save_data, state)
             state.game_mode = MODE_WIN
             sound.play("win", pygame.time.get_ticks())
@@ -589,9 +589,14 @@ def any_hover_interactive():
     mxh, myh = pygame.mouse.get_pos()
     mode = state.game_mode
     checks = []
+    if mode == MODE_CARD_SELECT:
+        return (any(ui.get_card_rect(i).collidepoint(mxh, myh) for i in range(len(state.active_cards)))
+                or any(b["rect"].collidepoint(mxh, myh) for b in ui.get_hud_buttons()))
     if mode in (MODE_PLAYING, MODE_RECIPES):
         checks.append([b["rect"] for b in ui.get_hud_buttons()])
         total_hand = len(state.hand_runes)
+        if not state.reroll_used and 0 <= state.selected_rune_index < total_hand:
+            checks.append([ui.get_reroll_button_rect()])
         checks.append([ui.get_hand_rect(i, total_hand) for i in range(total_hand)])
         if FIELD_X <= mxh < FIELD_X + FIELD_W and FIELD_Y <= myh < FIELD_Y + FIELD_H:
             if ((mxh - FIELD_X) // CELL, (myh - FIELD_Y) // CELL) in state.placed_runes:
@@ -643,7 +648,7 @@ while running:
                 sound.play("click", pygame.time.get_ticks())
             if handle_click(event, state, APP_CONTEXT) == "quit":
                 running = False
-        elif event.type == pygame.MOUSEMOTION and state.volume_drag:
+        elif event.type == pygame.MOUSEMOTION and state.volume_drag and state.game_mode == MODE_SETTINGS:
             for slider in menu_screens.get_settings_sliders():
                 if slider["action"] == state.volume_drag:
                     set_volume_from_mouse(slider, event.pos[0], sound, save_data)
@@ -665,7 +670,6 @@ while running:
             elif state.game_mode == MODE_BESTIARY:
                 max_scroll = menu_screens.get_bestiary_max_scroll(state.bestiary_tab)
                 state.bestiary_scroll = max(0, min(state.bestiary_scroll - event.y * 45, max_scroll))
-                state.bestiary_selected = None
             elif state.game_mode == MODE_ACHIEVEMENTS:
                 state.achievements_scroll = max(0, min(state.achievements_scroll - event.y * 45, 220))
             elif state.game_mode == MODE_SETTINGS and state.resolution_open:
@@ -743,6 +747,17 @@ while running:
 
     # --- Отрисовка кадра ---
     menu_transition.begin(screen, state.game_mode == MODE_PREPARE, pygame.time.get_ticks())
+    if state.game_mode in (MODE_WIN, MODE_LOSE):
+        client = state.mp_enabled and state.mp_role == "client"
+        sources = state.remote_top_sources if client else get_aggregated_stats(state)[0]
+        state.hovered_end_button = ui.draw_end_screen(
+            screen, state.game_mode == MODE_WIN, state.wave_number, MAX_WAVES,
+            state.tavern_hp, state.max_tavern_hp, sources, state.total_damage,
+            reward=state.run_silver, wave_in_progress=state.wave_in_progress,
+            endless=is_endless_mode(), client=client)
+        ui.set_hand_cursor(state.hovered_end_button >= 0)
+        end_frame()
+        continue
     if state.game_mode == MODE_PREPARE:
         best_endless = save_data.get("stats", {}).get("best_endless_wave", 0)
         state.hovered_prepare = menu_screens.draw_prepare_screen(
@@ -801,6 +816,8 @@ while running:
             recipe_stats=state.recipe_stats,
             can_merge=bool(get_merge_cells(state.placed_runes, state.info_cell)),
         )
+    else:
+        ui.draw_build_help(screen, viewed_state.tavern_hp, viewed_state.max_tavern_hp)
 
     if state.choice_panel_open:
         state.hovered_choice = ui.draw_tower_choice_panel(
@@ -863,7 +880,7 @@ while running:
 
     if mode == MODE_SHOP:
         state.hovered_shop = menu_screens.draw_shop_screen(
-            screen, save_data, state.shop_upgrades, save.get_upgrade_price
+            screen, save_data, state.shop_upgrades, save.get_upgrade_price, state.shop_purchase
         )
         ui.set_hand_cursor(state.hovered_shop >= 0)
         end_frame()
@@ -890,6 +907,7 @@ while running:
             dropdown_scroll=state.resolution_scroll,
             res_idx=save_data["settings"].get("resolution", 1),
             resolution_name=RESOLUTIONS[save_data["settings"].get("resolution", 1)][0],
+            from_pause=state.settings_from == "pause",
         )
         ui.set_hand_cursor(state.hovered_settings >= 0)
         end_frame()
@@ -910,18 +928,6 @@ while running:
         ui.draw_recipes_overlay(
             screen, state.hand_runes, state.placed_runes, get_recipe_cells,
             state.recipe_book_selected, state.recipe_book_scroll
-        )
-    elif mode == MODE_WIN:
-        state.hovered_end_button = ui.draw_end_screen(
-            screen, True, state.wave_number, MAX_WAVES,
-            state.tavern_hp, state.max_tavern_hp,
-            agg_sources, agg_total
-        )
-    elif mode == MODE_LOSE:
-        state.hovered_end_button = ui.draw_end_screen(
-            screen, False, state.wave_number, MAX_WAVES,
-            state.tavern_hp, state.max_tavern_hp,
-            agg_sources, agg_total
         )
     if state.mp_enabled and state.mp_disconnected_pause:
         ov = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)

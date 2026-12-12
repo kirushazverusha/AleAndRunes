@@ -7,6 +7,11 @@ from functools import lru_cache
 import random
 import pygame
 from ui.patron_fx import draw_odin_range
+from ui.combat_menu import draw_build_help, draw_cards, get_card_rect, trim
+from ui.tavern_menu import GOLD, IVORY, _label
+from ui.atmosphere import _place, _haze
+from ui.menu_panels import draw_pause_menu, get_menu_buttons
+from ui.run_results import draw_end_screen, get_end_buttons
 
 from game.core.config import (
     WIDTH, HEIGHT,
@@ -419,17 +424,17 @@ def draw_stats_panel(screen, sources, total_damage):
     panel_x = STATS_X
     panel_y = STATS_Y
 
-    screen.blit(_iron_plate((STATS_W, STATS_H)), (panel_x, panel_y))
+    screen.blit(trim((STATS_W, STATS_H)), (panel_x, panel_y))
 
-    title = font_big.render("Статистика урона", True, COLOR_TEXT)
-    screen.blit(title, title.get_rect(center=(panel_x + STATS_W // 2, panel_y + 20)))
-    pygame.draw.line(screen, (60, 60, 80),
-                     (panel_x + 10, panel_y + 40),
-                     (panel_x + STATS_W - 10, panel_y + 40))
+    cx = panel_x + STATS_W // 2
+    _label(screen, "СТАТИСТИКА УРОНА", 19, (cx, panel_y + 34), GOLD)
+    pygame.draw.line(screen, (138, 108, 69), (cx-110, panel_y+53), (cx+110, panel_y+53))
+    if not sources:
+        _label(screen, "Пока нет урона", 18, (cx, panel_y + 218), COLOR_TEXT_DIM)
 
     max_dmg = max(1, max((s[1] for s in sources), default=0))
-    y = panel_y + 55
-    row_h = 50
+    y = panel_y + 65
+    row_h = 39
     for name, dmg, color in sources[:8]:
         dmg_txt = f"{int(dmg):,}".replace(",", " ")
         dsurf = font_mid.render(dmg_txt, True, _IVORY)
@@ -484,13 +489,8 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
               tower_placed, wave_in_progress, wave_number=0, tower_count=0,
               reroll_used=False, max_towers=16):
     """Вертикальная панель руки слева."""
-    pygame.draw.rect(screen, COLOR_UI_BG, (HAND_X, HAND_Y, HAND_W, HAND_H))
-    pygame.draw.line(screen, COLOR_GRID, (HAND_W - 1, HAND_Y),
-                     (HAND_W - 1, HAND_Y + HAND_H), 2)
-
-    screen.blit(font_small.render("Рука", True, COLOR_TEXT), (HAND_X + 10, HAND_Y + 6))
-    screen.blit(font_small.render("ЛКМ — выбрать", True, COLOR_TEXT_DIM),
-                (HAND_X + 10, HAND_Y + 24))
+    screen.blit(trim((HAND_W, HAND_H)), (HAND_X, HAND_Y))
+    _label(screen, "РУНЫ", 18, (HAND_X + HAND_W//2, HAND_Y + 28), GOLD)
 
     total = len(hand_runes)
     slot_h, _ = _hand_slot_metrics(total)
@@ -501,11 +501,11 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
         color = RUNE_COLORS[rune["type"]]
 
         selected = i == selected_index
-        screen.blit(_iron_plate(slot.size, selected, slot.collidepoint(pygame.mouse.get_pos())), slot)
-        if selected:
-            pygame.draw.polygon(screen, _RIME, [(slot.left+5, slot.centery-6),
-                                                (slot.left+11, slot.centery),
-                                                (slot.left+5, slot.centery+6)])
+        hot = slot.collidepoint(pygame.mouse.get_pos())
+        screen.blit(trim(slot.size), slot)
+        _place(screen, _haze(slot.size, color, 145 if selected else 75), *slot.center)
+        if selected or hot:
+            pygame.draw.rect(screen, _RIME if selected else GOLD, slot, 2, border_radius=5)
 
         spr = get_tower_sprite(rune["type"], (icon_sz, icon_sz), rune["level"])
         icon_cy = slot.y + (slot_h - 18) // 2 + 2
@@ -516,8 +516,12 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
             pygame.draw.circle(screen, color, (slot.centerx, icon_cy), r)
             pygame.draw.circle(screen, (255, 255, 255), (slot.centerx, icon_cy), r, 2)
 
-        name = font_small.render(f"{rune['type']} {rune['level']}", True, COLOR_TEXT)
-        screen.blit(name, name.get_rect(center=(slot.centerx, slot.bottom - 11)))
+        x, y = slot.right - 20, slot.top + 19
+        gem = [(x,y-13), (x+12,y), (x,y+13), (x-12,y)]
+        pygame.draw.polygon(screen, (17,24,28), gem)
+        pygame.draw.polygon(screen, GOLD, gem, 1)
+        _label(screen, str(rune["level"]), 14, (x,y), GOLD)
+        _label(screen, rune["type"], 15, (slot.centerx, slot.bottom-16), IVORY, 96)
 
     # Кнопка перековки выбранной руны (1 раз за волну)
     rrect = get_reroll_button_rect()
@@ -530,7 +534,7 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
     screen.blit(r_surf, r_surf.get_rect(center=rrect.center))
 
     # Статус башен и стен — в самом низу панели
-    status_y = HAND_Y + HAND_H - 84
+    status_y = HAND_Y + HAND_H - 88
     tower_status = "1/1" if tower_placed else "0/1"
     tower_label = "До старта:" if wave_number == 0 else "За волну:"
     screen.blit(font_small.render(f"{tower_label} {tower_status}", True, COLOR_TEXT),
@@ -547,7 +551,7 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
         hint = font_small.render("Жми «Старт»!", True, (150, 255, 150))
     else:
         hint = font_small.render("ПКМ — стена", True, COLOR_TEXT)
-    screen.blit(hint, (HAND_X + 10, status_y + 57))
+    screen.blit(hint, hint.get_rect(midtop=(HAND_X + HAND_W//2, status_y + 55)))
 
 # ============================================================
 #  ПАНЕЛЬ ВЫБОРА БАШНИ
@@ -617,130 +621,6 @@ def draw_tower_choice_panel(screen, available_recipes, rune_summary):
 
     hint = font_small.render("Клик — создать башню. ESC — отмена.", True, COLOR_TEXT)
     screen.blit(hint, hint.get_rect(center=(UI_X + UI_W // 2, panel_y + UI_HEIGHT - 12)))
-    return hovered
-
-
-# ============================================================
-#  КАРТОЧКИ БОНУСОВ
-# ============================================================
-def get_card_rect(index):
-    return pygame.Rect((WIDTH - 580) // 2 + index * 200,
-                       HEIGHT // 2 - 100, 180, 260)
-
-
-def draw_cards(screen, active_cards):
-    """3 карточки бонусов."""
-    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-    overlay.fill(COLOR_OVERLAY)
-    screen.blit(overlay, (0, 0))
-
-    title = font_big.render("Выбери дар богов", True, COLOR_HIGHLIGHT)
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 180)))
-
-    mx, my = pygame.mouse.get_pos()
-    hovered = -1
-
-    for i, card in enumerate(active_cards):
-        name, desc, func, ctype, amount = card[:5]
-        rarity = card[5] if len(card) >= 6 else "common"
-        is_rare = (rarity == "rare")
-
-        rect = get_card_rect(i)
-        x, y, card_w = rect.x, rect.y, rect.w
-
-        bg_col = (52, 38, 68) if is_rare else COLOR_CARD_BG
-        hover_col = (72, 52, 92) if is_rare else COLOR_CARD_HOVER
-        border_col = (245, 195, 75) if is_rare else COLOR_CARD_BORDER
-        title_col = (255, 225, 110) if is_rare else COLOR_HIGHLIGHT
-
-        if rect.collidepoint(mx, my):
-            hovered = i
-            pygame.draw.rect(screen, hover_col, rect, border_radius=10)
-        else:
-            pygame.draw.rect(screen, bg_col, rect, border_radius=10)
-        pygame.draw.rect(screen, COLOR_HIGHLIGHT if rect.collidepoint(mx, my)
-                         else border_col, rect, 3, border_radius=10)
-        pygame.draw.rect(screen, border_col if is_rare else COLOR_BTN_BORDER,
-                         rect.inflate(-12, -12), 1, border_radius=6)
-        pygame.draw.line(screen, border_col if is_rare else COLOR_BTN_BORDER,
-                         (x + 20, y + 78), (x + card_w - 20, y + 78), 1)
-
-        ns = font_card.render(name, True, title_col)
-        if ns.get_width() > card_w - 16:
-            ns = font_small.render(name, True, title_col)
-        screen.blit(ns, ns.get_rect(center=(x + card_w // 2, y + 28)))
-
-        if is_rare:
-            rs = font_small.render("★ РЕДКИЙ ДАР", True, (245, 195, 75))
-            screen.blit(rs, rs.get_rect(center=(x + card_w // 2, y + 48)))
-
-        type_text = "Навсегда" if ctype == "permanent" else "Сейчас"
-        ts = font_small.render(type_text, True, COLOR_TEXT_DIM)
-        screen.blit(ts, ts.get_rect(center=(x + card_w // 2, y + 66 if is_rare else y + 60)))
-
-        words = desc.split()
-        lines, line = [], ""
-        for w in words:
-            test = line + " " + w if line else w
-            if font_mid.size(test)[0] < card_w - 20:
-                line = test
-            else:
-                lines.append(line)
-                line = w
-        if line:
-            lines.append(line)
-
-        for j, ln in enumerate(lines):
-            ls = font_mid.render(ln, True, COLOR_TEXT)
-            screen.blit(ls, ls.get_rect(center=(x + card_w // 2, y + 110 + j * 22)))
-
-    hint = font_small.render("Клик по карточке — выбрать", True, COLOR_TEXT)
-    screen.blit(hint, hint.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 200)))
-    return hovered
-
-
-# ============================================================
-#  МЕНЮ-ПАУЗА
-# ============================================================
-def get_menu_buttons():
-    btn_w, btn_h, gap = 220, 50, 15
-    total_h = btn_h * 5 + gap * 4   # пять кнопок — у каждой своя строка
-    start_y = HEIGHT // 2 - total_h // 2 + 20
-    start_x = WIDTH // 2 - btn_w // 2
-    return [
-        {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h), "text": "Продолжить", "action": "resume"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h), "text": "Заново", "action": "restart"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h), "text": "Настройки", "action": "settings"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 3, btn_w, btn_h), "text": "Главное меню", "action": "main_menu"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 4, btn_w, btn_h), "text": "Выход", "action": "quit"},
-    ]
-
-
-def draw_pause_menu(screen):
-    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 200))
-    screen.blit(overlay, (0, 0))
-
-    frame = pygame.Rect(WIDTH // 2 - 150, HEIGHT // 2 - 220, 300, 410)
-    pygame.draw.rect(screen, COLOR_UI_BG, frame, border_radius=8)
-    pygame.draw.rect(screen, COLOR_BTN_BORDER, frame, 2, border_radius=8)
-
-    title = font_huge.render("ПАУЗА", True, COLOR_HIGHLIGHT)
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 190)))
-
-    mx, my = pygame.mouse.get_pos()
-    hovered = -1
-    for i, btn in enumerate(get_menu_buttons()):
-        rect = btn["rect"]
-        is_hover = rect.collidepoint(mx, my)
-        if is_hover:
-            hovered = i
-            pygame.draw.rect(screen, COLOR_BTN_HOVER, rect, border_radius=8)
-        else:
-            pygame.draw.rect(screen, COLOR_BTN_BG, rect, border_radius=8)
-        pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=8)
-        txt = font_mid.render(btn["text"], True, COLOR_BTN_TEXT)
-        screen.blit(txt, txt.get_rect(center=rect.center))
     return hovered
 
 
@@ -994,104 +874,6 @@ def draw_recipe_tooltip(screen, rkey, mx, my):
 # ============================================================
 #  ЭКРАН ПОБЕДЫ/ПОРАЖЕНИЯ
 # ============================================================
-def get_end_buttons():
-    btn_w, btn_h, gap = 180, 50, 20
-    start_y = HEIGHT - 100
-    start_x = WIDTH // 2 - btn_w - gap // 2
-    return [
-        {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h), "text": "В меню", "action": "restart"},
-        {"rect": pygame.Rect(start_x + btn_w + gap, start_y, btn_w, btn_h), "text": "Выход", "action": "quit"},
-    ]
-
-@lru_cache(maxsize=2)
-def _end_overlay(show_ruins):
-    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 220))
-    if show_ruins:
-        center = FIELD_X + round(.88 * FIELD_W), FIELD_Y + round(.81 * FIELD_H)
-        for r in range(300, 0, -3):
-            alpha = 220 - round(185 * (1 - (r / 300)**2)**2)
-            pygame.draw.circle(overlay, (0, 0, 0, alpha), center, r)
-    return overlay
-
-
-def draw_end_screen(screen, win, wave_number, max_waves, tavern_hp, max_tavern_hp,
-                    sources, total_damage):
-    overlay = _end_overlay(not win and tavern_hp <= 0)
-    screen.blit(overlay, (0, 0))
-
-    if win:
-        title = font_huge.render("ПОБЕДА!", True, (255, 220, 100))
-        sub = font_mid.render("Таверна выстояла. Сколь!", True, COLOR_TEXT)
-    else:
-        title = font_huge.render("ПОРАЖЕНИЕ", True, (220, 80, 80))
-        sub = font_mid.render("Таверна пала. Твари прорвались.", True, COLOR_TEXT)
-
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, 80)))
-    screen.blit(sub, sub.get_rect(center=(WIDTH // 2, 130)))
-
-    stat1 = font_mid.render(f"Волн пройдено: {wave_number} / {max_waves}", True, COLOR_TEXT)
-    screen.blit(stat1, stat1.get_rect(center=(WIDTH // 2, 180)))
-    stat2 = font_mid.render(f"HP таверны: {tavern_hp} / {max_tavern_hp}", True, COLOR_TEXT)
-    screen.blit(stat2, stat2.get_rect(center=(WIDTH // 2, 210)))
-    if not win:
-        breach = font_mid.render(f"Таверна пала на волне: {wave_number}",
-                                 True, (230, 120, 120))
-        screen.blit(breach, breach.get_rect(center=(WIDTH // 2, 245)))
-    panel_w, panel_h = 460, 250
-    panel_x = WIDTH // 2 - panel_w // 2
-    panel_y = 290
-    pygame.draw.rect(screen, (25, 25, 40),
-                     (panel_x, panel_y, panel_w, panel_h), border_radius=10)
-    pygame.draw.rect(screen, (90, 90, 120),
-                     (panel_x, panel_y, panel_w, panel_h), 2, border_radius=10)
-
-    head = font_mid.render("Топ-3 башни по урону", True, (255, 220, 100))
-    screen.blit(head, head.get_rect(center=(WIDTH // 2, panel_y + 22)))
-
-    if not sources:
-        empty = font_small.render("Урона не нанесено", True, COLOR_TEXT_DIM)
-        screen.blit(empty, empty.get_rect(center=(WIDTH // 2, panel_y + 60)))
-    else:
-        top = sources[:3]
-        max_dmg = top[0][1] if top else 1
-        row_y = panel_y + 55
-        for i, (name, dmg, color) in enumerate(top):
-            screen.blit(font_small.render(f"{i + 1}. {name}", True, color),
-                        (panel_x + 25, row_y))
-            dmg_txt = f"{int(dmg):,}".replace(",", " ")
-            ds = font_small.render(dmg_txt, True, (255, 220, 100))
-            screen.blit(ds, ds.get_rect(topright=(panel_x + panel_w - 25, row_y)))
-            bar_x = panel_x + 25
-            bar_y = row_y + 18
-            bar_w = panel_w - 50
-            pygame.draw.rect(screen, (50, 50, 65), (bar_x, bar_y, bar_w, 10),
-                             border_radius=3)
-            if max_dmg > 0:
-                pygame.draw.rect(screen, color,
-                                 (bar_x, bar_y, int(bar_w * dmg / max_dmg), 10),
-                                 border_radius=3)
-            row_y += 45
-
-    tl = font_mid.render(f"Всего урона: {int(total_damage):,}".replace(",", " "),
-                         True, COLOR_TEXT)
-    screen.blit(tl, tl.get_rect(center=(WIDTH // 2, panel_y + panel_h + 25)))
-
-
-    mx, my = pygame.mouse.get_pos()
-    hovered = -1
-    for i, btn in enumerate(get_end_buttons()):
-        rect = btn["rect"]
-        is_hover = rect.collidepoint(mx, my)
-        if is_hover:
-            hovered = i
-            pygame.draw.rect(screen, COLOR_BTN_HOVER, rect, border_radius=8)
-        else:
-            pygame.draw.rect(screen, COLOR_BTN_BG, rect, border_radius=8)
-        pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=8)
-        txt = font_mid.render(btn["text"], True, COLOR_BTN_TEXT)
-        screen.blit(txt, txt.get_rect(center=rect.center))
-    return hovered
 
 
 # ============================================================
@@ -1284,21 +1066,20 @@ def draw_tower_tooltip(screen, data, level_stats, mx, my, combat_stats=None):
     if not lines:
         return
 
-    padding, line_h, width = 8, 18, 200
-    height = len(lines) * line_h + padding * 2
-    tx, ty = mx + 15, my + 15
-    if tx + width > FIELD_X + FIELD_W:
-        tx = mx - width - 15
-    if ty + height > FIELD_Y + FIELD_H:
-        ty = my - height - 15
-
-    bg = pygame.Surface((width, height), pygame.SRCALPHA)
-    bg.fill((15, 15, 25, 230))
-    screen.blit(bg, (tx, ty))
-    pygame.draw.rect(screen, color, (tx, ty, width, height), 1, border_radius=5)
-    for i, line in enumerate(lines):
-        s = font_small.render(line, True, color if i == 0 else COLOR_TEXT)
-        screen.blit(s, (tx + padding, ty + padding + i * line_h))
+    padding, line_h = 19, 23
+    rendered = [font_mid.render(line, True, color if i == 0 else IVORY)
+                for i, line in enumerate(lines)]
+    width = max(s.get_width() for s in rendered) + 2 * padding
+    height = len(lines) * line_h + 2 * padding
+    box = pygame.Rect(mx + 15, my + 15, width, height)
+    if box.right > FIELD_X + FIELD_W:
+        box.right = mx - 15
+    if box.bottom > FIELD_Y + FIELD_H:
+        box.bottom = my - 15
+    box.clamp_ip(pygame.Rect(FIELD_X, FIELD_Y, FIELD_W, FIELD_H))
+    screen.blit(trim(box.size), box)
+    for i, surface in enumerate(rendered):
+        screen.blit(surface, (box.x + padding, box.y + padding + i * line_h))
 
 
 def draw_range_preview(screen, cell, data, level_stats, combat_stats=None, patron="none"):
@@ -1550,8 +1331,7 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
     pb = HEIGHT - 10
     mx, my = pygame.mouse.get_pos()
 
-    pygame.draw.rect(screen, COLOR_STATS_BG, (px, py, pw, pb - py))
-    pygame.draw.line(screen, COLOR_BTN_BORDER, (px, py), (px, pb))
+    screen.blit(trim((pw, pb - py)), (px, py))
 
     if info_cell is None or not placed_runes.get(info_cell):
         h1 = font_small.render("Клик по руне или стене —", True, COLOR_TEXT_DIM)
@@ -1564,7 +1344,7 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
     obj_type = data["type"]
 
     # ---------- Шапка: иконка слева, имя справа ----------
-    icon_rect = pygame.Rect(px + 14, py + 12, 44, 44)
+    icon_rect = pygame.Rect(px + 20, py + 20, 44, 44)
     name_main, name_sub, color = "", "", COLOR_TEXT
     spr = None
     if obj_type == "wall":
@@ -1588,15 +1368,12 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
         pygame.draw.circle(screen, color, icon_rect.center, 21)
         pygame.draw.circle(screen, (255, 255, 255), icon_rect.center, 21, 2)
 
-    screen.blit(font_card.render(name_main, True, color),
-                (icon_rect.right + 10, py + 14))
+    _label(screen, name_main, 21, (px + 166, py + (32 if name_sub else 42)), color, 186)
     if name_sub:
-        screen.blit(font_small.render(name_sub, True, COLOR_TEXT_DIM),
-                    (icon_rect.right + 10, py + 38))
+        _label(screen, name_sub, 15, (px + 166, py + 53), IVORY)
 
     # ---------- Характеристики + эффект ----------
     sy = py + INFO_HEADER_H
-    pygame.draw.line(screen, (60, 60, 80), (px, py), (px + pw, py))
 
     ry = sy + 10
     BUFF_COLOR = (255, 220, 100)
@@ -1707,8 +1484,7 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
         r = RECIPES[rkey]
         rect = rect_list[i]
         hover = rect.collidepoint((mx, my))
-        if hover:
-            pygame.draw.rect(screen, (55, 55, 75), rect, border_radius=5)
+        screen.blit(_iron_plate(rect.size, False, hover), rect)
         cy = rect.centery
         spr = get_tower_sprite(rkey, (22, 22))
         screen.blit(spr, spr.get_rect(center=(px + 26, cy)))
@@ -1767,19 +1543,6 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
             screen.blit(tbg, (tx, ty))
             screen.blit(ts, (tx + 6, ty + 4))
 
-    # три пунктирных слота под будущие кнопки (поменьше, чтобы влезали)
-    slot_x = px + 16 + 2 * (INFO_BTN_SIZE + 6)
-    slot_y = pb - INFO_BTN_SIZE - 12 + 4
-    for i in range(3):
-        r = pygame.Rect(slot_x + i * 46, slot_y, 40, INFO_BTN_SIZE - 8)
-        step = 8
-        for x in range(r.left, r.right - 4, step):
-            pygame.draw.line(screen, (70, 70, 90), (x, r.top),
-                             (min(x + 4, r.right), r.top), 2)
-            pygame.draw.line(screen, (70, 70, 90), (x, r.bottom),
-                             (min(x + 4, r.right), r.bottom), 2)
-        for y2 in range(r.top, r.bottom - 4, step):
-            pygame.draw.line(screen, (70, 70, 90), (r.left, y2),
-                             (r.left, min(y2 + 4, r.bottom)), 2)
-            pygame.draw.line(screen, (70, 70, 90), (r.right, y2),
-                             (r.right, min(y2 + 4, r.bottom)), 2)
+    if obj_type != "wall":
+        _label(screen, data.get("target_mode", "Авто"), 16,
+               (px + 195, pb - INFO_BTN_SIZE//2 - 12), GOLD, 122)

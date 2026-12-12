@@ -44,6 +44,8 @@ class GameState:
 
     # Статистика
     total_damage: float = 0.0
+    run_silver: int | None = None
+    remote_top_sources: list = field(default_factory=list)
 
     # Волны и спавн
     wave_number: int = 0
@@ -95,6 +97,7 @@ class GameState:
     hovered_card: int = -1
     hovered_choice: int = -1
     hovered_shop: int = -1
+    shop_purchase: tuple | None = None
     hovered_prepare: int = -1
     hovered_settings: int = -1
 

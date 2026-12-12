@@ -107,6 +107,57 @@ Edit this exact background painting. Remove only the tavern building, barrels an
 
 ## 7. Меню и завершение
 
+Боевые панели используют резную рамку из девяти частей. Высоту статистики задаёт `STATS_H`. Под ней отображаются здоровье таверны и управление либо свойства выбранного объекта. Для выбора дара отрисовка и обработчик клика используют одну функцию `get_card_rect`. Порядок иллюстраций в `divine-gifts.png` задан в `ui/combat_menu.py` через `GIFTS`.
+
+<details>
+<summary>Промпт встроенного ImageGen для divine-gifts.png</summary>
+
+Square transparent sprite atlas for a premium hand painted Nordic fantasy RPG. EXACT 4 columns by 4 rows of 16 unique standalone illustrated collectible magical blessing icons. Equal size square cells. One object centered per cell, occupying 75 percent, clean transparent spacing. Jewel saturated colors, crisp strong silhouette, ornate gilded details, cinematic rim light, tactile painterly rendering, dramatic dark shadows, perfectly readable small. No text no frames no backgrounds no circles around icons no grid lines. Strict order left to right. Row 1: fiery red aurochs head with huge golden horns, long curved ivory blowing horn with blue gems, golden sun with two white feather wings, pink heart shaped glowing healing crystal held in golden vine. Row 2: green oak tree of life, ornate round Viking shield with blue gem, glowing magical anvil with embers, single luminous ice blue eye between two black raven wings. Row 3: violet glowing ancient open grimoire, golden lightning bolt bursting from purple thundercloud, large blue ice snowflake crystal, coiled green venomous serpent. Row 4: sinister emerald green grinning theatrical mask, angelic gold and white winged Viking helmet, crimson glowing carved berserker runestone, mythical short handled thunder hammer with turquoise lightning. Strict four by four evenly spaced composition.
+
+</details>
+
+Итоги забега в `ui/run_results.py` показывают рассвет у таверны при победе и ночные руины при поражении. В число пройденных волн входят только завершённые. Сумма серебра берётся из результата начисления. Клиент получает тройку лидеров по урону через необязательное поле `top_sources` финального снимка. Серебро хоста клиенту не показывается.
+
+<details>
+<summary>Промпт встроенного ImageGen для run-results.png</summary>
+
+A single nearly square game art asset sheet consisting of exactly TWO separate panoramic 16:9 landscapes STACKED VERTICALLY, dividing line at exact half image height with no border, no lettering or UI. Identical location, framing and architecture across both halves, before and after. Painterly cinematic premium Nordic dark fantasy game illustration. In each scene LEFT 42% reserved for future overlay, very dark low detail framing pine trunks and deep shadow. RIGHT side shows a large iconic timber Viking tavern with steep navy shingle roof, carved dragon head finials, stone chimney on left, timber gable facing viewer, cobblestone path leading to porch, snowy pines, northern fjord and jagged mountains behind. TOP landscape VICTORY: breathtaking warm apricot sunrise breaking through misty mountains behind intact tavern, sunbeams through forest, welcoming bright golden amber windows and festive glowing lanterns, golden flecks in air, triumphant hopeful sky. BOTTOM landscape DEFEAT: the very same tavern now collapsed into a low pile of blackened beams, stone foundation and single broken chimney, small glowing embers and curling smoke, cold blue moonlit fog, heavy wintry storm clouds, snow and ash. Somber quiet sorrow. Fine tactile brushwork, richly detailed, striking silhouettes. No people, no animals, no text, no decorations between images.
+
+</details>
+
+Настройки и пауза используют общую раму в `ui/menu_panels.py`. В настройках сохраняется фон исходного экрана. В списке разрешений видны шесть строк, при открытии выбранное разрешение попадает в видимую область. Escape сначала закрывает список, затем возвращает к исходному экрану.
+
+<details>
+<summary>Промпт встроенного ImageGen для menu-frame.png</summary>
+
+Single isolated square fantasy video game UI panel, front facing orthographic, transparent background outside. One empty square wooden menu plaque, fills the canvas almost to edges, dark rich carved walnut timber frame with narrow aged bronze bevels and small elegant Nordic dragon knotwork carved corners, subtle turquoise diamond gemstone inset centered in top and bottom trim. Interior entire central 82% is EMPTY extremely dark muted blue-black stained wooden planks with delicate subtle natural grain suitable for overlaid game text later, no objects or markings. Frame is slim, restrained, crisp and symmetrical. Sophisticated painterly realistic RPG inventory art with warm firelight on the bevels, golden edge highlights, deep shadows, visible craftsmanship, tactile. No text, letters, buttons, handles, dividers, logo, or symbols inside. No perspective. No scene.
+
+</details>
+
+Бестиарий оформлен как раскрытая книга. Слева расположен указатель, справа — выбранная запись. Наведение показывает запись, клик закрепляет её при прокрутке. Escape снимает выбор, повторное нажатие возвращает в меню. В конструкторе волн на правой странице показывается состав волны.
+
+<details>
+<summary>Промпт встроенного ImageGen для bestiary-book.png</summary>
+
+Full screen 16:9 horizontal video game interface background, a perfectly top down orthographic view of ONE enormous open illuminated Nordic bestiary lying on a midnight dark oak tavern table. Book fills almost entire canvas width and height, symmetrical, straight edges exactly parallel with screen, narrow margins. Binding seam exactly at center x=50%. BOTH pages completely EMPTY light honey cream slightly mottled parchment, luminous even color, perfectly flat and readable over entire interior, NO text NO symbols or art in writing space. Delicate fine ink faded interlaced Scandinavian serpent and raven ornaments confined strictly to very outer 4% margins of each page, small elegant corner flourishes. Layered paper edges. Exquisite tactile oxblood leather binding with antiqued gold bronze metal corners, slim burgundy bookmark hanging out of bottom center, a few hints of candlelit table and tiny gold dust around outer edges only. Cinematic detailed hand-painted dark Nordic fantasy RPG art. No objects across pages, no lettering whatsoever, no panels, no hands.
+
+</details>
+
+Лавка реализована в `ui/workshop.py`. Семь постоянных улучшений слева, открытие двух противников справа. Подтверждение на карточке появляется после успешной покупки. Сумма недостающего серебра вычисляется из действующей цены.
+
+<details>
+<summary>Промпты встроенного ImageGen для лавки</summary>
+
+**shop-hall.png**
+
+Cinematic 16:9 widescreen full-bleed illustration for a premium hand painted Nordic fantasy RPG shop. Asymmetric composition. LEFT 53 percent is low detail very dark cool shadowy oak shelving in soft focus, reserved for later UI. RIGHT HALF features a charismatic kindly weathered elderly Norse artisan merchant with thick braided silver beard, friendly knowing smile, heavy wool mantle and copper trimmed teal leather apron, looking toward viewer, leaning on a carved oak counter. His face is at x 75% y 28%, his hands presenting a luminous cyan rune stone over a map at y 51%. Amber candle lantern on counter to his right. Behind him a firelit workshop with brass tools, stacked tomes, jars, intricate wooden dragon carvings, blue moonlight from diamond leaded window. Lower quarter is shadowed carved timber front of counter. Very detailed painterly illustrative textures, dark Nordic fairy tale, dramatic pools of amber and icy teal light, strong silhouette. No letters, no text, no interface, no borders, no animals.
+
+**shop-icons.png**
+
+Square transparent game icon sprite atlas. EXACT 3 by 3 grid of nine isolated standalone illustrated inventory icons, one per equal square cell, centered, uniform size each filling 80 percent of cell with transparent gaps. No frames, no tiles, no text, no labels. High-end hand painted Nordic midnight fantasy tavern RPG, vivid distinct colors, chunky readable silhouettes with gold rim light, richly modeled, clean edges, beautiful craftsmanship. Strict order. Top row left: miniature cozy Viking tavern building with glowing amber windows. Top middle: round silver and teal ornate Viking shield with glowing green healing plus at center. Top right: fiery roaring spectral red bear head. Middle left: open magic book with violet rune rising from pages. Middle center: short stone masonry wall made of chunky granite blocks with moss. Middle right: miniature tall Nordic blue crystal rune watchtower. Bottom left: leather glove holding three luminous cyan rune stones. Bottom center: single round bright silver coin seen straight on with embossed raven. Bottom right: brown leather purse spilling silver coins. All nine separate, no overlap, no grid lines.
+
+</details>
+
 Главное меню реализовано в `ui/tavern_menu.py`. Выбор покровителя доступен напрямую, наведение показывает условия. Левая стрелка сложности возвращает предыдущий режим. Переход при входе и выходе занимает 240 мс. Лобби сохраняет отдельный фон.
 
 <details>
