@@ -116,13 +116,15 @@ func _load_visual(etype: String) -> void:
 		var sc: float = target_px / max_side
 		sprite.scale = Vector2(sc, sc)
 	else:
-		# Аккуратный цветной силуэт, если PNG ещё не нарисован
-		var ph := PlaceholderTexture2D.new()
-		ph.size = Vector2(target_px * 0.65, target_px * 0.65)
-		sprite.texture = ph
+		# Не используем PlaceholderTexture2D, поскольку Godot показывает его ярко-розовым.
+		# Цветная заглушка сохраняет читаемость сущности до появления отдельного PNG.
 		var col_arr: Array = data.get("color", [180, 90, 110])
 		if col_arr.size() >= 3:
 			sprite.modulate = Color(float(col_arr[0]) / 255.0, float(col_arr[1]) / 255.0, float(col_arr[2]) / 255.0)
+		var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		image.fill(Color.WHITE)
+		sprite.texture = ImageTexture.create_from_image(image)
+		sprite.scale = Vector2(target_px / 32.0, target_px / 32.0)
 
 
 func recalculate_path() -> void:

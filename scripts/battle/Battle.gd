@@ -394,6 +394,8 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(_recipe_book_panel) or is_instance_valid(_debug_tower_panel) or is_instance_valid(_wave_builder_panel) or is_instance_valid(_versus_panel):
 		if not (event is InputEventKey):
 			return
+		if event is InputEventKey and event.keycode == KEY_SPACE:
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			if get_node_or_null("PauseOverlay") != null:
