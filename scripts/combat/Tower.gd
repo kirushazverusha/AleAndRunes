@@ -1,0 +1,204 @@
+class_name Tower
+extends Node2D
+
+signal shoot_requested(start_pos: Vector2, target: Enemy, dmg: float, src_type: String, src_key: String, school: String, stats: Dictionary)
+signal aura_damage_dealt(enemy: Enemy, dealt: float, src_type: String, src_key: String)
+
+var cell: Vector2i = Vector2i.ZERO
+var tower_type: String = "tower"
+var rune_name: String = ""
+var recipe_key: String = ""
+var level: int = 1
+var target_mode: String = "Авто"
+var cooldown: float = 0.0
+
+@onready var sprite: Sprite2D = $Sprite2D
+@onready var level_label: Label = $LevelLabel
+
+func _fit_tower_sprite(fallback_color: Color) -> void:
+	var target_px: float = float(GameData.CELL_SIZE) - 10.0
+	if sprite.texture != null:
+		var tsize: Vector2 = sprite.texture.get_size()
+		var max_side: float = maxf(1.0, maxf(tsize.x, tsize.y))
+		var sc: float = target_px / max_side
+		sprite.scale = Vector2(sc, sc)
+		sprite.modulate = Color.WHITE
+	else:
+		var ph := PlaceholderTexture2D.new()
+		ph.size = Vector2(46, 46)
+		sprite.texture = ph
+		sprite.modulate = fallback_color
+
+func setup_rune(grid_cell: Vector2i, rname: String, lvl: int) -> void:
+	cell = grid_cell
+	tower_type = "tower"
+	rune_name = rname
+	level = lvl
+	if level_label:
+		level_label.text = str(level)
+		level_label.visible = true
+	var cfg: Dictionary = GameData.RUNES_CONFIG.get(rname, {})
+	var path := "res://assets/images/tower-%s.png" % cfg.get("kind", "uruz")
+	if ResourceLoader.exists(path):
+		sprite.texture = load(path)
+	_fit_tower_sprite(cfg.get("color", Color.WHITE))
+	queue_redraw()
+
+func setup_recipe(grid_cell: Vector2i, rkey: String) -> void:
+	cell = grid_cell
+	tower_type = "recipe_tower"
+	recipe_key = rkey
+	level = 1
+	if level_label:
+		level_label.visible = false
+	var rec: Dictionary = GameData.RECIPES.get(rkey, {})
+	var path := "res://assets/images/tower-%s.png" % rkey
+	if ResourceLoader.exists(path):
+		sprite.texture = load(path)
+	_fit_tower_sprite(rec.get("color", Color("#ffdc50")))
+	queue_redraw()
+
+
+func _draw() -> void:
+	var stats := get_stats()
+	if stats.get("attack_mode", "projectile") != "aura":
+		return
+	var r_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
+	var col: Color = stats.get("color", Color("#78c8ff"))
+	draw_circle(Vector2.ZERO, r_px, Color(col.r, col.g, col.b, 0.10))
+	draw_arc(Vector2.ZERO, r_px, 0.0, TAU, 64, Color(col.r, col.g, col.b, 0.45), 2.0)
+
+func get_stats() -> Dictionary:
+	var base: Dictionary
+	if tower_type == "tower":
+		base = MatchState.rune_stats[rune_name]["levels"][level].duplicate()
+		var cfg: Dictionary = GameData.RUNES_CONFIG[rune_name]
+		base["attack_mode"] = cfg["attack_mode"]
+		base["damage_school"] = cfg["damage_school"]
+		base["color"] = cfg["color"]
+	else:
+		base = MatchState.recipe_stats[recipe_key].duplicate()
+
+	# Модификаторы от редкой карты "Руна Берсерка" и погоды
+	var dmg_mult := 1.0
+	if MatchState.desperation_damage_bonus > 0.0 and MatchState.max_tavern_hp > 0:
+		var missing_ratio := clampf(1.0 - float(MatchState.tavern_hp) / float(MatchState.max_tavern_hp), 0.0, 1.0)
+		dmg_mult += MatchState.desperation_damage_bonus * missing_ratio
+	if target_mode == "Сильнейший" and MatchState.strongest_target_bonus > 0.0:
+		dmg_mult += MatchState.strongest_target_bonus
+
+	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+	var rng_mult: float = float(w_cfg.get("tower_range_mult", 1.0))
+	if base.get("attack_mode", "projectile") == "aura":
+		dmg_mult *= float(w_cfg.get("dot_aura_mult", 1.0))
+
+	if base.has("damage") and float(base["damage"]) > 0.0:
+		base["damage"] = float(base["damage"]) * dmg_mult
+	if base.has("range") and float(base["range"]) > 0.0:
+		base["range"] = snappedf(float(base["range"]) * rng_mult, 0.01)
+	return base
+
+func _get_aura_speed_bonus() -> float:
+	var bonus := 0.0
+	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+	var rng_mult: float = float(w_cfg.get("tower_range_mult", 1.0))
+
+	for other_cell: Vector2i in MatchState.placed_runes.keys():
+		if other_cell == cell:
+			continue
+		var d: Dictionary = MatchState.placed_runes[other_cell]
+		if d.get("type") == "tower" and d.get("rune") == "Альгиз":
+			var lvl: int = int(d.get("level", 1))
+			var st: Dictionary = MatchState.rune_stats["Альгиз"]["levels"][lvl]
+			var rng_px: float = float(st.get("range", 1.5)) * rng_mult * GameData.CELL_SIZE
+			var other_pos := Vector2(other_cell.x * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5, other_cell.y * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5)
+			if global_position.distance_to(other_pos) <= rng_px:
+				bonus += float(st.get("aura_attack_speed", 0.0)) * MatchState.aura_speed_multiplier
+	return bonus
+
+func _get_hex_debuff() -> float:
+	var factor := 1.0
+	var hex_rng := 2.0 * GameData.CELL_SIZE
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e and e.alive and "hex" in e.abilities:
+			if e.global_position.distance_to(global_position) <= hex_rng:
+				factor = minf(factor, 0.70)
+	return factor
+
+func _process(delta: float) -> void:
+	if not MatchState.wave_in_progress:
+		return
+	var dt := delta * MatchState.game_speed
+	var stats := get_stats()
+	var mode: String = stats.get("attack_mode", "projectile")
+	var src_type := "rune" if tower_type == "tower" else "recipe"
+	var src_key := rune_name if tower_type == "tower" else recipe_key
+
+	if mode == "aura":
+		_process_aura(dt, stats, src_type, src_key)
+		return
+
+	var atk_spd: float = float(stats.get("attack_speed", 0.0)) * (1.0 + _get_aura_speed_bonus()) * _get_hex_debuff()
+	if atk_spd <= 0.0:
+		return
+
+	if cooldown > 0.0:
+		cooldown -= dt
+		return
+
+	var rng_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
+	var tgt := _find_target(rng_px)
+	if tgt != null:
+		AudioManager.play_attack(src_type, src_key)
+		emit_signal("shoot_requested", global_position, tgt, float(stats.get("damage", 0)), src_type, src_key, stats.get("damage_school", "physical"), stats)
+		cooldown = 1.0 / atk_spd
+
+func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: String) -> void:
+	var effs: Array = stats.get("effects", [stats.get("effect", "")])
+	if "aura_speed" in effs:
+		return
+	var rng_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
+	var tick_dmg: float = float(stats.get("damage", 0.0)) * dt
+	var school: String = stats.get("damage_school", "magic")
+	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+	var dot_mult: float = float(w_cfg.get("dot_aura_mult", 1.0))
+
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e == null or not e.alive:
+			continue
+		if e.global_position.distance_to(global_position) <= rng_px:
+			if "aura_slow" in effs:
+				e.apply_aura_slow(float(stats.get("aura_slow_factor", 0.55)))
+			if "mark" in effs:
+				e.apply_mark(float(stats.get("mark_duration", 180)) / 60.0, float(stats.get("mark_damage_factor", 1.2)))
+			if "poison" in effs:
+				e.apply_poison(float(stats.get("poison_dps", 10)) * dot_mult, float(stats.get("poison_duration", 180)) / 60.0, src_type, src_key)
+			if tick_dmg > 0.0:
+				var dealt := e.take_damage(tick_dmg, school, "aura")
+				if dealt > 0.0:
+					emit_signal("aura_damage_dealt", e, dealt, src_type, src_key)
+
+
+func _find_target(rng_px: float) -> Enemy:
+	var candidates: Array[Enemy] = []
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e and e.alive and e.global_position.distance_to(global_position) <= rng_px:
+			candidates.append(e)
+	if candidates.is_empty():
+		return null
+
+	var best: Enemy = candidates[0]
+	for e in candidates:
+		if target_mode == "Ближайший":
+			if e.global_position.distance_to(global_position) < best.global_position.distance_to(global_position):
+				best = e
+		elif target_mode == "Сильнейший":
+			if e.hp > best.hp:
+				best = e
+		else:
+			if e.checkpoint_index > best.checkpoint_index:
+				best = e
+	return best

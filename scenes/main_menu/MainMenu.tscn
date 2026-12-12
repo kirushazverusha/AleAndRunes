@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://sacoxjkkg8co"]
+
+[ext_resource type="Script" uid="uid://d2weop1it5jes" path="res://scripts/ui/MainMenu.gd" id="1_isws5"]
+
+[node name="MainMenu" type="Control" unique_id=686543752]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("1_isws5")

@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://dm2a5uslnjph1"]
+
+[ext_resource type="Script" uid="uid://dkcnyfl68aopg" path="res://scripts/combat/Enemy.gd" id="1_8dejf"]
+
+[node name="Enemy" type="Node2D" unique_id=164041754 groups=["enemies"]]
+script = ExtResource("1_8dejf")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1515962013]
+
+[node name="HpBar" type="ProgressBar" parent="." unique_id=406690748]
+offset_left = -22.0
+offset_top = -42.0
+offset_right = 22.0
+offset_bottom = -36.0
+show_percentage = false
+
+[node name="HpLabel" type="Label" parent="." unique_id=1166860307]
+offset_left = -25.0
+offset_top = -62.0
+offset_right = 25.0
+offset_bottom = -39.0
+horizontal_alignment = 1

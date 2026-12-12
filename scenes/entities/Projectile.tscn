@@ -1,0 +1,12 @@
+[gd_scene format=3 uid="uid://dgd5o305b768t"]
+
+[ext_resource type="Script" uid="uid://njbsckn3r50v" path="res://scripts/combat/Projectile.gd" id="1_g52qf"]
+
+[sub_resource type="PlaceholderTexture2D" id="PlaceholderTexture2D_m8eof"]
+size = Vector2(12, 6)
+
+[node name="Projectile" type="Node2D" unique_id=1664695374]
+script = ExtResource("1_g52qf")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1043660036]
+texture = SubResource("PlaceholderTexture2D_m8eof")

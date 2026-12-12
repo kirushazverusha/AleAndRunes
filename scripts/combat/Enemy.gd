@@ -1,0 +1,330 @@
+class_name Enemy
+extends Node2D
+
+signal died(enemy: Enemy)
+signal reached_tavern(enemy: Enemy)
+signal spawn_minion_requested(type_key: String, world_pos: Vector2, checkpoint_idx: int)
+
+var type_key: String = ""
+var enemy_name: String = ""
+var wave_number: int = 1
+var checkpoint_index: int = 0
+var path_points: PackedVector2Array = PackedVector2Array()
+
+var base_speed: float = 60.0
+var speed: float = 60.0
+var slow_resist: float = 0.0
+var hp: float = 30.0
+var max_hp: float = 30.0
+var reward: int = 1
+var abilities: Array[String] = []
+var alive: bool = true
+
+var slow_timer: float = 0.0
+var slow_factor: float = 1.0
+var aura_slow_timer: float = 0.0
+var aura_slow_factor: float = 1.0
+var poison_timer: float = 0.0
+var poison_dps: float = 0.0
+var poison_source_type: String = ""
+var poison_source_key: String = ""
+var stun_timer: float = 0.0
+var mark_timer: float = 0.0
+var mark_factor: float = 1.0
+
+var shield_cd: float = 6.0
+var shield_active: float = 0.0
+var nix_invulnerable: bool = false
+var enraged: bool = false
+
+@onready var sprite: Sprite2D = $Sprite2D
+@onready var hp_bar: ProgressBar = $HpBar
+@onready var hp_label: Label = $HpLabel
+
+func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int = 0) -> void:
+	type_key = etype
+	wave_number = wave_num
+	global_position = start_pos
+	checkpoint_index = start_cp_idx
+
+	var data: Dictionary = GameData.enemy_types.get(etype, {})
+	enemy_name = data.get("name", etype)
+	reward = int(data.get("reward", 1))
+	abilities.clear()
+	for ab in data.get("abilities", []):
+		abilities.append(str(ab))
+	if wave_number < 4:
+		abilities.erase("evasive")
+
+	var diff := maxf(0.0, float(wave_number - 1))
+	var hp_scale := pow(1.1, diff)
+	if NetworkManager.is_mp and NetworkManager.mp_mode == "coop":
+		hp_scale *= 2.2
+	var spd_scale := 1.0 + diff * 0.015
+	max_hp = roundf(float(data.get("hp", 30)) * hp_scale)
+	hp = max_hp
+	base_speed = float(data.get("speed", 1.0)) * 60.0 * spd_scale
+	speed = base_speed
+
+	var diff_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
+	var god_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
+	base_speed *= diff_cfg.get("enemy_speed_mult", 1.0) * god_cfg.get("enemy_speed_mult", 1.0)
+	var base_res: float = diff_cfg.get("slow_resist", 0.0)
+	var slow_eff: float = god_cfg.get("slow_effectiveness", 1.0)
+	slow_resist = clampf(1.0 - (1.0 - base_res) * slow_eff, 0.0, 0.95)
+
+	if MatchState.spawn_mark_duration > 0:
+		apply_mark(MatchState.spawn_mark_duration / 60.0, MatchState.spawn_mark_factor)
+
+	_load_visual(etype)
+	recalculate_path()
+	_update_hp_ui()
+
+func _load_visual(etype: String) -> void:
+	var candidates := [
+		"res://assets/images/%s-v2.png" % etype,
+		"res://assets/images/%s.png" % etype,
+	]
+	for path in candidates:
+		if ResourceLoader.exists(path):
+			sprite.texture = load(path)
+			break
+	if sprite.texture == null:
+		var sheet_path := "res://assets/images/%s-sheet-v2.png" % etype
+		if ResourceLoader.exists(sheet_path):
+			var atlas := AtlasTexture.new()
+			atlas.atlas = load(sheet_path)
+			var tex_size := atlas.atlas.get_size()
+			atlas.region = Rect2(0, 0, tex_size.x / 4.0, tex_size.y / 4.0)
+			sprite.texture = atlas
+
+	var data: Dictionary = GameData.enemy_types.get(etype, {})
+	var rad: float = float(data.get("radius", 14.0))
+	var is_boss: bool = bool(data.get("is_boss", false))
+	var target_px: float = clampf(rad * (4.2 if is_boss else 4.6), 52.0, 118.0)
+
+	if sprite.texture != null:
+		var tsize: Vector2 = sprite.texture.get_size()
+		var max_side: float = maxf(1.0, maxf(tsize.x, tsize.y))
+		var sc: float = target_px / max_side
+		sprite.scale = Vector2(sc, sc)
+	else:
+		# Аккуратный цветной силуэт, если PNG ещё не нарисован
+		var ph := PlaceholderTexture2D.new()
+		ph.size = Vector2(target_px * 0.65, target_px * 0.65)
+		sprite.texture = ph
+		var col_arr: Array = data.get("color", [180, 90, 110])
+		if col_arr.size() >= 3:
+			sprite.modulate = Color(float(col_arr[0]) / 255.0, float(col_arr[1]) / 255.0, float(col_arr[2]) / 255.0)
+
+
+func recalculate_path() -> void:
+	var next_idx := checkpoint_index + 1
+	if next_idx >= GameData.CHECKPOINTS.size():
+		path_points = PackedVector2Array()
+		return
+	var cur_cell := Vector2i(
+		clampi(int(global_position.x / GameData.CELL_SIZE), 0, GameData.GRID_COLS - 1),
+		clampi(int(global_position.y / GameData.CELL_SIZE), 0, GameData.GRID_ROWS - 1)
+	)
+	var goal_cell := GameData.CHECKPOINTS[next_idx]
+	path_points = Pathfinder.get_segment_points(cur_cell, goal_cell, MatchState.placed_runes, "flying" in abilities)
+	if path_points.size() > 1:
+		path_points.remove_at(0)
+
+func take_damage(amount: float, school: String = "physical", delivery: String = "direct", armor_pierce: float = 0.0) -> float:
+	if not alive or amount <= 0.0:
+		return 0.0
+	if "periodic_shield" in abilities and shield_active > 0.0:
+		return 0.0
+	if ("nix_bond" in abilities or "aegir_tide" in abilities) and nix_invulnerable:
+		return 0.0
+
+	if delivery == "projectile":
+		if "evasive" in abilities and randf() < 0.20:
+			return 0.0
+		if "projectile_dodge_25" in abilities and randf() < 0.25:
+			return 0.0
+
+	if "armor" in abilities and delivery != "poison":
+		var reduction := 0.30 * maxf(0.0, 1.0 - armor_pierce)
+		amount *= (1.0 - reduction)
+	if "flying" in abilities and delivery == "aura":
+		amount *= 0.50
+	if "phys_resist_25" in abilities and school == "physical":
+		amount *= 0.75
+	if "magic_resist_25" in abilities and school == "magic":
+		amount *= 0.75
+	if "poison_resist" in abilities and school == "poison":
+		amount *= 0.50
+	if "lindworm_scales" in abilities:
+		var low_hp := (hp / maxf(1.0, max_hp)) < 0.50
+		if low_hp and delivery == "splash" and randf() < 0.25:
+			return 0.0
+		if school == "magic":
+			amount *= 0.50 if low_hp else 0.75
+
+	if mark_timer > 0.0:
+		amount *= mark_factor
+
+	var dealt := minf(hp, maxf(0.0, amount))
+	hp -= dealt
+	_update_hp_ui()
+
+	if dealt > 0.0:
+		sprite.modulate = Color(1.6, 1.2, 1.2)
+		var tw := create_tween()
+		tw.tween_property(sprite, "modulate", Color.WHITE, 0.1)
+
+	if hp <= 0.0:
+		_die()
+	return dealt
+
+func apply_slow(factor: float, duration_sec: float) -> void:
+	if "slow_immune" in abilities:
+		return
+	slow_factor = minf(slow_factor, factor)
+	slow_timer = maxf(slow_timer, duration_sec)
+
+func apply_aura_slow(factor: float) -> void:
+	if "slow_immune" in abilities:
+		return
+	aura_slow_factor = minf(aura_slow_factor, factor)
+	aura_slow_timer = 0.1
+
+func apply_poison(dps: float, duration_sec: float, src_type: String, src_key: String) -> void:
+	if dps >= poison_dps:
+		poison_source_type = src_type
+		poison_source_key = src_key
+	poison_dps = maxf(poison_dps, dps)
+	poison_timer = maxf(poison_timer, duration_sec)
+
+func apply_stun(duration_sec: float) -> void:
+	if "stun_immune" in abilities:
+		return
+	stun_timer = maxf(stun_timer, duration_sec)
+
+func apply_mark(duration_sec: float, factor: float = 1.2) -> void:
+	mark_timer = maxf(mark_timer, duration_sec)
+	mark_factor = maxf(mark_factor, factor)
+
+func _process(delta: float) -> void:
+	if not alive or not MatchState.wave_in_progress:
+		return
+	var dt := delta * MatchState.game_speed
+
+	if poison_timer > 0.0:
+		poison_timer -= dt
+		var dealt := take_damage(poison_dps * dt, "poison", "poison")
+		MatchState.total_damage += dealt
+		if not alive:
+			return
+
+	if "regen" in abilities and hp < max_hp:
+		hp = minf(max_hp, hp + max_hp * 0.01 * dt)
+		_update_hp_ui()
+
+	if "periodic_shield" in abilities:
+		if shield_active > 0.0:
+			shield_active -= dt
+			if shield_active <= 0.0:
+				shield_cd = 6.0
+		else:
+			shield_cd -= dt
+			if shield_cd <= 0.0:
+				shield_active = 1.0
+
+	if "nix_bond" in abilities or "aegir_tide" in abilities:
+		var ward_list := ["fossegrim"] if "nix_bond" in abilities else ["nix", "fossegrim"]
+		var found := false
+		for node in get_tree().get_nodes_in_group("enemies"):
+			var e := node as Enemy
+			if e and e.alive and e.type_key in ward_list:
+				found = true
+				if "nix_bond" in abilities and e.hp < e.max_hp:
+					e.hp = minf(e.max_hp, e.hp + 1.0 * dt)
+					e._update_hp_ui()
+		nix_invulnerable = found
+
+	if stun_timer > 0.0:
+		stun_timer -= dt
+		return
+
+	if mark_timer > 0.0:
+		mark_timer -= dt
+		if mark_timer <= 0.0:
+			mark_factor = 1.0
+
+	if aura_slow_timer > 0.0:
+		aura_slow_timer -= dt
+	else:
+		aura_slow_factor = 1.0
+
+	if slow_timer > 0.0:
+		slow_timer -= dt
+	else:
+		slow_factor = 1.0
+
+	var raw_slow := minf(slow_factor, aura_slow_factor)
+	var final_slow := 1.0 - (1.0 - raw_slow) * (1.0 - slow_resist)
+
+	var enrage_mult := 1.0
+	if "enrage" in abilities:
+		if not enraged and (hp / maxf(1.0, max_hp)) < 0.30:
+			enraged = true
+		if enraged:
+			enrage_mult = 1.75
+
+	speed = base_speed * final_slow * enrage_mult
+
+	if path_points.is_empty():
+		if checkpoint_index >= GameData.CHECKPOINTS.size() - 1:
+			alive = false
+			emit_signal("reached_tavern", self)
+			queue_free()
+			return
+		recalculate_path()
+		return
+
+	var target_pos := path_points[0]
+	var to_target := target_pos - global_position
+	var dist := to_target.length()
+	var step := speed * dt
+
+	if to_target.x > 0.5:
+		sprite.flip_h = true
+	elif to_target.x < -0.5:
+		sprite.flip_h = false
+
+	if dist <= step:
+		global_position = target_pos
+		path_points.remove_at(0)
+		if path_points.is_empty():
+			checkpoint_index += 1
+			if checkpoint_index >= GameData.CHECKPOINTS.size() - 1:
+				alive = false
+				emit_signal("reached_tavern", self)
+				queue_free()
+				return
+			recalculate_path()
+	else:
+		global_position += to_target.normalized() * step
+
+func _update_hp_ui() -> void:
+	if hp_bar:
+		hp_bar.max_value = max_hp
+		hp_bar.value = maxf(0.0, hp)
+	if hp_label:
+		hp_label.text = str(int(ceilf(maxf(0.0, hp))))
+
+func _die() -> void:
+	if not alive:
+		return
+	alive = false
+	AudioManager.play_sfx("death", 200, 0.6)
+	if "split_rats" in abilities:
+		var offsets := [Vector2(-8, -6), Vector2(8, -6), Vector2(0, 8)]
+		for off in offsets:
+			emit_signal("spawn_minion_requested", "small_rat", global_position + off, checkpoint_index)
+	emit_signal("died", self)
+	queue_free()
