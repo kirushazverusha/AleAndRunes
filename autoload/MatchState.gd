@@ -1,11 +1,8 @@
 extends Node
 
 signal state_changed
-signal wave_started(wave_num: int)
-signal wave_completed(wave_num: int)
 signal tavern_damaged(new_hp: int, max_hp: int)
 signal game_over(won: bool)
-signal show_message(text: String, is_error: bool)
 
 var placed_runes: Dictionary = {}       # Vector2i -> Dictionary
 var hand_runes: Array[Dictionary] = []
@@ -35,7 +32,6 @@ var damage_by_source: Dictionary = {}  # display_name -> float
 
 var rune_stats: Dictionary = {}
 var recipe_stats: Dictionary = {}
-var card_bonuses: Dictionary = {}
 
 # Модификаторы от редких карт
 var bonus_rune_luck: int = 0
@@ -64,7 +60,6 @@ func reset_for_new_run() -> void:
 	reroll_used = false
 	total_damage = 0.0
 	damage_by_source.clear()
-	card_bonuses.clear()
 	bonus_rune_luck = 0
 	aura_speed_multiplier = 1.0
 	spawn_mark_duration = 0

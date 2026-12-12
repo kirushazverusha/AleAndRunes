@@ -11,6 +11,7 @@ var recipe_key: String = ""
 var level: int = 1
 var target_mode: String = "Авто"
 var cooldown: float = 0.0
+var cached_aura_bonus: float = 0.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var level_label: Label = $LevelLabel
@@ -98,7 +99,7 @@ func get_stats() -> Dictionary:
 		base["range"] = snappedf(float(base["range"]) * rng_mult, 0.01)
 	return base
 
-func _get_aura_speed_bonus() -> float:
+func recalculate_aura_bonus() -> void:
 	var bonus := 0.0
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	var rng_mult: float = float(w_cfg.get("tower_range_mult", 1.0))
@@ -112,19 +113,18 @@ func _get_aura_speed_bonus() -> float:
 			var st: Dictionary = MatchState.rune_stats["Альгиз"]["levels"][lvl]
 			var rng_px: float = float(st.get("range", 1.5)) * rng_mult * GameData.CELL_SIZE
 			var other_pos := Vector2(other_cell.x * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5, other_cell.y * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5)
-			if global_position.distance_to(other_pos) <= rng_px:
+			if global_position.distance_squared_to(other_pos) <= rng_px * rng_px:
 				bonus += float(st.get("aura_attack_speed", 0.0)) * MatchState.aura_speed_multiplier
-	return bonus
+	cached_aura_bonus = bonus
 
 func _get_hex_debuff() -> float:
-	var factor := 1.0
-	var hex_rng := 2.0 * GameData.CELL_SIZE
+	var hex_rng_sq := pow(2.0 * GameData.CELL_SIZE, 2.0)
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e := node as Enemy
 		if e and e.alive and "hex" in e.abilities:
-			if e.global_position.distance_to(global_position) <= hex_rng:
-				factor = minf(factor, 0.70)
-	return factor
+			if e.global_position.distance_squared_to(global_position) <= hex_rng_sq:
+				return 0.70
+	return 1.0
 
 func _process(delta: float) -> void:
 	if not MatchState.wave_in_progress:
@@ -139,7 +139,7 @@ func _process(delta: float) -> void:
 		_process_aura(dt, stats, src_type, src_key)
 		return
 
-	var atk_spd: float = float(stats.get("attack_speed", 0.0)) * (1.0 + _get_aura_speed_bonus()) * _get_hex_debuff()
+	var atk_spd: float = float(stats.get("attack_speed", 0.0)) * (1.0 + cached_aura_bonus) * _get_hex_debuff()
 	if atk_spd <= 0.0:
 		return
 

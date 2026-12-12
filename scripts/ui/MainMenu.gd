@@ -2,11 +2,15 @@ extends Control
 
 const BATTLE_SCENE_PATH := "res://scenes/battle/Battle.tscn"
 
+var _bg_rect: ColorRect
+var _menu_card: PanelContainer
+var _title_lbl: Label
 var _main_view: Control
 var _silver_label: Label
-var _diff_btn: Button
-var _god_btn: Button
+var _diff_lbl: Label
+var _god_lbl: Label
 var _desc_label: Label
+
 var _sub_screen: Control
 var _modal_title: Label
 var _modal_content: VBoxContainer
@@ -18,10 +22,10 @@ func _ready() -> void:
 	_refresh_header()
 
 func _build_main_layout() -> void:
-	var bg := ColorRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = UiTheme.COL_BG
-	add_child(bg)
+	_bg_rect = ColorRect.new()
+	_bg_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bg_rect.color = UiTheme.COL_BG
+	add_child(_bg_rect)
 
 	_main_view = Control.new()
 	_main_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -37,14 +41,14 @@ func _build_main_layout() -> void:
 	_silver_label.modulate = UiTheme.COL_GOLD
 	silver_box.add_child(_silver_label)
 
-	var title := Label.new()
-	title.text = "ALE & RUNES"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.position = Vector2(0, 75)
-	title.size = Vector2(1920, 64)
-	title.add_theme_font_size_override("font_size", 52)
-	title.modulate = UiTheme.COL_GOLD
-	_main_view.add_child(title)
+	_title_lbl = Label.new()
+	_title_lbl.text = "ALE & RUNES"
+	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_lbl.position = Vector2(0, 75)
+	_title_lbl.size = Vector2(1920, 64)
+	_title_lbl.add_theme_font_size_override("font_size", 52)
+	_title_lbl.modulate = UiTheme.COL_GOLD
+	_main_view.add_child(_title_lbl)
 
 	var sub := Label.new()
 	sub.text = "Защити таверну от тварей"
@@ -55,21 +59,22 @@ func _build_main_layout() -> void:
 	sub.modulate = UiTheme.COL_DIM
 	_main_view.add_child(sub)
 
-	var menu_card := PanelContainer.new()
-	menu_card.position = Vector2(1920 * 0.5 - 230, 210)
-	menu_card.size = Vector2(460, 640)
-	UiTheme.style_panel(menu_card, UiTheme.COL_PANEL_DARK, UiTheme.COL_BORDER, 12)
-	_main_view.add_child(menu_card)
+	_menu_card = PanelContainer.new()
+	_menu_card.position = Vector2(1920 * 0.5 - 230, 210)
+	_menu_card.size = Vector2(460, 640)
+	UiTheme.style_panel(_menu_card, UiTheme.COL_PANEL_DARK, UiTheme.COL_BORDER, 12)
+	_main_view.add_child(_menu_card)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 12)
-	menu_card.add_child(vbox)
+	_menu_card.add_child(vbox)
 
 	_add_menu_btn(vbox, "Начать забег", _on_start_run, true)
 	_add_menu_btn(vbox, "Мультиплеер (2 игрока)", func(): _open_multiplayer("create"))
-	_diff_btn = _add_menu_btn(vbox, "Режим: Обычный", _on_cycle_difficulty)
-	_god_btn = _add_menu_btn(vbox, "Бог: Без покровителя", _on_cycle_patron)
+	_diff_lbl = _add_selector_row(vbox, func(dir: int): _step_difficulty(dir))
+	_god_lbl = _add_selector_row(vbox, func(dir: int): _step_patron(dir))
+
 	_add_menu_btn(vbox, "Лавка", _open_shop)
 	_add_menu_btn(vbox, "Бестиарий", func(): _open_bestiary("monsters"))
 	_add_menu_btn(vbox, "Достижения", _open_achievements)
@@ -96,18 +101,53 @@ func _add_menu_btn(parent: Control, text: String, callback: Callable, accent := 
 	)
 	parent.add_child(btn)
 	return btn
+func _add_selector_row(parent: Control, on_step: Callable) -> Label:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(410, 56)
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+
+	var prev_btn := Button.new()
+	prev_btn.text = "◀"
+	prev_btn.custom_minimum_size = Vector2(52, 56)
+	UiTheme.style_button(prev_btn)
+	prev_btn.pressed.connect(func():
+		AudioManager.play_sfx("click", 80, 0.4)
+		on_step.call(-1)
+	)
+	row.add_child(prev_btn)
+
+	var lbl := Label.new()
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 20)
+	row.add_child(lbl)
+
+	var next_btn := Button.new()
+	next_btn.text = "▶"
+	next_btn.custom_minimum_size = Vector2(52, 56)
+	UiTheme.style_button(next_btn)
+	next_btn.pressed.connect(func():
+		AudioManager.play_sfx("click", 80, 0.4)
+		on_step.call(1)
+	)
+	row.add_child(next_btn)
+	return lbl
 
 func _refresh_header() -> void:
 	_silver_label.text = "Серебро: %d" % int(SaveManager.data.get("silver", 0))
 	var d_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
-	_diff_btn.text = "Режим: %s" % d_cfg.get("name", "Обычный")
+	_diff_lbl.text = "Режим: %s" % d_cfg.get("name", "Обычный")
 	var g_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
-	_god_btn.text = "Бог: %s" % g_cfg.get("name", "Без покровителя")
+	_god_lbl.text = "Бог: %s" % g_cfg.get("name", "Без покровителя")
+	_god_lbl.modulate = g_cfg.get("color", UiTheme.COL_TEXT)
 
 	var lines: Array[String] = [str(d_cfg.get("desc", ""))]
 	if MatchState.patron_god != "none":
 		lines.append("%s: +%s | -%s" % [g_cfg.get("name", ""), g_cfg.get("bonus_text", ""), g_cfg.get("malus_text", "")])
 	_desc_label.text = "\n".join(lines)
+	MenuVisualDirector.apply_theme(_bg_rect, _menu_card, _title_lbl, MatchState.difficulty, MatchState.patron_god)
 
 func _on_start_run() -> void:
 	NetworkManager.disconnect_net()
@@ -121,16 +161,16 @@ func _launch_battle_scene() -> void:
 	MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), allowed)
 	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 
-func _on_cycle_difficulty() -> void:
+func _step_difficulty(dir: int) -> void:
 	var keys: Array = GameData.DIFFICULTY_MODES.keys()
-	var idx: int = keys.find(MatchState.difficulty)
-	MatchState.difficulty = str(keys[(idx + 1) % keys.size()])
+	var idx: int = posmod(keys.find(MatchState.difficulty) + dir, keys.size())
+	MatchState.difficulty = str(keys[idx])
 	_refresh_header()
 
-func _on_cycle_patron() -> void:
+func _step_patron(dir: int) -> void:
 	var keys: Array = GameData.PATRON_GODS.keys()
-	var idx: int = keys.find(MatchState.patron_god)
-	MatchState.patron_god = str(keys[(idx + 1) % keys.size()])
+	var idx: int = posmod(keys.find(MatchState.patron_god) + dir, keys.size())
+	MatchState.patron_god = str(keys[idx])
 	_refresh_header()
 
 func _make_card_style(bg_col: Color, border_col: Color, border_w: int = 2) -> StyleBoxFlat:

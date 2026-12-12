@@ -280,9 +280,20 @@ const WAVE_CONFIG := {
 	7: {"wolf": 6, "lindworm": 2},
 	8: {"warg": 4, "seer": 1, "troll": 1},
 	9: {"haugbui": 2, "berserker": 3, "aptergang": 3},
-	10: {"jotun": 2, "draugr": 4, "dragon": 1},
-	20: {"fossegrim": 8, "nix": 3, "aegir": 1},
+	10: {"fossegrim": 8, "nix": 3, "aegir": 1},
+	20: {"jotun": 2, "draugr": 4, "dragon": 1},
 }
+
+const VERSUS_MONSTER_COSTS := {
+	"small_rat": 10, "draugr": 15, "wolf": 18, "aptergang": 22,
+	"fossegrim": 25, "warg": 30, "berserker": 35, "einherjar": 35,
+	"big_rat": 40, "haugbui": 45, "seer": 50, "troll": 65,
+	"nix": 75, "valkyrie": 80, "fenrir_spawn": 85, "lindworm": 110, "jotun": 130,
+}
+
+static func get_versus_wave_income(wave_num: int) -> int:
+	return 85 if wave_num <= 0 else (45 + wave_num * 10)
+
 
 const WAVE_STAGE_TEMPLATES := [
 	{

@@ -47,18 +47,13 @@ var _debug_picked_tower: Dictionary = {}
 var _debug_override_wave: Array[String] = []
 var _reroll_btn: Button
 
-var _mp_local_ready: bool = false
-var _mp_peer_ready: bool = false
-var _versus_budget: int = 85
-var _versus_send_queue: Array[String] = []
-var _versus_incoming_queue: Array[String] = []
-var _enemy_tavern_hp: int = 100
+var _mp: MultiplayerBattleController
+var _is_game_over: bool = false
+var _debug_btn: Button
 var _enemy_hp_label: Label
 var _versus_timer_label: Label
-var _versus_prep_timer: float = -1.0
 var _versus_btn: Button
 var _versus_panel: Panel
-
 
 func _ready() -> void:
 	field_container.position = FIELD_POS
@@ -102,13 +97,14 @@ func _ready() -> void:
 	recipes_btn.pressed.connect(_toggle_recipe_book)
 	$HudTop.add_child(recipes_btn)
 
-	var debug_btn := Button.new()
-	debug_btn.text = "Дебаг"
-	debug_btn.position = Vector2(274, 8)
-	debug_btn.size = Vector2(95, 34)
-	UiTheme.style_button(debug_btn)
-	debug_btn.pressed.connect(func(): _debug_menu_box.visible = not _debug_menu_box.visible)
-	$HudTop.add_child(debug_btn)
+	_debug_btn = Button.new()
+	_debug_btn.text = "Дебаг"
+	_debug_btn.position = Vector2(274, 8)
+	_debug_btn.size = Vector2(95, 34)
+	_debug_btn.visible = not NetworkManager.is_mp
+	UiTheme.style_button(_debug_btn)
+	_debug_btn.pressed.connect(func(): _debug_menu_box.visible = not _debug_menu_box.visible)
+	$HudTop.add_child(_debug_btn)
 
 	_build_debug_dropdown()
 
@@ -120,12 +116,13 @@ func _ready() -> void:
 	_reroll_btn.pressed.connect(_on_reroll_pressed)
 	$HandPanel.add_child(_reroll_btn)
 
-	if NetworkManager.is_mp:
-		NetworkManager.command_received.connect(_on_net_command)
+	_mp = MultiplayerBattleController.new(self)
+	if _mp.is_active():
+		NetworkManager.command_received.connect(_mp.handle_command)
 		NetworkManager.state_sync_received.connect(_on_net_state_sync)
-		if NetworkManager.mp_mode == "versus":
+		if _mp.is_versus():
 			_versus_btn = Button.new()
-			_versus_btn.text = "Орда [V] (%d)" % _versus_budget
+			_versus_btn.text = "Орда [V] (%d)" % _mp.versus_budget
 			_versus_btn.position = Vector2(380, 8)
 			_versus_btn.size = Vector2(150, 34)
 			UiTheme.style_button(_versus_btn, true)
@@ -142,7 +139,6 @@ func _ready() -> void:
 			_versus_timer_label.modulate = Color("#ffe16e")
 			_versus_timer_label.visible = false
 			$HudTop.add_child(_versus_timer_label)
-
 
 	AudioManager.play_music("battle")
 	_draw_grid_markers()
@@ -247,17 +243,14 @@ func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
 	field_container.add_child(rect)
 
 func _process(delta: float) -> void:
-	if not MatchState.wave_in_progress:
-		if NetworkManager.is_mp and NetworkManager.mp_mode == "versus" and _versus_prep_timer > 0.0:
-			if _mp_local_ready or _mp_peer_ready:
-				_versus_prep_timer = maxf(0.0, _versus_prep_timer - delta)
-				_update_versus_timer_ui()
-				if _versus_prep_timer <= 0.0:
-					_force_versus_wave_start()
-			else:
-				_update_versus_timer_ui()
+	if _is_game_over:
 		return
-
+	if not MatchState.wave_in_progress:
+		if _mp.process_timer(delta):
+			_force_versus_wave_start()
+		else:
+			_update_versus_timer_ui()
+		return
 
 	var dt := delta * MatchState.game_speed
 	if MatchState.active_weather == "storm":
@@ -350,80 +343,29 @@ func _on_reroll_pressed() -> void:
 		MatchState.reroll_used = true
 		AudioManager.play_sfx("coin", 0, 0.5)
 		_refresh_ui()
-
 func _open_pause_menu() -> void:
 	if get_node_or_null("PauseOverlay") != null:
 		return
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = true
-
-
-	var overlay := Panel.new()
-	overlay.name = "PauseOverlay"
-	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UiTheme.style_panel(overlay, Color(0.05, 0.07, 0.11, 0.85), Color.TRANSPARENT, 0)
-	add_child(overlay)
-
-	var box := PanelContainer.new()
-	box.position = Vector2(1920 * 0.5 - 200, 1080 * 0.5 - 230)
-	box.size = Vector2(400, 460)
-	UiTheme.style_panel(box, UiTheme.COL_PANEL_DARK, UiTheme.COL_GOLD, 12)
-	overlay.add_child(box)
-
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
-	box.add_child(vbox)
-
-	var title := Label.new()
-	title.text = "ПАУЗА"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	title.modulate = UiTheme.COL_GOLD
-	vbox.add_child(title)
-
-	var add_pbtn := func(txt: String, cb: Callable, acc := false):
-		var b := Button.new()
-		b.text = txt
-		b.custom_minimum_size = Vector2(340, 52)
-		b.add_theme_font_size_override("font_size", 21)
-		UiTheme.style_button(b, acc)
-		b.pressed.connect(func():
-			AudioManager.play_sfx("click", 80, 0.4)
-			cb.call()
-		)
-		vbox.add_child(b)
-
-	add_pbtn.call("Продолжить [ESC]", func():
-		get_tree().paused = false
-		process_mode = Node.PROCESS_MODE_INHERIT
-		overlay.queue_free()
-	, true)
-	add_pbtn.call("Начать заново", func():
-		get_tree().paused = false
+	var pause := PauseMenu.new()
+	pause.name = "PauseOverlay"
+	pause.restart_requested.connect(func():
 		MatchState.reset_for_new_run()
 		var bonuses: Dictionary = SaveManager.get_upgrade_bonuses()
 		MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), SaveManager.get_unlocked_runes_list())
 		get_tree().reload_current_scene()
 	)
-	add_pbtn.call("Главное меню", func():
-		get_tree().paused = false
+	pause.main_menu_requested.connect(func():
 		get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")
 	)
-	add_pbtn.call("Выход из игры", func():
-		get_tree().quit()
-	)
-
+	add_child(pause)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed:
+	if _is_game_over:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
-			var pause_ov := get_node_or_null("PauseOverlay")
-			if pause_ov:
-				get_tree().paused = false
-				process_mode = Node.PROCESS_MODE_INHERIT
-				pause_ov.queue_free()
+			if get_node_or_null("PauseOverlay") != null:
 				return
 			if _debug_menu_box.visible:
 				_debug_menu_box.visible = false
@@ -437,6 +379,10 @@ func _input(event: InputEvent) -> void:
 			if is_instance_valid(_wave_builder_panel):
 				_wave_builder_panel.queue_free()
 				return
+			if is_instance_valid(_versus_panel):
+				_versus_panel.queue_free()
+				_versus_panel = null
+				return
 			var cards_ov := get_node_or_null("GodCardsOverlay")
 			if cards_ov:
 				cards_ov.queue_free()
@@ -446,12 +392,13 @@ func _input(event: InputEvent) -> void:
 
 		elif event.keycode == KEY_R:
 			_toggle_recipe_book()
-		elif event.keycode == KEY_D:
+		elif event.keycode == KEY_D and not _mp.is_active():
 			_toggle_debug_towers()
-		elif event.keycode == KEY_C:
+		elif event.keycode == KEY_C and not _mp.is_active():
 			_toggle_debug_cards()
 		elif event.keycode == KEY_V:
 			_toggle_versus_builder()
+
 		elif event.keycode == KEY_SPACE:
 			_on_start_wave_pressed()
 		elif event.keycode == KEY_F:
@@ -567,6 +514,13 @@ func _spawn_tower_node(cell: Vector2i, ttype: String, key: String, lvl: int) -> 
 	t.shoot_requested.connect(_on_tower_shoot)
 	t.aura_damage_dealt.connect(_on_aura_damage)
 	_tower_nodes[cell] = t
+	_recalculate_all_auras()
+
+func _recalculate_all_auras() -> void:
+	for tower: Tower in _tower_nodes.values():
+		if is_instance_valid(tower):
+			tower.recalculate_aura_bonus()
+
 
 func _spawn_wall_visual(cell: Vector2i) -> Node2D:
 	var holder := Node2D.new()
@@ -683,18 +637,11 @@ func _on_start_wave_pressed() -> void:
 	if not endless and MatchState.wave_number >= GameData.MAX_WAVES:
 		return
 
-	if NetworkManager.is_mp:
-		_mp_local_ready = not _mp_local_ready
-		var payload_queue: Array = []
-		if _mp_local_ready:
-			payload_queue = _versus_send_queue.duplicate()
-			if NetworkManager.mp_mode == "versus" and _versus_prep_timer < 0.0:
-				_versus_prep_timer = 60.0 + 5.0 * float(MatchState.wave_number + 1)
-		NetworkManager.send_command({"act": "ready", "val": _mp_local_ready, "send_queue": payload_queue})
+	if _mp.is_active():
+		var both_ready := _mp.toggle_ready()
 		_refresh_ui()
-		if not (_mp_local_ready and _mp_peer_ready):
+		if not both_ready:
 			return
-
 
 	_launch_wave_now()
 
@@ -724,27 +671,23 @@ func _force_versus_wave_start() -> void:
 			MatchState.placed_runes[target_wall] = {"type": "tower", "rune": rune["type"], "level": rune["level"]}
 			MatchState.tower_placed = true
 			_spawn_tower_node(target_wall, "tower", rune["type"], rune["level"])
-	if NetworkManager.is_mp and not _versus_send_queue.is_empty():
-		NetworkManager.send_command({"act": "ready", "val": true, "send_queue": _versus_send_queue.duplicate()})
+	if _mp.is_active() and not _mp.local_ready:
+		_mp.toggle_ready()
 	_launch_wave_now()
-
 
 func _update_versus_timer_ui() -> void:
 	if not is_instance_valid(_versus_timer_label):
 		return
-	if _versus_prep_timer <= 0.0 or MatchState.wave_in_progress:
+	if _mp.prep_timer <= 0.0 or MatchState.wave_in_progress:
 		_versus_timer_label.visible = false
 		return
 	_versus_timer_label.visible = true
-	var secs := int(ceilf(_versus_prep_timer))
-	var paused_tag := "" if (_mp_local_ready or _mp_peer_ready) else " (ПАУЗА)"
+	var secs := int(ceilf(_mp.prep_timer))
+	var paused_tag := "" if (_mp.local_ready or _mp.peer_ready) else " (ПАУЗА)"
 	_versus_timer_label.text = "Таймер: %02d:%02d%s" % [secs / 60, secs % 60, paused_tag]
 
 func _launch_wave_now() -> void:
-	_mp_local_ready = false
-	_mp_peer_ready = false
-	_versus_send_queue.clear()
-	_versus_prep_timer = -1.0
+	_mp.reset_turn_state()
 	if is_instance_valid(_versus_timer_label):
 		_versus_timer_label.visible = false
 	MatchState.wave_number += 1
@@ -755,11 +698,12 @@ func _launch_wave_now() -> void:
 		_weather_timer = 4.0
 
 	var allowed_m := SaveManager.get_unlocked_monsters_list()
-	if not _versus_incoming_queue.is_empty():
-		_spawn_queue = _versus_incoming_queue.duplicate()
-		_versus_incoming_queue.clear()
+	var incoming := _mp.consume_incoming_wave()
+	if not incoming.is_empty():
+		_spawn_queue = incoming
 	else:
 		_spawn_queue = WaveBuilder.build_wave_queue(MatchState.wave_number, _debug_override_wave, allowed_m)
+
 	_debug_override_wave.clear()
 	_spawn_timer = 0.0
 	_spawn_interval = 0.6 if MatchState.wave_number == 2 else 1.0
@@ -811,8 +755,8 @@ func _on_wave_finished() -> void:
 		allowed_r
 	)
 
-	if NetworkManager.is_mp and NetworkManager.mp_mode == "versus":
-		_versus_budget += 45 + MatchState.wave_number * 10
+	_mp.on_wave_completed(MatchState.wave_number)
+	_recalculate_all_auras()
 	MatchState.selected_rune_index = -1
 	MatchState.walls_placed = 0
 	MatchState.tower_placed = false
@@ -853,6 +797,7 @@ func _on_delete_obj_pressed() -> void:
 	if NetworkManager.is_mp and NetworkManager.mp_mode == "coop":
 		NetworkManager.send_command({"act": "delete", "x": _selected_cell.x, "y": _selected_cell.y})
 	MatchState.placed_runes.erase(_selected_cell)
+	_recalculate_all_auras()
 	_update_path_preview()
 	_selected_cell = Vector2i(-1, -1)
 	_refresh_ui()
@@ -924,9 +869,26 @@ func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:
 
 
 func _on_game_over(won: bool) -> void:
-	if NetworkManager.is_mp and NetworkManager.mp_mode == "versus" and not won:
+	if _is_game_over:
+		return
+	_is_game_over = true
+	_mp.match_ended = true
+	MatchState.wave_in_progress = false
+	_spawn_queue.clear()
+
+	if is_instance_valid(_debug_menu_box):
+		_debug_menu_box.visible = false
+	if is_instance_valid(_debug_tower_panel):
+		_debug_tower_panel.queue_free()
+	if is_instance_valid(_wave_builder_panel):
+		_wave_builder_panel.queue_free()
+	if is_instance_valid(_versus_panel):
+		_versus_panel.queue_free()
+
+	if _mp.is_versus() and not won:
 		NetworkManager.send_command({"act": "versus_lost"})
 	AudioManager.play_sfx("win" if won else "lose", 0, 0.85)
+
 	var waves_passed: int = maxi(0, MatchState.wave_number - (0 if won else 1))
 	var bonus: int = GameData.SILVER_WIN_BONUS if won else GameData.SILVER_LOSE_BONUS
 	var diff_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
@@ -964,6 +926,8 @@ func _on_game_over(won: bool) -> void:
 	back_btn.size = Vector2(280, 56)
 	back_btn.add_theme_font_size_override("font_size", 22)
 	back_btn.pressed.connect(func():
+		if NetworkManager.is_mp:
+			NetworkManager.disconnect_net()
 		get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")
 	)
 	end_panel.add_child(back_btn)
@@ -1056,18 +1020,19 @@ func _refresh_ui() -> void:
 	tavern_hp_label.text = "Таверна: %d / %d HP" % [MatchState.tavern_hp, MatchState.max_tavern_hp]
 	start_btn.disabled = MatchState.wave_in_progress or not MatchState.tower_placed
 
-	if NetworkManager.is_mp:
-		start_btn.text = "Готов ✓" if _mp_local_ready else "Готов"
+	if _mp.is_active():
+		start_btn.text = "Готов ✓" if _mp.local_ready else "Готов"
 	else:
 		start_btn.text = "Старт"
 
 	if is_instance_valid(_versus_btn):
-		var q_tag := " | отряд: %d" % _versus_send_queue.size() if not _versus_send_queue.is_empty() else ""
-		_versus_btn.text = "Орда [V] (%d%s)" % [_versus_budget, q_tag]
-		_versus_btn.disabled = MatchState.wave_in_progress or _mp_local_ready
+		var q_tag := " | отряд: %d" % _mp.versus_send_queue.size() if not _mp.versus_send_queue.is_empty() else ""
+		_versus_btn.text = "Орда [V]: %d%s" % [_mp.versus_budget, q_tag]
+		_versus_btn.disabled = _is_game_over or MatchState.wave_in_progress or _mp.local_ready
+
 	_update_versus_timer_ui()
 	if is_instance_valid(_enemy_hp_label):
-		_enemy_hp_label.text = "Соперник: %d HP" % _enemy_tavern_hp
+		_enemy_hp_label.text = "Соперник: %d HP" % _mp.enemy_tavern_hp
 
 
 	for child in hand_box.get_children():
@@ -1151,75 +1116,67 @@ func _update_info_panel() -> void:
 			var rk := rkey
 			cbtn.pressed.connect(func(): _craft_recipe(rk))
 			craft_box.add_child(cbtn)
+
 func _toggle_versus_builder() -> void:
-	if not NetworkManager.is_mp or NetworkManager.mp_mode != "versus" or MatchState.wave_in_progress or _mp_local_ready:
+	if _is_game_over or not _mp.is_versus() or MatchState.wave_in_progress or _mp.local_ready:
 		return
 	if is_instance_valid(_versus_panel):
 		_versus_panel.queue_free()
 		_versus_panel = null
 	else:
-		_versus_panel = VersusOverlay.open_builder(self, _versus_budget, _versus_send_queue, func(new_b: int, new_q: Array[String]):
-			_versus_budget = new_b
-			_versus_send_queue = new_q
+		_versus_panel = VersusOverlay.open_builder(self, _mp, func():
 			_refresh_ui()
 		)
 
 
-func _on_net_command(cmd: Dictionary) -> void:
-	var act: String = str(cmd.get("act", ""))
-	if act == "wall" and NetworkManager.mp_mode == "coop":
-		var c := Vector2i(int(cmd["x"]), int(cmd["y"]))
-		if not MatchState.placed_runes.has(c):
-			MatchState.placed_runes[c] = {"type": "wall", "rune": "стена", "level": 0}
-			_wall_nodes[c] = _spawn_wall_visual(c)
-			_update_path_preview()
-	elif act == "tower" and NetworkManager.mp_mode == "coop":
-		var c := Vector2i(int(cmd["x"]), int(cmd["y"]))
-		if _wall_nodes.has(c):
-			_wall_nodes[c].queue_free()
-			_wall_nodes.erase(c)
-		MatchState.placed_runes[c] = {"type": "tower", "rune": str(cmd["rune"]), "level": int(cmd["lvl"])}
-		_spawn_tower_node(c, "tower", str(cmd["rune"]), int(cmd["lvl"]))
-		_refresh_ui()
-	elif act == "craft" and NetworkManager.mp_mode == "coop":
-		var target_c := Vector2i(int(cmd["tx"]), int(cmd["ty"]))
-		var cells_list: Array[Vector2i] = []
-		for pair in cmd.get("cells", []):
-			cells_list.append(Vector2i(int(pair[0]), int(pair[1])))
-		_apply_recipe_craft(str(cmd["rkey"]), cells_list, target_c)
-		_refresh_ui()
-	elif act == "merge" and NetworkManager.mp_mode == "coop":
-		_apply_rune_merge(Vector2i(int(cmd["tx"]), int(cmd["ty"])), Vector2i(int(cmd["sx"]), int(cmd["sy"])))
-		_refresh_ui()
-	elif act == "delete" and NetworkManager.mp_mode == "coop":
-		var c := Vector2i(int(cmd["x"]), int(cmd["y"]))
-		if _wall_nodes.has(c):
-			_wall_nodes[c].queue_free()
-			_wall_nodes.erase(c)
-		if _tower_nodes.has(c):
-			_tower_nodes[c].queue_free()
-			_tower_nodes.erase(c)
-		MatchState.placed_runes.erase(c)
+func net_apply_wall(c: Vector2i) -> void:
+	if not MatchState.placed_runes.has(c):
+		MatchState.placed_runes[c] = {"type": "wall", "rune": "стена", "level": 0}
+		_wall_nodes[c] = _spawn_wall_visual(c)
 		_update_path_preview()
+
+func net_apply_tower(c: Vector2i, rune_name: String, lvl: int) -> void:
+	if _wall_nodes.has(c):
+		_wall_nodes[c].queue_free()
+		_wall_nodes.erase(c)
+	MatchState.placed_runes[c] = {"type": "tower", "rune": rune_name, "level": lvl}
+	_spawn_tower_node(c, "tower", rune_name, lvl)
+	_refresh_ui()
+
+func net_apply_craft(rkey: String, cells_list: Array[Vector2i], target_c: Vector2i) -> void:
+	_apply_recipe_craft(rkey, cells_list, target_c)
+	_recalculate_all_auras()
+	_refresh_ui()
+
+func net_apply_merge(target_c: Vector2i, second_c: Vector2i) -> void:
+	_apply_rune_merge(target_c, second_c)
+	_recalculate_all_auras()
+	_refresh_ui()
+
+func net_apply_delete(c: Vector2i) -> void:
+	if _wall_nodes.has(c):
+		_wall_nodes[c].queue_free()
+		_wall_nodes.erase(c)
+	if _tower_nodes.has(c):
+		_tower_nodes[c].queue_free()
+		_tower_nodes.erase(c)
+	MatchState.placed_runes.erase(c)
+	_recalculate_all_auras()
+	_update_path_preview()
+	_refresh_ui()
+
+func on_mp_ready_changed(both_ready: bool) -> void:
+	_update_versus_timer_ui()
+	if both_ready:
+		_launch_wave_now()
+	else:
 		_refresh_ui()
-	elif act == "ready":
-		_mp_peer_ready = bool(cmd.get("val", false))
-		_versus_incoming_queue.clear()
-		if _mp_peer_ready:
-			var incoming: Array = cmd.get("send_queue", [])
-			for m in incoming:
-				_versus_incoming_queue.append(str(m))
-			if NetworkManager.mp_mode == "versus" and _versus_prep_timer < 0.0:
-				_versus_prep_timer = 60.0 + 5.0 * float(MatchState.wave_number + 1)
-		_update_versus_timer_ui()
-		if _mp_local_ready and _mp_peer_ready:
-			_launch_wave_now()
-		_refresh_ui()
-	elif act == "versus_lost":
-		_on_game_over(true)
+
+func net_on_opponent_lost() -> void:
+	_on_game_over(true)
 
 func _on_net_state_sync(payload: Dictionary) -> void:
 	if payload.has("tavern_hp"):
-		_enemy_tavern_hp = int(payload["tavern_hp"])
+		_mp.enemy_tavern_hp = int(payload["tavern_hp"])
 		if is_instance_valid(_enemy_hp_label):
-			_enemy_hp_label.text = "Соперник: %d HP" % _enemy_tavern_hp
+			_enemy_hp_label.text = "Соперник: %d HP" % _mp.enemy_tavern_hp
