@@ -12,11 +12,13 @@ var level: int = 1
 var target_mode: String = "Авто"
 var cooldown: float = 0.0
 var cached_aura_bonus: float = 0.0
+var fallback_visual := false
+var fallback_color := Color("#dab770")
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var level_label: Label = $LevelLabel
 
-func _fit_tower_sprite(fallback_color: Color) -> void:
+func _fit_tower_sprite(fallback_col: Color) -> void:
 	var target_px: float = float(GameData.CELL_SIZE) - 10.0
 	if sprite.texture != null:
 		var tsize: Vector2 = sprite.texture.get_size()
@@ -25,10 +27,9 @@ func _fit_tower_sprite(fallback_color: Color) -> void:
 		sprite.scale = Vector2(sc, sc)
 		sprite.modulate = Color.WHITE
 	else:
-		var ph := PlaceholderTexture2D.new()
-		ph.size = Vector2(46, 46)
-		sprite.texture = ph
-		sprite.modulate = fallback_color
+		fallback_visual = true
+		fallback_color = fallback_col
+		sprite.visible = false
 
 func setup_rune(grid_cell: Vector2i, rname: String, lvl: int) -> void:
 	cooldown = 0.0
@@ -68,6 +69,12 @@ func setup_recipe(grid_cell: Vector2i, rkey: String) -> void:
 
 
 func _draw() -> void:
+	if fallback_visual:
+		var pts := PackedVector2Array([Vector2(0, -25), Vector2(21, 0), Vector2(0, 25), Vector2(-21, 0)])
+		draw_colored_polygon(pts, Color(fallback_color, 0.28))
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), fallback_color, 3.0)
+		draw_line(Vector2(-11, 0), Vector2(11, 0), fallback_color, 2.0)
+		draw_line(Vector2(0, -11), Vector2(0, 11), fallback_color, 2.0)
 	var stats := get_stats()
 	if stats.get("attack_mode", "projectile") != "aura":
 		return
