@@ -65,9 +65,19 @@ offset_bottom = 1080.0
 [node name="HandBox" type="VBoxContainer" parent="HandPanel" unique_id=1308663245]
 layout_mode = 0
 offset_left = 10.0
+offset_top = 48.0
+offset_right = 130.0
+offset_bottom = 870.0
+
+[node name="HandTitle" type="Label" parent="HandPanel" unique_id=1308663246]
+layout_mode = 0
+offset_left = 10.0
 offset_top = 12.0
 offset_right = 130.0
-offset_bottom = 52.0
+offset_bottom = 38.0
+text = "РУНЫ"
+horizontal_alignment = 1
+
 
 [node name="StatusLabel" type="Label" parent="HandPanel" unique_id=483739947]
 layout_mode = 0
@@ -120,3 +130,10 @@ offset_left = 660.0
 offset_top = 90.0
 offset_right = 1260.0
 offset_bottom = 130.0
+
+[node name="BottomBar" type="Panel" parent="." unique_id=1478369937]
+layout_mode = 0
+offset_left = 140.0
+offset_top = 1030.0
+offset_right = 1620.0
+offset_bottom = 1080.0
