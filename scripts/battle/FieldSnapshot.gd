@@ -18,7 +18,7 @@ static func capture(battle: Control) -> Dictionary:
 		"weather": MatchState.active_weather, "speed": MatchState.game_speed}
 
 static func apply_enemies(battle: Control, snapshot: Dictionary) -> void:
-	var existing := battle.enemies_layer.get_children()
+	var existing: Array[Node] = battle.enemies_layer.get_children()
 	var entries: Array = snapshot.get("enemies", [])
 	for i in range(entries.size()):
 		var entry: Dictionary = entries[i]
