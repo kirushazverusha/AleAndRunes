@@ -269,16 +269,6 @@ def get_all_mergeable_cells(placed_runes):
             result.update(cells)
     return result
 
-def can_merge_from_hand(placed_runes, target_cell, hand_rune):
-    """Проверяет, можно ли слить выбранную руну из руки напрямую с target_cell (2 в 1)."""
-    if not hand_rune:
-        return False
-    data = placed_runes.get(target_cell)
-    if not data or data.get("type") != "tower":
-        return False
-    lvl = hand_rune["level"]
-    return lvl < 5 and data["rune"] == hand_rune["type"] and data.get("level", 1) == lvl
-
 def find_available_recipe(placed_runes, selected_cell=None):
     """
     Ищет первый рецепт, который можно собрать из рун на поле.

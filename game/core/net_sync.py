@@ -8,7 +8,7 @@ from game.core.config import CHECKPOINTS, TAVERN_X, TAVERN_Y, SPAWN_X, SPAWN_Y, 
 from game.core.game_rules import STARTING_TOWERS_LIMIT, TARGET_MODES
 from game.towers.towers_setup import RECIPES
 from game.towers.runes import (
-    get_recipe_cells, get_merge_cells, reroll_hand_rune, can_merge_from_hand,
+    get_recipe_cells, get_merge_cells, reroll_hand_rune,
 )
 from game.waves.wave_manager import is_path_valid, create_recipe_tower, merge_rune_towers
 from game.progression.cards_logic import pick_card
@@ -200,14 +200,6 @@ def process_client_command(state, cmd, app):
         can_start = (state.wave_number == 0 and placed_towers < STARTING_TOWERS_LIMIT * 2)
 
         if 0 <= idx < len(state.p2_hand_runes) and cell_data is not None:
-            hand_rune = state.p2_hand_runes[idx]
-            if can_merge_from_hand(state.placed_runes, (gx, gy), hand_rune):
-                state.p2_hand_runes.pop(idx)
-                cell_data["level"] = cell_data.get("level", 1) + 1
-                state.tower_cooldowns[(gx, gy)] = 0
-                sound.play("coin", pygame.time.get_ticks())
-                return
-
             if cell_data["type"] in ("tower", "recipe_tower"):
                 return
 
@@ -425,13 +417,6 @@ def process_versus_client_command(p1_state, cmd, app):
         can_start = (p2_state.wave_number == 0 and placed_towers < STARTING_TOWERS_LIMIT)
 
         if 0 <= idx < len(p2_state.hand_runes) and cell_data is not None:
-            hand_rune = p2_state.hand_runes[idx]
-            if can_merge_from_hand(p2_state.placed_runes, (gx, gy), hand_rune):
-                p2_state.hand_runes.pop(idx)
-                cell_data["level"] = cell_data.get("level", 1) + 1
-                p2_state.tower_cooldowns[(gx, gy)] = 0
-                sound.play("coin", pygame.time.get_ticks())
-                return
             if cell_data["type"] in ("tower", "recipe_tower"):
                 return
 
