@@ -6,6 +6,7 @@ const PROJECTILE_SCENE := preload("res://scenes/entities/Projectile.tscn")
 const FLOATING_TEXT_SCENE := preload("res://scenes/entities/FloatingText.tscn")
 const VersusOverlay := preload("res://scripts/ui/VersusOverlay.gd")
 const BattleAtmosphere := preload("res://scripts/ui/BattleAtmosphere.gd")
+const DamageStatsPanel := preload("res://scripts/ui/DamageStatsPanel.gd")
 
 
 const FIELD_POS := Vector2(148.0, 58.0)
@@ -90,6 +91,9 @@ func _ready() -> void:
 	UiTheme.style_button(speed_btn)
 	UiTheme.style_button(target_btn)
 	UiTheme.style_button(delete_btn)
+	stats_label.visible = false
+	var stats_visual := DamageStatsPanel.new()
+	$RightPanel.add_child(stats_visual)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Меню [ESC]"
