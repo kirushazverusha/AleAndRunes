@@ -1,0 +1,114 @@
+extends Node
+
+var failures: Array[String] = []
+var checks: int = 0
+
+func check(condition: bool, message: String) -> void:
+	checks += 1
+	if not condition:
+		failures.append(message)
+		push_error(message)
+
+func _ready() -> void:
+	# Run with: godot --headless --path . res://tests/godot/TestRunner.tscn -- --test
+	if not "--test" in OS.get_cmdline_user_args():
+		push_error("Tests require -- --test to isolate player progress.")
+		get_tree().quit(2)
+		return
+	SaveManager.data = SaveManager.make_empty_save()
+	MatchState.reset_for_new_run()
+	_test_save_migration()
+	_test_cards()
+	_test_recipes_and_merges()
+	_test_waves()
+	_test_combat()
+	_test_network_economy()
+	for message in failures:
+		print("FAIL: ", message)
+	print("Checks: %d; failures: %d" % [checks, failures.size()])
+	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _test_save_migration() -> void:
+	var normalized := SaveManager.normalize_save({"silver": 250.0, "upgrades": {"strong_tavern": 2.0}, "settings": {"fullscreen": true}})
+	check(int(normalized["silver"]) == 250, "Pygame silver survives JSON numeric conversion")
+	check(int(normalized["upgrades"]["strong_tavern"]) == 2, "Pygame upgrades survive migration")
+	check(normalized["upgrades"].has("rich_hand"), "Old saves receive new upgrade keys")
+	check(normalized["stats"].has("best_endless_wave"), "Old saves receive endless record")
+	check(normalized["settings"].has("music_volume"), "Partial settings receive defaults")
+	check(SaveManager.get_upgrade_price("missing") == -1, "Unknown purchases are rejected")
+
+func _test_cards() -> void:
+	var base_damage := float(MatchState.rune_stats["Уруз"]["levels"][1]["damage"])
+	for i in range(10):
+		MatchState.apply_card_bonus("damage_boost")
+		MatchState.apply_card_bonus("speed_boost")
+		MatchState.apply_card_bonus("range_boost")
+		MatchState.apply_card_bonus("tavern_regen")
+		MatchState.apply_card_bonus("max_hp")
+	check(is_equal_approx(float(MatchState.rune_stats["Уруз"]["levels"][1]["damage"]), base_damage * 1.30), "Damage cards add up to 30%, without per-card rounding")
+	check(is_equal_approx(float(MatchState.rune_stats["Уруз"]["levels"][1]["attack_speed"]), 1.30), "Attack speed cards cap at 30%")
+	check(is_equal_approx(float(MatchState.rune_stats["Уруз"]["levels"][1]["range"]), 2.5), "Range cards cap at +1 cell")
+	check(MatchState.tavern_regen == 12, "Regen cards cap at +12")
+	check(MatchState.max_tavern_hp == 160, "Health cards cap at +60")
+	MatchState.reset_for_new_run()
+	check(MatchState.card_bonuses.is_empty(), "New run clears card caps")
+
+func _test_recipes_and_merges() -> void:
+	var placed := {
+		Vector2i(1, 1): {"type": "tower", "rune": "Совело", "level": 1},
+		Vector2i(2, 1): {"type": "tower", "rune": "Совело", "level": 1},
+		Vector2i(3, 1): {"type": "tower", "rune": "Совело", "level": 1},
+	}
+	check(RuneManager.get_recipe_cells("mjoelnir", placed, Vector2i(2, 1)).size() == 3, "Repeated ingredients use three separate runes")
+	var ingredients: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)]
+	check(RuneManager.can_craft_cells("mjoelnir", ingredients, placed, Vector2i(2, 1)), "Remote crafting accepts the exact ingredient multiset")
+	var repeated: Array[Vector2i] = [Vector2i(1, 1), Vector2i(1, 1), Vector2i(3, 1)]
+	check(not RuneManager.can_craft_cells("mjoelnir", repeated, placed, Vector2i(1, 1)), "Remote crafting rejects repeated cells")
+	placed.erase(Vector2i(3, 1))
+	check(RuneManager.get_recipe_cells("mjoelnir", placed).is_empty(), "One rune cannot satisfy two ingredients")
+	check(RuneManager.get_merge_cells(placed, Vector2i(2, 1))[1] == Vector2i(1, 1), "Merge partner is deterministic")
+	placed[Vector2i(2, 1)]["level"] = 5
+	check(RuneManager.get_merge_cells(placed, Vector2i(2, 1)).is_empty(), "Level-five runes cannot merge")
+	check(Pathfinder.is_path_valid({}), "Empty board reaches all checkpoints")
+
+func _test_waves() -> void:
+	for wave in range(1, 61):
+		var queue := WaveBuilder.build_wave_queue(wave, [], SaveManager.get_unlocked_monsters_list())
+		check(not queue.is_empty(), "Wave %d has enemies" % wave)
+		for key in queue:
+			check(GameData.enemy_types.has(key), "Wave %d references known enemy %s" % [wave, key])
+		if wave % 10 != 0:
+			for key in GameData.boss_types:
+				check(key not in queue, "Bosses appear only every tenth wave")
+	var first := WaveBuilder.build_wave_queue(1)
+	check(first.size() == 6 and first.count("small_rat") == 6, "First wave matches main")
+	check("skeleton" in WaveBuilder.build_wave_queue(3), "Skeleton participates in campaign")
+	var custom := WaveBuilder.build_wave_queue(12, ["wolf", "troll"])
+	check(custom == ["wolf", "troll"], "Custom/Versus horde replaces regular wave")
+
+func _test_combat() -> void:
+	var scene := load("res://scenes/entities/Enemy.tscn") as PackedScene
+	var enemy := scene.instantiate() as Enemy
+	add_child(enemy)
+	enemy.setup("skeleton", 1, Vector2(192.5, 38.5), -1)
+	check(enemy.checkpoint_index == -1, "Spawn starts before first checkpoint")
+	check(enemy.position == Vector2(192.5, 38.5), "Enemy coordinates are relative to field")
+	check(is_equal_approx(enemy.take_damage(10.0, "physical", "projectile"), 6.0), "Wooden shield reduces physical projectiles")
+	check(is_equal_approx(enemy.take_damage(10.0, "magic", "projectile"), 10.0), "Magic bypasses wooden shield")
+	check(is_equal_approx(enemy.take_damage(10.0, "hybrid", "projectile"), 8.0), "Hybrid damage splits into physical and magic")
+	enemy.hp = enemy.max_hp
+	check(is_equal_approx(enemy.take_damage(10.0, "physical", "projectile", 1.0), 10.0), "Full armor penetration bypasses shield")
+	enemy.queue_free()
+
+func _test_network_economy() -> void:
+	var controller := MultiplayerBattleController.new(Control.new())
+	check(GameData.get_versus_wave_income(1) == 85, "Initial Versus budget matches Pygame")
+	check(GameData.get_versus_wave_income(2) == 110, "Next Versus budget matches Pygame")
+	check(controller.try_hire_monster("small_rat"), "Hire accepts affordable monster")
+	check(controller.versus_budget == 77, "Hiring uses Pygame prices")
+	controller.refund_all()
+	check(controller.versus_budget == 85, "Refund restores exact budget")
+	var first := controller._sanitize_incoming_horde(["small_rat", "unknown"])
+	var repeated := controller._sanitize_incoming_horde(["small_rat"])
+	check(first == repeated, "Readiness toggle does not spend opponent budget repeatedly")
+	controller.battle.free()

@@ -19,6 +19,7 @@ var _udp_server := UDPServer.new()
 var _udp_broadcaster := PacketPeerUDP.new()
 var _broadcast_timer: float = 0.0
 var _discovered: Dictionary = {}      # ip -> Dictionary
+var _host_port: int = DEFAULT_PORT
 
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -40,6 +41,7 @@ func start_host(selected_mode: String, port: int = DEFAULT_PORT) -> bool:
 	is_mp = true
 	is_host = true
 	mp_mode = selected_mode
+	_host_port = port
 	peer_connected = false
 	status_text = "Лобби открыто (порт %d). Ожидание второго игрока..." % port
 
@@ -91,7 +93,7 @@ func _process(delta: float) -> void:
 		_broadcast_timer -= delta
 		if _broadcast_timer <= 0.0:
 			_broadcast_timer = 1.5
-			var msg := JSON.stringify({"game": "AleAndRunes", "mode": mp_mode, "port": DEFAULT_PORT})
+			var msg := JSON.stringify({"game": "AleAndRunes", "mode": mp_mode, "port": _host_port})
 			_udp_broadcaster.put_packet(msg.to_utf8_buffer())
 
 	if _udp_server.is_listening():
@@ -158,6 +160,9 @@ func host_launch_match() -> void:
 func _rpc_start_match(mode_name: String) -> void:
 	mp_mode = mode_name
 	emit_signal("game_started", mode_name)
+
+func is_coop_client() -> bool:
+	return is_mp and mp_mode == "coop" and not is_host
 
 func send_command(cmd: Dictionary) -> void:
 	if is_mp:

@@ -14,6 +14,7 @@ var _desc_label: Label
 var _sub_screen: Control
 var _modal_title: Label
 var _modal_content: VBoxContainer
+var _screen_art: TextureRect
 
 func _ready() -> void:
 	AudioManager.play_music("menu")
@@ -26,10 +27,12 @@ func _build_main_layout() -> void:
 	_bg_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bg_rect.color = UiTheme.COL_BG
 	add_child(_bg_rect)
+	_add_art(self, "menu-hall.png", Vector2.ZERO, Vector2(1920, 1080), 0.72)
 
 	_main_view = Control.new()
 	_main_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_main_view)
+	_add_art(_main_view, "menu-art.png", Vector2(1340, 170), Vector2(520, 730), 0.85)
 
 	var silver_box := PanelContainer.new()
 	silver_box.position = Vector2(30, 28)
@@ -88,6 +91,20 @@ func _build_main_layout() -> void:
 	_desc_label.add_theme_font_size_override("font_size", 19)
 	_desc_label.modulate = UiTheme.COL_TEXT
 	_main_view.add_child(_desc_label)
+
+func _add_art(parent: Node, filename: String, pos: Vector2, dimensions: Vector2, opacity: float = 1.0) -> TextureRect:
+	var art := TextureRect.new()
+	art.position = pos
+	art.size = dimensions
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.modulate.a = opacity
+	var path := "res://assets/images/" + filename
+	if ResourceLoader.exists(path):
+		art.texture = load(path)
+	parent.add_child(art)
+	return art
 
 func _add_menu_btn(parent: Control, text: String, callback: Callable, accent := false) -> Button:
 	var btn := Button.new()
@@ -189,6 +206,9 @@ func _load_icon_texture(candidates: Array[String]) -> Texture2D:
 	return null
 
 func _load_monster_icon(mkey: String) -> Texture2D:
+	var animated := EnemyVisual.texture_for(mkey, 0, "idle")
+	if animated != null:
+		return animated
 	var single := _load_icon_texture([
 		"res://assets/images/%s-v2.png" % mkey,
 		"res://assets/images/%s.png" % mkey,
@@ -213,6 +233,7 @@ func _build_sub_screen() -> void:
 	_sub_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sub_screen.visible = false
 	add_child(_sub_screen)
+	_screen_art = _add_art(_sub_screen, "menu-hall.png", Vector2.ZERO, Vector2(1920, 1080), 0.45)
 
 	_modal_title = Label.new()
 	_modal_title.position = Vector2(0, 32)
@@ -268,6 +289,7 @@ func _clear_modal(title: String) -> void:
 
 func _open_shop() -> void:
 	_clear_modal("ЛАВКА   |   Серебро: %d" % int(SaveManager.data.get("silver", 0)))
+	_screen_art.texture = load("res://assets/images/shop-hall.png")
 	var upgrades: Dictionary = SaveManager.data.get("upgrades", {})
 
 	var grid := GridContainer.new()
@@ -367,6 +389,7 @@ func _open_shop() -> void:
 
 func _open_bestiary(tab: String) -> void:
 	_clear_modal("БЕСТИАРИЙ")
+	_screen_art.texture = load("res://assets/images/bestiary-book.png")
 
 	var tabs_bar := HBoxContainer.new()
 	tabs_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -471,7 +494,7 @@ func _add_bestiary_cards_grid(sec_title: String, list: Array[Dictionary], kind: 
 		if kind == "monster":
 			tex = _load_monster_icon(key)
 		elif kind == "rune":
-			tex = _load_icon_texture(["res://assets/images/tower-%s.png" % item.get("kind", "uruz")])
+			tex = TowerVisual.rune_texture(str(item.get("kind", "uruz")), 1)
 		else:
 			tex = _load_icon_texture(["res://assets/images/tower-%s.png" % key])
 
@@ -499,6 +522,9 @@ func _add_bestiary_cards_grid(sec_title: String, list: Array[Dictionary], kind: 
 			info.text = "%s\nУр.1: урон %s | рад. %s\n%s" % [
 				item.get("name", key), str(st1.get("damage", "—")), str(st1.get("range", 0)), item.get("effect_desc", "")
 			]
+			for level in range(2, 6):
+				var stats: Dictionary = item["levels"][level]
+				info.text += "\nУр.%d: урон %s | рад. %s | атак/с %s" % [level, str(stats.get("damage", "—")), str(stats.get("range", 0)), str(stats.get("attack_speed", "—"))]
 		else:
 			var runes_str := ", ".join(PackedStringArray(item.get("rune_types", [])))
 			info.text = "%s\nУрон: %s | Рад: %s\nСборка: %s" % [
@@ -538,6 +564,34 @@ func _open_achievements() -> void:
 
 func _open_settings() -> void:
 	_clear_modal("НАСТРОЙКИ")
+	var resolution_picker := OptionButton.new()
+	for resolution in GameData.RESOLUTIONS:
+		resolution_picker.add_item(str(resolution[0]))
+	resolution_picker.select(clampi(int(SaveManager.data["settings"].get("resolution", 4)), 0, GameData.RESOLUTIONS.size() - 1))
+	resolution_picker.item_selected.connect(func(index: int):
+		SaveManager.data["settings"]["resolution"] = index
+		SaveManager.apply_display_settings()
+		SaveManager.save_game()
+	)
+	_modal_content.add_child(resolution_picker)
+	var import_btn := Button.new()
+	import_btn.text = "Импортировать прогресс Pygame (save.json)"
+	import_btn.pressed.connect(func():
+		var dialog := FileDialog.new()
+		dialog.access = FileDialog.ACCESS_FILESYSTEM
+		dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		dialog.add_filter("*.json", "Сохранение Pygame")
+		add_child(dialog)
+		dialog.file_selected.connect(func(path: String):
+			var success := SaveManager.import_pygame_save(path)
+			import_btn.text = "Прогресс импортирован" if success else "Не удалось прочитать сохранение"
+			_refresh_header()
+			dialog.queue_free()
+		)
+		dialog.canceled.connect(dialog.queue_free)
+		dialog.popup_centered(Vector2i(850, 600))
+	)
+	_modal_content.add_child(import_btn)
 
 	var music_lbl := Label.new()
 	music_lbl.text = "Громкость музыки: %d%%" % int(AudioManager.music_volume * 100)
@@ -551,7 +605,7 @@ func _open_settings() -> void:
 	music_slider.value = AudioManager.music_volume
 	music_slider.custom_minimum_size = Vector2(450, 32)
 	music_slider.value_changed.connect(func(val: float):
-		AudioManager.music_volume = val
+		AudioManager.set_music_volume(val)
 		SaveManager.data["settings"]["music_volume"] = val
 		SaveManager.save_game()
 		music_lbl.text = "Громкость музыки: %d%%" % int(val * 100)
@@ -583,7 +637,9 @@ func _open_settings() -> void:
 	fs_btn.add_theme_font_size_override("font_size", 20)
 	fs_btn.pressed.connect(func():
 		var is_fs := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if is_fs else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		SaveManager.data["settings"]["fullscreen"] = not is_fs
+		SaveManager.apply_display_settings()
+		SaveManager.save_game()
 	)
 	_modal_content.add_child(fs_btn)
 var _mp_ip_edit: LineEdit

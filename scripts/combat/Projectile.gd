@@ -28,6 +28,9 @@ func setup(start_pos: Vector2, tgt: Enemy, dmg: float, src_type: String, src_key
 		sprite.modulate = stats.get("color", Color.WHITE)
 
 func _process(delta: float) -> void:
+	if not MatchState.wave_in_progress:
+		queue_free()
+		return
 	if target == null or not is_instance_valid(target) or not target.alive:
 		queue_free()
 		return

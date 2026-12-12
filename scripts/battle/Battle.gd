@@ -54,6 +54,10 @@ var _enemy_hp_label: Label
 var _versus_timer_label: Label
 var _versus_btn: Button
 var _versus_panel: Panel
+var _sync_clock: float = 0.0
+var _opponent_snapshot: Dictionary = {}
+var _opponent_view: OpponentField
+var _pending_cards: Array = []
 
 func _ready() -> void:
 	field_container.position = FIELD_POS
@@ -70,7 +74,7 @@ func _ready() -> void:
 		var bonuses: Dictionary = SaveManager.get_upgrade_bonuses()
 		var extra: int = int(bonuses.get("extra_rune", 0))
 		var luck: int = int(bonuses.get("rune_luck", 0))
-		MatchState.hand_runes = RuneManager.generate_hand(1, extra, luck)
+		MatchState.hand_runes = RuneManager.generate_hand(1, extra, luck, SaveManager.get_unlocked_runes_list())
 
 	UiTheme.style_panel($HudTop, UiTheme.COL_PANEL_DARK, UiTheme.COL_BORDER, 0)
 	UiTheme.style_panel($HandPanel, UiTheme.COL_PANEL, UiTheme.COL_BORDER, 0)
@@ -243,6 +247,14 @@ func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
 	field_container.add_child(rect)
 
 func _process(delta: float) -> void:
+	if NetworkManager.is_mp:
+		_sync_clock -= delta
+		if _sync_clock <= 0.0:
+			_sync_clock = 0.1
+			if _mp.is_versus() or NetworkManager.is_host:
+				NetworkManager.send_state_sync({"field": FieldSnapshot.capture(self)})
+	if NetworkManager.is_coop_client():
+		return
 	if _is_game_over:
 		return
 	if not MatchState.wave_in_progress:
@@ -264,7 +276,7 @@ func _process(delta: float) -> void:
 		if _spawn_timer <= 0.0:
 			var etype: String = _spawn_queue.pop_front()
 			var start_pos := Vector2(GameData.SPAWN_CELL.x * CELL + CELL * 0.5, GameData.SPAWN_CELL.y * CELL + CELL * 0.5)
-			_spawn_enemy(etype, start_pos, 0)
+			_spawn_enemy(etype, start_pos, -1)
 			_spawn_timer = _spawn_interval
 
 	if _spawn_queue.is_empty() and enemies_layer.get_child_count() == 0:
@@ -356,6 +368,8 @@ func _open_pause_menu() -> void:
 		get_tree().reload_current_scene()
 	)
 	pause.main_menu_requested.connect(func():
+		if NetworkManager.is_mp:
+			NetworkManager.disconnect_net()
 		get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")
 	)
 	add_child(pause)
@@ -363,6 +377,23 @@ func _open_pause_menu() -> void:
 func _input(event: InputEvent) -> void:
 	if _is_game_over:
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB and _mp.is_versus():
+		if is_instance_valid(_opponent_view):
+			_opponent_view.queue_free()
+			_opponent_view = null
+		elif MatchState.wave_in_progress:
+			_opponent_view = OpponentField.new()
+			add_child(_opponent_view)
+			_opponent_view.update_snapshot(_opponent_snapshot)
+		return
+	if is_instance_valid(_opponent_view):
+		return
+	# Modal controls must consume clicks before field placement is considered.
+	if get_node_or_null("GodCardsOverlay") != null:
+		return
+	if is_instance_valid(_recipe_book_panel) or is_instance_valid(_debug_tower_panel) or is_instance_valid(_wave_builder_panel) or is_instance_valid(_versus_panel):
+		if not (event is InputEventKey):
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			if get_node_or_null("PauseOverlay") != null:
@@ -404,7 +435,7 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode == KEY_F:
 			_on_speed_pressed()
 
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_5:
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			var idx: int = int(event.keycode) - int(KEY_1)
 			if idx < MatchState.hand_runes.size():
 				MatchState.selected_rune_index = -1 if MatchState.selected_rune_index == idx else idx
@@ -612,7 +643,7 @@ func _record_damage(amount: float, src_type: String, src_key: String, popup_pos:
 	if popup_pos != Vector2.ZERO:
 		var ft := FLOATING_TEXT_SCENE.instantiate() as FloatingText
 		fx_layer.add_child(ft)
-		ft.setup(popup_pos + Vector2(0, -20), str(int(roundf(amount))), Color("#ffdc64"))
+		ft.setup(fx_layer.to_local(popup_pos) + Vector2(0, -20), str(int(roundf(amount))), Color("#ffdc64"))
 	_update_stats_panel()
 func _trigger_storm_lightning() -> void:
 	var alive_enemies: Array[Enemy] = []
@@ -687,6 +718,10 @@ func _update_versus_timer_ui() -> void:
 	_versus_timer_label.text = "Таймер: %02d:%02d%s" % [secs / 60, secs % 60, paused_tag]
 
 func _launch_wave_now() -> void:
+	if MatchState.wave_in_progress or not _pending_cards.is_empty():
+		return
+	if NetworkManager.is_coop_client():
+		return
 	_mp.reset_turn_state()
 	if is_instance_valid(_versus_timer_label):
 		_versus_timer_label.visible = false
@@ -706,9 +741,10 @@ func _launch_wave_now() -> void:
 
 	_debug_override_wave.clear()
 	_spawn_timer = 0.0
-	_spawn_interval = 0.6 if MatchState.wave_number == 2 else 1.0
+	_spawn_interval = float(GameData.WAVE_SPAWN_INTERVALS.get(MatchState.wave_number, 60)) / 60.0
 	MatchState.wave_in_progress = true
 	MatchState.selected_rune_index = -1
+	_recalculate_all_auras()
 
 	var has_boss := false
 	for k in _spawn_queue:
@@ -725,6 +761,7 @@ func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int) -> void:
 	enemies_layer.add_child(e)
 	e.setup(etype, MatchState.wave_number, pos, cp_idx)
 	e.reached_tavern.connect(_on_enemy_reached_tavern)
+	e.poison_damage_dealt.connect(_on_aura_damage)
 	e.spawn_minion_requested.connect(func(mk, mpos, mcp): _spawn_enemy(mk, mpos, mcp))
 
 func _on_enemy_reached_tavern(_e: Enemy) -> void:
@@ -734,7 +771,13 @@ func _on_enemy_reached_tavern(_e: Enemy) -> void:
 
 func _on_wave_finished() -> void:
 	MatchState.wave_in_progress = false
+	MatchState.completed_waves = MatchState.wave_number
+	if _mp.is_coop() and NetworkManager.is_host:
+		NetworkManager.send_command({"act": "coop_wave_finished", "wave": MatchState.wave_number, "damage": MatchState.total_damage, "hp": MatchState.tavern_hp})
 	var endless: bool = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false)
+	if endless:
+		var run_stats: Dictionary = SaveManager.data["stats"]
+		run_stats["best_endless_wave"] = maxi(int(run_stats.get("best_endless_wave", 0)), MatchState.completed_waves)
 	if not endless and MatchState.wave_number >= GameData.MAX_WAVES:
 		_on_game_over(true)
 		return
@@ -764,7 +807,7 @@ func _on_wave_finished() -> void:
 	_refresh_ui()
 
 
-	if MatchState.wave_number % 10 == 5:
+	if MatchState.wave_number % 10 == 5 and not NetworkManager.is_coop_client():
 		_show_god_cards_popup()
 
 
@@ -782,6 +825,8 @@ func _on_cycle_target_pressed() -> void:
 	_refresh_ui()
 
 func _on_delete_obj_pressed() -> void:
+	if MatchState.wave_in_progress:
+		return
 	if not MatchState.placed_runes.has(_selected_cell):
 		return
 	var data: Dictionary = MatchState.placed_runes[_selected_cell]
@@ -816,7 +861,10 @@ func _apply_rune_merge(target_c: Vector2i, second_c: Vector2i) -> void:
 	if not MatchState.placed_runes.has(target_c) or not MatchState.placed_runes.has(second_c):
 		return
 	var data: Dictionary = MatchState.placed_runes[target_c]
-	if data.get("type") != "tower":
+	var other: Dictionary = MatchState.placed_runes[second_c]
+	if target_c == second_c or data.get("type") != "tower" or other.get("type") != "tower":
+		return
+	if data.get("rune") != other.get("rune") or int(data.get("level", 1)) != int(other.get("level", 1)) or int(data.get("level", 1)) >= 5:
 		return
 	var next_lvl := int(data["level"]) + 1
 	data["level"] = next_lvl
@@ -831,6 +879,7 @@ func _apply_rune_merge(target_c: Vector2i, second_c: Vector2i) -> void:
 		_wall_nodes.erase(second_c)
 	MatchState.placed_runes[second_c] = {"type": "wall", "rune": "стена", "level": 0}
 	_wall_nodes[second_c] = _spawn_wall_visual(second_c)
+	_recalculate_all_auras()
 
 
 func _craft_recipe(rkey: String) -> void:
@@ -860,6 +909,7 @@ func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vect
 		else:
 			MatchState.placed_runes[c] = {"type": "wall", "rune": "стена", "level": 0}
 			_wall_nodes[c] = _spawn_wall_visual(c)
+	_recalculate_all_auras()
 
 
 func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:
@@ -872,6 +922,8 @@ func _on_game_over(won: bool) -> void:
 	if _is_game_over:
 		return
 	_is_game_over = true
+	if _mp.is_coop() and NetworkManager.is_host:
+		NetworkManager.send_command({"act": "coop_game_over", "won": won, "completed": MatchState.completed_waves, "damage": MatchState.total_damage, "wave": MatchState.wave_number})
 	_mp.match_ended = true
 	MatchState.wave_in_progress = false
 	_spawn_queue.clear()
@@ -889,7 +941,7 @@ func _on_game_over(won: bool) -> void:
 		NetworkManager.send_command({"act": "versus_lost"})
 	AudioManager.play_sfx("win" if won else "lose", 0, 0.85)
 
-	var waves_passed: int = maxi(0, MatchState.wave_number - (0 if won else 1))
+	var waves_passed: int = MatchState.completed_waves
 	var bonus: int = GameData.SILVER_WIN_BONUS if won else GameData.SILVER_LOSE_BONUS
 	var diff_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
 	var silver_mult: float = float(diff_cfg.get("silver_mult", 1.0))
@@ -903,11 +955,24 @@ func _on_game_over(won: bool) -> void:
 		stats["total_wins"] = int(stats.get("total_wins", 0)) + 1
 	else:
 		stats["total_losses"] = int(stats.get("total_losses", 0)) + 1
+	stats["max_wave_reached"] = maxi(int(stats.get("max_wave_reached", 0)), MatchState.wave_number)
+	if bool(diff_cfg.get("endless", false)):
+		stats["best_endless_wave"] = maxi(int(stats.get("best_endless_wave", 0)), waves_passed)
+	SaveManager.data["stats"] = stats
+	SaveManager.evaluate_achievements()
 	SaveManager.save_game()
 
 	var end_panel := Panel.new()
 	end_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(end_panel)
+	var result_art := TextureRect.new()
+	result_art.texture = load("res://assets/images/run-results.png")
+	result_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	result_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	result_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	result_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_art.modulate = Color(0.45, 0.45, 0.45, 1.0)
+	end_panel.add_child(result_art)
 
 	var lbl := Label.new()
 	lbl.position = Vector2(0, 340)
@@ -932,7 +997,9 @@ func _on_game_over(won: bool) -> void:
 	)
 	end_panel.add_child(back_btn)
 
-func _show_god_cards_popup() -> void:
+func _show_god_cards_popup(offered: Array = []) -> void:
+	if get_node_or_null("GodCardsOverlay") != null:
+		return
 	var common_pool := [
 		["damage_boost", "Ярость Уруза", "+5% урона всем башням", false],
 		["range_boost", "Взор Хеймдалля", "+0.25 к радиусу башен", false],
@@ -963,6 +1030,11 @@ func _show_god_cards_popup() -> void:
 		var idx := randi() % src.size()
 		chosen.append(src[idx])
 		src.remove_at(idx)
+	if not offered.is_empty():
+		chosen = offered
+	_pending_cards = chosen
+	if _mp.is_coop() and NetworkManager.is_host:
+		NetworkManager.send_command({"act": "coop_cards", "cards": chosen})
 
 
 	var overlay := Panel.new()
@@ -996,16 +1068,34 @@ func _show_god_cards_popup() -> void:
 			btn.modulate = Color("#ffe16e")
 		var cid: String = card[0]
 		btn.pressed.connect(func():
-			AudioManager.play_sfx("coin", 0, 0.6)
-			MatchState.apply_card_bonus(cid)
-			if cid == "brokkr_forge":
-				for c: Vector2i in _tower_nodes.keys():
-					if MatchState.placed_runes[c].get("type") == "tower":
-						_tower_nodes[c].setup_rune(c, MatchState.placed_runes[c]["rune"], int(MatchState.placed_runes[c]["level"]))
-			overlay.queue_free()
-			_refresh_ui()
+			if NetworkManager.is_coop_client():
+				NetworkManager.send_command({"act": "coop_choose_card", "card": cid})
+			else:
+				_apply_selected_card(cid)
 		)
 		hbox.add_child(btn)
+
+func _apply_selected_card(card_id: String) -> void:
+	var found := false
+	for card in _pending_cards:
+		if str(card[0]) == card_id:
+			found = true
+	if not found:
+		return
+	_pending_cards.clear()
+	AudioManager.play_sfx("coin", 0, 0.6)
+	MatchState.apply_card_bonus(card_id)
+	if card_id == "brokkr_forge":
+		for coord: Vector2i in _tower_nodes:
+			if MatchState.placed_runes[coord].get("type") == "tower":
+				_tower_nodes[coord].setup_rune(coord, MatchState.placed_runes[coord]["rune"], int(MatchState.placed_runes[coord]["level"]))
+	_recalculate_all_auras()
+	var overlay := get_node_or_null("GodCardsOverlay")
+	if overlay != null:
+		overlay.queue_free()
+	if _mp.is_coop() and NetworkManager.is_host:
+		NetworkManager.send_command({"act": "coop_card_applied", "card": card_id})
+	_refresh_ui()
 
 
 func _show_msg(txt: String) -> void:
@@ -1130,12 +1220,20 @@ func _toggle_versus_builder() -> void:
 
 
 func net_apply_wall(c: Vector2i) -> void:
+	if c.x < 0 or c.x >= GameData.GRID_COLS or c.y < 0 or c.y >= GameData.GRID_ROWS:
+		return
+	if c == GameData.SPAWN_CELL or c in GameData.CHECKPOINTS or not Pathfinder.is_path_valid(MatchState.placed_runes, c):
+		return
 	if not MatchState.placed_runes.has(c):
 		MatchState.placed_runes[c] = {"type": "wall", "rune": "стена", "level": 0}
 		_wall_nodes[c] = _spawn_wall_visual(c)
 		_update_path_preview()
 
 func net_apply_tower(c: Vector2i, rune_name: String, lvl: int) -> void:
+	if not GameData.RUNES_CONFIG.has(rune_name) or lvl < 1 or lvl > 5:
+		return
+	if c.x < 0 or c.x >= GameData.GRID_COLS or c.y < 0 or c.y >= GameData.GRID_ROWS:
+		return
 	if _wall_nodes.has(c):
 		_wall_nodes[c].queue_free()
 		_wall_nodes.erase(c)
@@ -1144,6 +1242,8 @@ func net_apply_tower(c: Vector2i, rune_name: String, lvl: int) -> void:
 	_refresh_ui()
 
 func net_apply_craft(rkey: String, cells_list: Array[Vector2i], target_c: Vector2i) -> void:
+	if not RuneManager.can_craft_cells(rkey, cells_list, MatchState.placed_runes, target_c):
+		return
 	_apply_recipe_craft(rkey, cells_list, target_c)
 	_recalculate_all_auras()
 	_refresh_ui()
@@ -1176,6 +1276,29 @@ func net_on_opponent_lost() -> void:
 	_on_game_over(true)
 
 func _on_net_state_sync(payload: Dictionary) -> void:
+	if payload.has("field"):
+		var snapshot: Dictionary = payload["field"]
+		if _mp.is_versus():
+			_opponent_snapshot = snapshot
+			_mp.enemy_tavern_hp = int(snapshot.get("hp", 100))
+			if is_instance_valid(_opponent_view):
+				_opponent_view.update_snapshot(snapshot)
+		elif NetworkManager.is_coop_client() and not _is_game_over:
+			if int(snapshot["wave"]) < MatchState.wave_number or (bool(snapshot["active"]) and int(snapshot["wave"]) <= MatchState.completed_waves):
+				return
+			if bool(snapshot["active"]) and not MatchState.wave_in_progress:
+				_mp.reset_turn_state()
+			MatchState.wave_number = int(snapshot["wave"])
+			MatchState.wave_in_progress = bool(snapshot["active"])
+			MatchState.tavern_hp = int(snapshot["hp"])
+			MatchState.max_tavern_hp = int(snapshot["max_hp"])
+			MatchState.active_weather = snapshot["weather"]
+			MatchState.game_speed = float(snapshot["speed"])
+			MatchState.total_damage = float(snapshot["damage"])
+			MatchState.damage_by_source = snapshot["sources"]
+			FieldSnapshot.apply_board(self, snapshot)
+			FieldSnapshot.apply_enemies(self, snapshot)
+			_refresh_ui()
 	if payload.has("tavern_hp"):
 		_mp.enemy_tavern_hp = int(payload["tavern_hp"])
 		if is_instance_valid(_enemy_hp_label):

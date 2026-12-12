@@ -31,6 +31,7 @@ func _fit_tower_sprite(fallback_color: Color) -> void:
 		sprite.modulate = fallback_color
 
 func setup_rune(grid_cell: Vector2i, rname: String, lvl: int) -> void:
+	cooldown = 0.0
 	cell = grid_cell
 	tower_type = "tower"
 	rune_name = rname
@@ -40,12 +41,18 @@ func setup_rune(grid_cell: Vector2i, rname: String, lvl: int) -> void:
 		level_label.visible = true
 	var cfg: Dictionary = GameData.RUNES_CONFIG.get(rname, {})
 	var path := "res://assets/images/tower-%s.png" % cfg.get("kind", "uruz")
-	if ResourceLoader.exists(path):
+	var level_texture := TowerVisual.rune_texture(str(cfg.get("kind", "uruz")), level)
+	if level_texture != null:
+		sprite.texture = level_texture
+	elif ResourceLoader.exists(path):
 		sprite.texture = load(path)
+	elif ResourceLoader.exists("res://assets/images/" + str(cfg.get("sprite", ""))):
+		sprite.texture = load("res://assets/images/" + str(cfg["sprite"]))
 	_fit_tower_sprite(cfg.get("color", Color.WHITE))
 	queue_redraw()
 
 func setup_recipe(grid_cell: Vector2i, rkey: String) -> void:
+	cooldown = 0.0
 	cell = grid_cell
 	tower_type = "recipe_tower"
 	recipe_key = rkey
@@ -113,20 +120,23 @@ func recalculate_aura_bonus() -> void:
 			var st: Dictionary = MatchState.rune_stats["Альгиз"]["levels"][lvl]
 			var rng_px: float = float(st.get("range", 1.5)) * rng_mult * GameData.CELL_SIZE
 			var other_pos := Vector2(other_cell.x * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5, other_cell.y * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5)
-			if global_position.distance_squared_to(other_pos) <= rng_px * rng_px:
+			if position.distance_squared_to(other_pos) <= rng_px * rng_px:
 				bonus += float(st.get("aura_attack_speed", 0.0)) * MatchState.aura_speed_multiplier
 	cached_aura_bonus = bonus
 
 func _get_hex_debuff() -> float:
-	var hex_rng_sq := pow(2.0 * GameData.CELL_SIZE, 2.0)
+	var factor := 1.0
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e := node as Enemy
 		if e and e.alive and "hex" in e.abilities:
+			var hex_rng_sq := pow(float(e.get_ability_cfg("hex").get("range_cells", 2.0)) * GameData.CELL_SIZE, 2.0)
 			if e.global_position.distance_squared_to(global_position) <= hex_rng_sq:
-				return 0.70
-	return 1.0
+				factor = minf(factor, float(e.get_ability_cfg("hex").get("default_attack_factor", 0.70)))
+	return factor
 
 func _process(delta: float) -> void:
+	if NetworkManager.is_coop_client():
+		return
 	if not MatchState.wave_in_progress:
 		return
 	var dt := delta * MatchState.game_speed

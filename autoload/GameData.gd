@@ -34,35 +34,171 @@ var enemy_types: Dictionary = {}
 var boss_types: Array[String] = []
 
 const UPGRADES := {
-	"strong_tavern": {"name": "Крепкая таверна", "desc": "+20 к макс. HP таверны", "effect": "max_hp", "amount": 20, "base_price": 80, "max_level": 5},
-	"ases_endurance": {"name": "Стойкость Асов", "desc": "+4 HP регена после волны", "effect": "tavern_regen", "amount": 4, "base_price": 100, "max_level": 5},
-	"ancestors_wrath": {"name": "Ярость предков", "desc": "+5% урона всем башням", "effect": "damage_percent", "amount": 5, "base_price": 140, "max_level": 5},
-	"rune_wisdom": {"name": "Мудрость рун", "desc": "+10% шанс рун выше уровнем", "effect": "rune_luck", "amount": 10, "base_price": 180, "max_level": 5},
-	"stone_masonry": {"name": "Каменная кладка", "desc": "+1 стена за волну", "effect": "extra_walls", "amount": 1, "base_price": 220, "max_level": 2},
-	"rune_bastion": {"name": "Бастион рун", "desc": "+1 к макс. башням на поле", "effect": "extra_towers", "amount": 1, "base_price": 260, "max_level": 2},
-	"rich_hand": {"name": "Богатая рука", "desc": "+1 руна в руке", "effect": "extra_rune", "amount": 1, "base_price": 300, "max_level": 3},
+	"strong_tavern": {
+		"name": "Крепкая таверна",
+		"desc": "+20 к макс. HP таверны",
+		"effect": "max_hp",
+		"amount": 20,
+		"base_price": 80,
+		"max_level": 5,
+		"icon": "🏠"
+	},
+	"ases_endurance": {
+		"name": "Стойкость Асов",
+		"desc": "+4 HP регена после волны",
+		"effect": "tavern_regen",
+		"amount": 4,
+		"base_price": 100,
+		"max_level": 5,
+		"icon": "🛡"
+	},
+	"ancestors_wrath": {
+		"name": "Ярость предков",
+		"desc": "+5% урона всем башням",
+		"effect": "damage_percent",
+		"amount": 5,
+		"base_price": 140,
+		"max_level": 5,
+		"icon": "⚔"
+	},
+	"rune_wisdom": {
+		"name": "Мудрость рун",
+		"desc": "+10% шанс рун выше уровнем",
+		"effect": "rune_luck",
+		"amount": 10,
+		"base_price": 180,
+		"max_level": 5,
+		"icon": "🔮"
+	},
+	"stone_masonry": {
+		"name": "Каменная кладка",
+		"desc": "+1 стена за волну",
+		"effect": "extra_walls",
+		"amount": 1,
+		"base_price": 220,
+		"max_level": 2,
+		"icon": "🧱"
+	},
+	"rune_bastion": {
+		"name": "Бастион рун",
+		"desc": "+1 к макс. башням на поле",
+		"effect": "extra_towers",
+		"amount": 1,
+		"base_price": 260,
+		"max_level": 2,
+		"icon": "🗼"
+	},
+	"rich_hand": {
+		"name": "Богатая рука",
+		"desc": "+1 руна в руке",
+		"effect": "extra_rune",
+		"amount": 1,
+		"base_price": 300,
+		"max_level": 3,
+		"icon": "✋"
+	}
 }
 
 const DIFFICULTY_MODES := {
-	"normal": {"name": "Обычный", "desc": "Стандартные правила обороны", "enemy_speed_mult": 1.0, "slow_resist": 0.0, "silver_mult": 1.0, "endless": false},
-	"harsh_winter": {"name": "Суровая зима", "desc": "Враги +15% ск., -75% эффект замедления, +30% серебра", "enemy_speed_mult": 1.15, "slow_resist": 0.75, "silver_mult": 1.30, "endless": false},
-	"endless_ragnarok": {"name": "Бесконечный Рагнарёк", "desc": "Волны не кончаются — держись как можно дольше!", "enemy_speed_mult": 1.0, "slow_resist": 0.0, "silver_mult": 1.0, "endless": true},
+	"normal": {
+		"name": "Обычный",
+		"desc": "Стандартные правила обороны",
+		"enemy_speed_mult": 1.0,
+		"slow_resist": 0.0,
+		"silver_mult": 1.0,
+		"endless": false
+	},
+	"harsh_winter": {
+		"name": "Суровая зима",
+		"desc": "Враги +15% ск., -75% эффект замедления, +30% серебра",
+		"enemy_speed_mult": 1.15,
+		"slow_resist": 0.75,
+		"silver_mult": 1.3,
+		"endless": false
+	},
+	"endless_ragnarok": {
+		"name": "Бесконечный Рагнарёк",
+		"desc": "Волны не кончаются — держись как можно дольше!",
+		"enemy_speed_mult": 1.0,
+		"slow_resist": 0.0,
+		"silver_mult": 1.0,
+		"endless": true
+	}
 }
 
 const PATRON_GODS := {
-	"none": {"name": "Без покровителя", "bonus_text": "Стандартные характеристики", "malus_text": "Без штрафов", "color": Color("#bec3cd")},
-	"odin": {"name": "Один", "bonus_text": "+15% к радиусу всех башен", "malus_text": "-10% к скорости атаки башен", "color": Color("#82c3ff"), "range_mult": 1.15, "attack_speed_mult": 0.90},
-	"thor": {"name": "Тор", "bonus_text": "+25% к урону всех башен", "malus_text": "-40% к силе всех замедлений", "color": Color("#ffd75a"), "damage_mult": 1.25, "slow_effectiveness": 0.60},
-	"freya": {"name": "Фрейя", "bonus_text": "+5 регена таверны и +15% редких карт", "malus_text": "-20% к макс. HP таверны", "color": Color("#f591d2"), "regen_bonus": 5, "rare_card_bonus": 0.15, "max_hp_mult": 0.80},
-	"loki": {"name": "Локи", "bonus_text": "+15% к шансу крита всех башен", "malus_text": "+10% к скорости всех врагов", "color": Color("#7de691"), "global_crit_bonus": 0.15, "enemy_speed_mult": 1.10},
+	"none": {
+		"name": "Без покровителя",
+		"bonus_text": "Стандартные характеристики",
+		"malus_text": "Без штрафов",
+		"color": Color("#bec3cd")
+	},
+	"odin": {
+		"name": "Один",
+		"bonus_text": "+15% к радиусу всех башен",
+		"malus_text": "-10% к скорости атаки башен",
+		"color": Color("#82c3ff"),
+		"range_mult": 1.15,
+		"attack_speed_mult": 0.9
+	},
+	"thor": {
+		"name": "Тор",
+		"bonus_text": "+25% к урону всех башен",
+		"malus_text": "-40% к силе всех замедлений",
+		"color": Color("#ffd75a"),
+		"damage_mult": 1.25,
+		"slow_effectiveness": 0.6
+	},
+	"freya": {
+		"name": "Фрейя",
+		"bonus_text": "+5 регена таверны и +15% редких карт",
+		"malus_text": "-20% к макс. HP таверны",
+		"color": Color("#f591d2"),
+		"regen_bonus": 5,
+		"rare_card_bonus": 0.15,
+		"max_hp_mult": 0.8
+	},
+	"loki": {
+		"name": "Локи",
+		"bonus_text": "+15% к шансу крита всех башен",
+		"malus_text": "+10% к скорости всех врагов",
+		"color": Color("#7de691"),
+		"global_crit_bonus": 0.15,
+		"enemy_speed_mult": 1.1
+	}
 }
 
 const WEATHER_CHANCE: float = 0.10
 const WEATHER_EVENTS := {
-	"blizzard": {"name": "Буран", "desc": "Враги -15% скорости, но радиус башен -15%", "color": Color("#a0dcff"), "enemy_speed_mult": 0.85, "tower_range_mult": 0.85},
-	"storm": {"name": "Грозовой фронт", "desc": "Молния бьёт врагов каждые 4с, но враги +12% ск.", "color": Color("#ffe16e"), "enemy_speed_mult": 1.12, "lightning_interval": 4.0, "lightning_damage": 45.0},
-	"blood_moon": {"name": "Кровавая луна", "desc": "+20% шанс крита башен, но нет регена после волны", "color": Color("#f55f5f"), "global_crit_bonus": 0.20, "disable_regen": true},
-	"dense_fog": {"name": "Густой туман", "desc": "+30% урона от аур и яда, но радиус башен -20%", "color": Color("#96d2af"), "dot_aura_mult": 1.30, "tower_range_mult": 0.80},
+	"blizzard": {
+		"name": "Буран",
+		"desc": "Враги -15% скорости, но радиус башен -15%",
+		"color": Color("#a0dcff"),
+		"enemy_speed_mult": 0.85,
+		"tower_range_mult": 0.85
+	},
+	"storm": {
+		"name": "Грозовой фронт",
+		"desc": "Молния бьёт врагов каждые 4с, но враги +12% ск.",
+		"color": Color("#ffe16e"),
+		"enemy_speed_mult": 1.12,
+		"lightning_interval": 4.0,
+		"lightning_damage": 45
+	},
+	"blood_moon": {
+		"name": "Кровавая луна",
+		"desc": "+20% шанс крита башен, но нет регена после волны",
+		"color": Color("#f55f5f"),
+		"global_crit_bonus": 0.2,
+		"disable_regen": true
+	},
+	"dense_fog": {
+		"name": "Густой туман",
+		"desc": "+30% урона от аур и яда, но радиус башен -20%",
+		"color": Color("#96d2af"),
+		"dot_aura_mult": 1.3,
+		"tower_range_mult": 0.8
+	}
 }
 
 const UNLOCKABLE_MONSTERS := {
@@ -88,77 +224,275 @@ const ACHIEVEMENTS := {
 
 const RUNES_CONFIG := {
 	"Уруз": {
-		"color": Color("#dc3c3c"), "sprite": "uruz.png", "kind": "uruz",
-		"attack_mode": "projectile", "damage_school": "physical",
+		"color": Color("#dc3c3c"),
+		"sprite": "uruz.png",
+		"kind": "uruz",
+		"attack_mode": "projectile",
+		"damage_school": "physical",
 		"effect_desc": "Физ. снаряд (10% шанс крита ×2)",
 		"levels": {
-			1: {"damage": 10, "range": 1.5, "attack_speed": 1.00, "effect": "crit", "crit_chance": 0.10, "crit_mult": 2.0},
-			2: {"damage": 16, "range": 1.8, "attack_speed": 1.10, "effect": "crit", "crit_chance": 0.10, "crit_mult": 2.0},
-			3: {"damage": 32, "range": 2.1, "attack_speed": 1.20, "effect": "crit", "crit_chance": 0.10, "crit_mult": 2.0},
-			4: {"damage": 58, "range": 2.4, "attack_speed": 1.30, "effect": "crit", "crit_chance": 0.10, "crit_mult": 2.0},
-			5: {"damage": 95, "range": 2.7, "attack_speed": 1.40, "effect": "crit", "crit_chance": 0.10, "crit_mult": 2.0},
-		},
+			1: {
+				"damage": 10,
+				"range": 1.5,
+				"attack_speed": 1.0,
+				"effect": "crit",
+				"crit_chance": 0.1,
+				"crit_mult": 2.0
+			},
+			2: {
+				"damage": 16,
+				"range": 1.8,
+				"attack_speed": 1.1,
+				"effect": "crit",
+				"crit_chance": 0.1,
+				"crit_mult": 2.0
+			},
+			3: {
+				"damage": 32,
+				"range": 2.1,
+				"attack_speed": 1.2,
+				"effect": "crit",
+				"crit_chance": 0.1,
+				"crit_mult": 2.0
+			},
+			4: {
+				"damage": 58,
+				"range": 2.4,
+				"attack_speed": 1.3,
+				"effect": "crit",
+				"crit_chance": 0.1,
+				"crit_mult": 2.0
+			},
+			5: {
+				"damage": 95,
+				"range": 2.7,
+				"attack_speed": 1.4,
+				"effect": "crit",
+				"crit_chance": 0.1,
+				"crit_mult": 2.0
+			}
+		}
 	},
 	"Иса": {
-		"color": Color("#3c8cdc"), "sprite": "isa.png", "kind": "isa",
-		"attack_mode": "aura", "damage_school": "magic",
+		"color": Color("#3c8cdc"),
+		"sprite": "isa.png",
+		"kind": "isa",
+		"attack_mode": "aura",
+		"damage_school": "magic",
 		"effect_desc": "Аура холода (маг. урон + замедление)",
 		"levels": {
-			1: {"damage": 2, "range": 1.5, "attack_speed": 0.0, "effect": "aura_slow", "slow_factor": 0.80, "aura_slow_factor": 0.80},
-			2: {"damage": 4, "range": 1.8, "attack_speed": 0.0, "effect": "aura_slow", "slow_factor": 0.70, "aura_slow_factor": 0.70},
-			3: {"damage": 8, "range": 2.1, "attack_speed": 0.0, "effect": "aura_slow", "slow_factor": 0.60, "aura_slow_factor": 0.60},
-			4: {"damage": 16, "range": 2.4, "attack_speed": 0.0, "effect": "aura_slow", "slow_factor": 0.50, "aura_slow_factor": 0.50},
-			5: {"damage": 32, "range": 2.7, "attack_speed": 0.0, "effect": "aura_slow", "slow_factor": 0.40, "aura_slow_factor": 0.40},
-		},
+			1: {
+				"damage": 2,
+				"range": 1.5,
+				"attack_speed": 0,
+				"effect": "aura_slow",
+				"slow_factor": 0.8,
+				"aura_slow_factor": 0.8
+			},
+			2: {
+				"damage": 4,
+				"range": 1.8,
+				"attack_speed": 0,
+				"effect": "aura_slow",
+				"slow_factor": 0.7,
+				"aura_slow_factor": 0.7
+			},
+			3: {
+				"damage": 8,
+				"range": 2.1,
+				"attack_speed": 0,
+				"effect": "aura_slow",
+				"slow_factor": 0.6,
+				"aura_slow_factor": 0.6
+			},
+			4: {
+				"damage": 16,
+				"range": 2.4,
+				"attack_speed": 0,
+				"effect": "aura_slow",
+				"slow_factor": 0.5,
+				"aura_slow_factor": 0.5
+			},
+			5: {
+				"damage": 32,
+				"range": 2.7,
+				"attack_speed": 0,
+				"effect": "aura_slow",
+				"slow_factor": 0.4,
+				"aura_slow_factor": 0.4
+			}
+		}
 	},
 	"Эйваз": {
-		"color": Color("#3cb450"), "sprite": "eihwaz.png", "kind": "eihwaz",
-		"attack_mode": "projectile", "damage_school": "hybrid",
+		"color": Color("#3cb450"),
+		"sprite": "eihwaz.png",
+		"kind": "eihwaz",
+		"attack_mode": "projectile",
+		"damage_school": "hybrid",
 		"effect_desc": "Гибрид-снаряд (50% физ / 50% маг) + яд",
 		"levels": {
-			1: {"damage": 3, "range": 1.5, "attack_speed": 1.20, "effect": "poison", "poison_dps": 3, "poison_duration": 600},
-			2: {"damage": 6, "range": 1.8, "attack_speed": 1.30, "effect": "poison", "poison_dps": 6, "poison_duration": 600},
-			3: {"damage": 12, "range": 2.1, "attack_speed": 1.40, "effect": "poison", "poison_dps": 12, "poison_duration": 900},
-			4: {"damage": 20, "range": 2.4, "attack_speed": 1.50, "effect": "poison", "poison_dps": 20, "poison_duration": 1200},
-			5: {"damage": 32, "range": 2.7, "attack_speed": 1.60, "effect": "poison", "poison_dps": 32, "poison_duration": 1200},
-		},
+			1: {
+				"damage": 3,
+				"range": 1.5,
+				"attack_speed": 1.2,
+				"effect": "poison",
+				"poison_dps": 3,
+				"poison_duration": 600
+			},
+			2: {
+				"damage": 6,
+				"range": 1.8,
+				"attack_speed": 1.3,
+				"effect": "poison",
+				"poison_dps": 6,
+				"poison_duration": 600
+			},
+			3: {
+				"damage": 12,
+				"range": 2.1,
+				"attack_speed": 1.4,
+				"effect": "poison",
+				"poison_dps": 12,
+				"poison_duration": 900
+			},
+			4: {
+				"damage": 20,
+				"range": 2.4,
+				"attack_speed": 1.5,
+				"effect": "poison",
+				"poison_dps": 20,
+				"poison_duration": 1200
+			},
+			5: {
+				"damage": 32,
+				"range": 2.7,
+				"attack_speed": 1.6,
+				"effect": "poison",
+				"poison_dps": 32,
+				"poison_duration": 1200
+			}
+		}
 	},
 	"Совело": {
-		"color": Color("#dcc83c"), "sprite": "sovelo.png", "kind": "sowilo",
-		"attack_mode": "projectile", "damage_school": "magic",
+		"color": Color("#dcc83c"),
+		"sprite": "sovelo.png",
+		"kind": "sowilo",
+		"attack_mode": "projectile",
+		"damage_school": "magic",
 		"effect_desc": "Быстрый маг. снаряд",
 		"levels": {
-			1: {"damage": 5, "range": 1.5, "attack_speed": 2.50},
-			2: {"damage": 10, "range": 1.8, "attack_speed": 2.80},
-			3: {"damage": 18, "range": 2.1, "attack_speed": 3.10},
-			4: {"damage": 30, "range": 2.4, "attack_speed": 3.40},
-			5: {"damage": 48, "range": 2.7, "attack_speed": 3.80},
-		},
+			1: {
+				"damage": 5,
+				"range": 1.5,
+				"attack_speed": 2.5
+			},
+			2: {
+				"damage": 10,
+				"range": 1.8,
+				"attack_speed": 2.8
+			},
+			3: {
+				"damage": 18,
+				"range": 2.1,
+				"attack_speed": 3.1
+			},
+			4: {
+				"damage": 30,
+				"range": 2.4,
+				"attack_speed": 3.4
+			},
+			5: {
+				"damage": 48,
+				"range": 2.7,
+				"attack_speed": 3.8
+			}
+		}
 	},
 	"Альгиз": {
-		"color": Color("#a050c8"), "sprite": "algiz.png", "kind": "algiz",
-		"attack_mode": "aura", "damage_school": "magic",
+		"color": Color("#a050c8"),
+		"sprite": "algiz.png",
+		"kind": "algiz",
+		"attack_mode": "aura",
+		"damage_school": "magic",
 		"effect_desc": "Аура ускорения союзных башен",
 		"levels": {
-			1: {"range": 1.5, "effect": "aura_speed", "aura_attack_speed": 0.10},
-			2: {"range": 1.8, "effect": "aura_speed", "aura_attack_speed": 0.15},
-			3: {"range": 2.1, "effect": "aura_speed", "aura_attack_speed": 0.20},
-			4: {"range": 2.4, "effect": "aura_speed", "aura_attack_speed": 0.25},
-			5: {"range": 2.7, "effect": "aura_speed", "aura_attack_speed": 0.30},
-		},
+			1: {
+				"range": 1.5,
+				"effect": "aura_speed",
+				"aura_attack_speed": 0.1
+			},
+			2: {
+				"range": 1.8,
+				"effect": "aura_speed",
+				"aura_attack_speed": 0.15
+			},
+			3: {
+				"range": 2.1,
+				"effect": "aura_speed",
+				"aura_attack_speed": 0.2
+			},
+			4: {
+				"range": 2.4,
+				"effect": "aura_speed",
+				"aura_attack_speed": 0.25
+			},
+			5: {
+				"range": 2.7,
+				"effect": "aura_speed",
+				"aura_attack_speed": 0.3
+			}
+		}
 	},
 	"Турисаз": {
-		"color": Color("#d27d41"), "sprite": "thurisaz.png", "kind": "thurisaz",
-		"attack_mode": "projectile", "damage_school": "physical",
+		"color": Color("#d27d41"),
+		"sprite": "thurisaz.png",
+		"kind": "thurisaz",
+		"attack_mode": "projectile",
+		"damage_school": "physical",
 		"effect_desc": "Шипастый снаряд (25% шанс оглушения)",
 		"levels": {
-			1: {"damage": 14, "range": 1.7, "attack_speed": 0.85, "effect": "stun", "stun_chance": 0.25, "stun_duration": 30},
-			2: {"damage": 24, "range": 2.0, "attack_speed": 0.95, "effect": "stun", "stun_chance": 0.25, "stun_duration": 35},
-			3: {"damage": 42, "range": 2.3, "attack_speed": 1.05, "effect": "stun", "stun_chance": 0.25, "stun_duration": 40},
-			4: {"damage": 70, "range": 2.6, "attack_speed": 1.15, "effect": "stun", "stun_chance": 0.25, "stun_duration": 45},
-			5: {"damage": 110, "range": 2.9, "attack_speed": 1.25, "effect": "stun", "stun_chance": 0.25, "stun_duration": 50},
-		},
-	},
+			1: {
+				"damage": 14,
+				"range": 1.7,
+				"attack_speed": 0.85,
+				"effect": "stun",
+				"stun_chance": 0.25,
+				"stun_duration": 30
+			},
+			2: {
+				"damage": 24,
+				"range": 2.0,
+				"attack_speed": 0.95,
+				"effect": "stun",
+				"stun_chance": 0.25,
+				"stun_duration": 35
+			},
+			3: {
+				"damage": 42,
+				"range": 2.3,
+				"attack_speed": 1.05,
+				"effect": "stun",
+				"stun_chance": 0.25,
+				"stun_duration": 40
+			},
+			4: {
+				"damage": 70,
+				"range": 2.6,
+				"attack_speed": 1.15,
+				"effect": "stun",
+				"stun_chance": 0.25,
+				"stun_duration": 45
+			},
+			5: {
+				"damage": 110,
+				"range": 2.9,
+				"attack_speed": 1.25,
+				"effect": "stun",
+				"stun_chance": 0.25,
+				"stun_duration": 50
+			}
+		}
+	}
 }
 
 const WAVE_LEVEL_CHANCES := [
@@ -174,159 +508,401 @@ const WAVE_LEVEL_CHANCES := [
 
 const RECIPES := {
 	"mjoelnir": {
-		"name": "Мьёльнир", "rune_types": ["Совело", "Совело", "Совело"], "rune_level": 1,
-		"damage": 24, "range": 2.1, "attack_speed": 1.35, "color": Color("#ffdc50"),
-		"attack_mode": "projectile", "damage_school": "magic", "effect": "chain_lightning",
-		"chain_count": 2, "chain_range": 1.5, "chain_decay": 0.65,
+		"name": "Мьёльнир",
+		"rune_types": ["Совело", "Совело", "Совело"],
+		"rune_level": 1,
+		"damage": 24,
+		"range": 2.1,
+		"attack_speed": 1.35,
+		"color": Color("#ffdc50"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": "chain_lightning",
+		"chain_count": 2,
+		"chain_range": 1.5,
+		"chain_decay": 0.65
 	},
 	"fimbulwinter": {
-		"name": "Фимбулвинтер", "rune_types": ["Иса", "Иса", "Иса"], "rune_level": 1,
-		"damage": 18, "range": 2.3, "attack_speed": 0.0, "color": Color("#78c8ff"),
-		"attack_mode": "aura", "damage_school": "magic", "effect": "aura_slow", "aura_slow_factor": 0.50,
+		"name": "Фимбулвинтер",
+		"rune_types": ["Иса", "Иса", "Иса"],
+		"rune_level": 1,
+		"damage": 18,
+		"range": 2.3,
+		"attack_speed": 0,
+		"color": Color("#78c8ff"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": "aura_slow",
+		"aura_slow_factor": 0.5
 	},
 	"jormungandr": {
-		"name": "Яд Ёрмунганда", "rune_types": ["Эйваз", "Эйваз", "Эйваз"], "rune_level": 1,
-		"damage": 16, "range": 2.1, "attack_speed": 1.25, "color": Color("#78dc78"),
-		"attack_mode": "projectile", "damage_school": "hybrid", "effect": "poison",
-		"poison_dps": 12, "poison_duration": 600,
+		"name": "Яд Ёрмунганда",
+		"rune_types": ["Эйваз", "Эйваз", "Эйваз"],
+		"rune_level": 1,
+		"damage": 16,
+		"range": 2.1,
+		"attack_speed": 1.25,
+		"color": Color("#78dc78"),
+		"attack_mode": "projectile",
+		"damage_school": "hybrid",
+		"effect": "poison",
+		"poison_dps": 12,
+		"poison_duration": 600
 	},
 	"gridrvel": {
-		"name": "Гридрвель", "rune_types": ["Альгиз", "Альгиз", "Альгиз"], "rune_level": 1,
-		"damage": 38, "range": 2.8, "attack_speed": 1.20, "color": Color("#c878f0"),
-		"attack_mode": "projectile", "damage_school": "physical", "effect": "stun",
-		"stun_chance": 0.35, "stun_duration": 45,
+		"name": "Гридрвель",
+		"rune_types": ["Альгиз", "Альгиз", "Альгиз"],
+		"rune_level": 1,
+		"damage": 38,
+		"range": 2.8,
+		"attack_speed": 1.2,
+		"color": Color("#c878f0"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": "stun",
+		"stun_chance": 0.35,
+		"stun_duration": 45
 	},
 	"plasma": {
-		"name": "Плазма", "rune_types": ["Уруз", "Иса", "Совело"], "rune_level": 1,
-		"damage": 48, "range": 2.8, "attack_speed": 1.50, "color": Color("#ff78dc"),
-		"attack_mode": "projectile", "damage_school": "magic", "effect": "slow",
-		"slow_factor": 0.75, "slow_duration": 90,
+		"name": "Плазма",
+		"rune_types": ["Уруз", "Иса", "Совело"],
+		"rune_level": 1,
+		"damage": 48,
+		"range": 2.8,
+		"attack_speed": 1.5,
+		"color": Color("#ff78dc"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": "slow",
+		"slow_factor": 0.75,
+		"slow_duration": 90
 	},
 	"ice_hammer": {
-		"name": "Ледяной молот", "rune_types": ["Уруз", "Уруз", "Иса"], "rune_level": 1,
-		"damage": 125, "range": 2.8, "attack_speed": 0.55, "color": Color("#96c8ff"),
-		"attack_mode": "projectile", "damage_school": "magic", "effects": ["slow", "splash"],
-		"slow_factor": 0.5, "slow_duration": 120, "splash_radius": 1.4,
+		"name": "Ледяной молот",
+		"rune_types": ["Уруз", "Уруз", "Иса"],
+		"rune_level": 1,
+		"damage": 125,
+		"range": 2.8,
+		"attack_speed": 0.55,
+		"color": Color("#96c8ff"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": ["slow", "splash"],
+		"slow_factor": 0.5,
+		"slow_duration": 120,
+		"splash_radius": 1.4
 	},
 	"squall": {
-		"name": "Шквал", "rune_types": ["Совело", "Совело", "Альгиз"], "rune_level": 1,
-		"damage": 20, "range": 2.8, "attack_speed": 2.20, "color": Color("#f0f08c"),
-		"attack_mode": "projectile", "damage_school": "magic", "effect": "stun",
-		"stun_chance": 0.20, "stun_duration": 24,
+		"name": "Шквал",
+		"rune_types": ["Совело", "Совело", "Альгиз"],
+		"rune_level": 1,
+		"damage": 20,
+		"range": 2.8,
+		"attack_speed": 2.2,
+		"color": Color("#f0f08c"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": "stun",
+		"stun_chance": 0.2,
+		"stun_duration": 24
 	},
 	"stonebreaker": {
-		"name": "Камнелом", "rune_types": ["Уруз", "Уруз", "Уруз"], "rune_level": 1,
-		"damage": 32, "range": 2.0, "attack_speed": 0.85, "color": Color("#dc965a"),
-		"attack_mode": "projectile", "damage_school": "physical", "effect": "splash", "splash_radius": 1.0,
+		"name": "Камнелом",
+		"rune_types": ["Уруз", "Уруз", "Уруз"],
+		"rune_level": 1,
+		"damage": 32,
+		"range": 2.0,
+		"attack_speed": 0.85,
+		"color": Color("#dc965a"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": "splash",
+		"splash_radius": 1.0
 	},
 	"fenrir_hunt": {
-		"name": "Охота Фенрира", "rune_types": ["Уруз", "Уруз", "Эйваз"], "rune_level": 1,
-		"damage": 42, "range": 2.2, "attack_speed": 1.0, "color": Color("#dc7878"),
-		"attack_mode": "projectile", "damage_school": "physical", "effect": "execute",
-		"execute_threshold": 0.35, "execute_multiplier": 2.0,
+		"name": "Охота Фенрира",
+		"rune_types": ["Уруз", "Уруз", "Эйваз"],
+		"rune_level": 1,
+		"damage": 42,
+		"range": 2.2,
+		"attack_speed": 1.0,
+		"color": Color("#dc7878"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": "execute",
+		"execute_threshold": 0.35,
+		"execute_multiplier": 2.0
 	},
 	"rune_mark": {
-		"name": "Метка Норн", "rune_types": ["Иса", "Эйваз", "Альгиз"], "rune_level": 1,
-		"damage": 6, "range": 2.3, "attack_speed": 0.0, "color": Color("#be6ee6"),
-		"attack_mode": "aura", "damage_school": "magic", "effect": "mark",
-		"mark_duration": 180, "mark_damage_factor": 1.2,
+		"name": "Метка Норн",
+		"rune_types": ["Иса", "Эйваз", "Альгиз"],
+		"rune_level": 1,
+		"damage": 6,
+		"range": 2.3,
+		"attack_speed": 0,
+		"color": Color("#be6ee6"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": "mark",
+		"mark_duration": 180,
+		"mark_damage_factor": 1.2
 	},
 	"fire_shield": {
-		"name": "Огненный щит", "rune_types": ["Уруз", "Эйваз", "Альгиз"], "rune_level": 2,
-		"damage": 35, "range": 2.3, "attack_speed": 0.0, "color": Color("#ff8c3c"),
-		"attack_mode": "aura", "damage_school": "magic", "effect": "aura_damage",
+		"name": "Огненный щит",
+		"rune_types": ["Уруз", "Эйваз", "Альгиз"],
+		"rune_level": 2,
+		"damage": 35,
+		"range": 2.3,
+		"attack_speed": 0,
+		"color": Color("#ff8c3c"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": "aura_damage"
 	},
 	"gungnir": {
-		"name": "Гунгнир", "rune_types": ["Уруз", "Совело", "Альгиз"], "rune_level": 2,
-		"damage": 85, "range": 3.0, "attack_speed": 1.05, "color": Color("#ffd26e"),
-		"attack_mode": "projectile", "damage_school": "physical", "effects": ["crit", "armor_pierce"],
-		"crit_chance": 0.20, "crit_mult": 2.0, "armor_pierce": 0.60,
+		"name": "Гунгнир",
+		"rune_types": ["Уруз", "Совело", "Альгиз"],
+		"rune_level": 2,
+		"damage": 85,
+		"range": 3.0,
+		"attack_speed": 1.05,
+		"color": Color("#ffd26e"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": ["crit", "armor_pierce"],
+		"crit_chance": 0.2,
+		"crit_mult": 2.0,
+		"armor_pierce": 0.6
 	},
 	"svartalf_twilight": {
-		"name": "Сумерки Свартальфа", "rune_types": ["Уруз", "Эйваз", "Эйваз"], "rune_level": 2,
-		"damage": 45, "range": 2.4, "attack_speed": 1.30, "color": Color("#a573d2"),
-		"attack_mode": "projectile", "damage_school": "hybrid", "effects": ["poison", "mark"],
-		"poison_dps": 24, "poison_duration": 720, "mark_duration": 240, "mark_damage_factor": 1.25,
+		"name": "Сумерки Свартальфа",
+		"rune_types": ["Уруз", "Эйваз", "Эйваз"],
+		"rune_level": 2,
+		"damage": 45,
+		"range": 2.4,
+		"attack_speed": 1.3,
+		"color": Color("#a573d2"),
+		"attack_mode": "projectile",
+		"damage_school": "hybrid",
+		"effect": ["poison", "mark"],
+		"poison_dps": 24,
+		"poison_duration": 720,
+		"mark_duration": 240,
+		"mark_damage_factor": 1.25
 	},
 	"nidhogg_eye": {
-		"name": "Око Нидхёгга", "rune_types": ["Иса", "Иса", "Эйваз"], "rune_level": 2,
-		"damage": 28, "range": 2.5, "attack_speed": 0.0, "color": Color("#5fe1b9"),
-		"attack_mode": "aura", "damage_school": "magic", "effects": ["aura_slow", "poison"],
-		"aura_slow_factor": 0.45, "poison_dps": 16, "poison_duration": 180,
+		"name": "Око Нидхёгга",
+		"rune_types": ["Иса", "Иса", "Эйваз"],
+		"rune_level": 2,
+		"damage": 28,
+		"range": 2.5,
+		"attack_speed": 0,
+		"color": Color("#5fe1b9"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": ["aura_slow", "poison"],
+		"aura_slow_factor": 0.45,
+		"poison_dps": 16,
+		"poison_duration": 180
 	},
 	"skadi_bow": {
-		"name": "Лук Скади", "rune_types": ["Иса", "Иса", "Альгиз"], "rune_level": 1,
-		"damage": 52, "range": 3.5, "attack_speed": 1.15, "color": Color("#8ce1ff"),
-		"attack_mode": "projectile", "damage_school": "physical", "effects": ["slow", "armor_pierce"],
-		"slow_factor": 0.65, "slow_duration": 120, "armor_pierce": 0.40,
+		"name": "Лук Скади",
+		"rune_types": ["Иса", "Иса", "Альгиз"],
+		"rune_level": 1,
+		"damage": 52,
+		"range": 3.5,
+		"attack_speed": 1.15,
+		"color": Color("#8ce1ff"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": ["slow", "armor_pierce"],
+		"slow_factor": 0.65,
+		"slow_duration": 120,
+		"armor_pierce": 0.4
 	},
 	"ragnarok": {
-		"name": "Рагнарёк", "rune_types": ["Мьёльнир", "Камнелом", "Уруз", "Совело"], "rune_level": 5,
+		"name": "Рагнарёк",
+		"rune_types": ["Мьёльнир", "Камнелом", "Уруз", "Совело"],
+		"rune_level": 5,
 		"ingredients": [["recipe", "mjoelnir"], ["recipe", "stonebreaker"], ["rune", "Уруз", 5], ["rune", "Совело", 5]],
-		"damage": 420, "range": 3.6, "attack_speed": 1.40, "color": Color("#ff5f78"),
-		"attack_mode": "projectile", "damage_school": "magic", "effects": ["chain_lightning", "splash", "stun"],
-		"chain_count": 5, "chain_range": 2.4, "chain_decay": 0.85,
-		"splash_radius": 1.6, "stun_chance": 0.30, "stun_duration": 45,
-	},
+		"damage": 420,
+		"range": 3.6,
+		"attack_speed": 1.4,
+		"color": Color("#ff5f78"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": ["chain_lightning", "splash", "stun"],
+		"chain_count": 5,
+		"chain_range": 2.4,
+		"chain_decay": 0.85,
+		"splash_radius": 1.6,
+		"stun_chance": 0.3,
+		"stun_duration": 45
+	}
 }
 
 const WAVE_CONFIG := {
-	1: {"small_rat": 5},
-	2: {"draugr": 4, "aptergang": 2},
-	3: {"big_rat": 2, "draugr": 3},
-	4: {"berserker": 3, "haugbui": 1},
-	5: {"nix": 1, "fossegrim": 4},
-	6: {"einherjar": 5, "wolf": 3},
-	7: {"wolf": 6, "lindworm": 2},
-	8: {"warg": 4, "seer": 1, "troll": 1},
-	9: {"haugbui": 2, "berserker": 3, "aptergang": 3},
-	10: {"fossegrim": 8, "nix": 3, "aegir": 1},
-	20: {"jotun": 2, "draugr": 4, "dragon": 1},
+	1: {
+		"small_rat": 6
+	},
+	2: {
+		"draugr": 4,
+		"aptergang": 4
+	},
+	3: {
+		"big_rat": 2,
+		"skeleton": 2,
+		"troll": 1
+	},
+	4: {
+		"berserker": 4,
+		"haugbui": 2
+	},
+	5: {
+		"nix": 2,
+		"fossegrim": 6
+	},
+	6: {
+		"einherjar": 6,
+		"skeleton": 2
+	},
+	7: {
+		"wolf": 8,
+		"lindworm": 6
+	},
+	8: {
+		"warg": 6,
+		"seer": 2,
+		"troll": 2
+	},
+	9: {
+		"haugbui": 4,
+		"berserker": 5,
+		"aptergang": 2,
+		"skeleton": 2
+	},
+	10: {
+		"jotun": 6,
+		"dragon": 1,
+		"hel": 1
+	}
 }
 
 const VERSUS_MONSTER_COSTS := {
-	"small_rat": 10, "draugr": 15, "wolf": 18, "aptergang": 22,
-	"fossegrim": 25, "warg": 30, "berserker": 35, "einherjar": 35,
-	"big_rat": 40, "haugbui": 45, "seer": 50, "troll": 65,
-	"nix": 75, "valkyrie": 80, "fenrir_spawn": 85, "lindworm": 110, "jotun": 130,
+	"small_rat": 8,
+	"draugr": 12,
+	"wolf": 14,
+	"aptergang": 18,
+	"fossegrim": 20,
+	"warg": 24,
+	"berserker": 28,
+	"einherjar": 30,
+	"seer": 32,
+	"big_rat": 35,
+	"haugbui": 38,
+	"troll": 45,
+	"nix": 50,
+	"lindworm": 75,
+	"jotun": 90
 }
 
 static func get_versus_wave_income(wave_num: int) -> int:
-	return 85 if wave_num <= 0 else (45 + wave_num * 10)
+	return 60 + maxi(1, wave_num) * 25
 
 
-const WAVE_STAGE_TEMPLATES := [
-	{
-		"min": 11, "max": 19, "base_count": 11, "count_per_wave": 1,
-		"themes": [
-			{"small_rat": 5, "big_rat": 3, "wolf": 3},
-			{"berserker": 4, "warg": 4, "einherjar": 3},
-			{"haugbui": 3, "troll": 3, "seer": 2},
-			{"nix": 2, "fossegrim": 5, "aptergang": 3},
-			{"lindworm": 3, "jotun": 2, "berserker": 3},
-		],
-		"milestone_bosses": {},
-	},
-	{
-		"min": 21, "max": 30, "base_count": 17, "count_per_wave": 1,
-		"themes": [
-			{"warg": 5, "wolf": 4, "berserker": 4, "fenrir_spawn": 3},
-			{"haugbui": 4, "troll": 4, "jotun": 3, "seer": 2},
-			{"nix": 3, "fossegrim": 6, "einherjar": 4, "valkyrie": 3},
-			{"lindworm": 4, "jotun": 3, "seer": 2, "valkyrie": 2},
-		],
-		"milestone_bosses": {30: {"hel": 2, "dragon": 1}},
-	},
-	{
-		"min": 31, "max": 40, "base_count": 24, "count_per_wave": 1,
-		"themes": [
-			{"warg": 5, "einherjar": 5, "berserker": 4, "seer": 2},
-			{"jotun": 4, "lindworm": 4, "haugbui": 3, "troll": 3},
-			{"nix": 3, "fossegrim": 6, "lindworm": 4, "seer": 2},
-		],
-		"milestone_bosses": {40: {"dragon": 2, "hel": 2, "aegir": 1}},
-	},
-]
+const WAVE_STAGE_TEMPLATES := [{
+	"min": 11,
+	"max": 19,
+	"base_count": 11,
+	"count_per_wave": 1,
+	"themes": [{
+		"small_rat": 5,
+		"big_rat": 3,
+		"wolf": 3
+	}, {
+		"berserker": 4,
+		"warg": 4,
+		"einherjar": 3
+	}, {
+		"haugbui": 3,
+		"troll": 3,
+		"seer": 2,
+		"skeleton": 3
+	}, {
+		"nix": 2,
+		"fossegrim": 5,
+		"aptergang": 3
+	}, {
+		"lindworm": 3,
+		"jotun": 2,
+		"berserker": 3
+	}],
+	"milestone_bosses": {
+
+	}
+}, {
+	"min": 21,
+	"max": 30,
+	"base_count": 17,
+	"count_per_wave": 1,
+	"themes": [{
+		"warg": 5,
+		"wolf": 4,
+		"berserker": 4,
+		"fenrir_spawn": 3
+	}, {
+		"haugbui": 4,
+		"troll": 4,
+		"jotun": 3,
+		"seer": 2,
+		"skeleton": 3
+	}, {
+		"nix": 3,
+		"fossegrim": 6,
+		"einherjar": 4,
+		"valkyrie": 3
+	}, {
+		"lindworm": 4,
+		"jotun": 3,
+		"seer": 2,
+		"valkyrie": 2
+	}],
+	"milestone_bosses": {
+		30: {
+			"hel": 2,
+			"dragon": 1
+		}
+	}
+}, {
+	"min": 31,
+	"max": 40,
+	"base_count": 24,
+	"count_per_wave": 1,
+	"themes": [{
+		"warg": 5,
+		"einherjar": 5,
+		"berserker": 4,
+		"seer": 2,
+		"skeleton": 3
+	}, {
+		"jotun": 4,
+		"lindworm": 4,
+		"haugbui": 3,
+		"troll": 3
+	}, {
+		"nix": 3,
+		"fossegrim": 6,
+		"lindworm": 4,
+		"seer": 2
+	}],
+	"milestone_bosses": {
+		40: {
+			"dragon": 2,
+			"hel": 2,
+			"aegir": 1
+		}
+	}
+}]
 
 func _ready() -> void:
 	_load_enemies()
@@ -344,3 +920,97 @@ func _load_enemies() -> void:
 		for key in enemy_types.keys():
 			if enemy_types[key].get("is_boss", false):
 				boss_types.append(key)
+
+const RESOLUTIONS := [["3440x1440", 3440, 1440], ["2560x1440", 2560, 1440], ["1920x1440", 1920, 1440], ["1920x1200", 1920, 1200], ["1920x1080", 1920, 1080], ["1680x1050", 1680, 1050], ["1600x1200", 1600, 1200], ["1600x1024", 1600, 1024], ["1600x900", 1600, 900], ["1440x1080", 1440, 1080], ["1440x900", 1440, 900], ["1366x768", 1366, 768], ["1360x768", 1360, 768]]
+
+const WAVE_SPAWN_INTERVALS := {
+	2: 36,
+	4: 48,
+	6: 42,
+	10: 48
+}
+
+const ENDLESS_WAVE_SETTINGS := {
+	"base_count": 14,
+	"default_weight": 10,
+	"weights": {
+		"draugr": 8,
+		"skeleton": 10,
+		"small_rat": 10,
+		"big_rat": 10,
+		"aptergang": 10,
+		"wolf": 12,
+		"warg": 14,
+		"berserker": 14,
+		"einherjar": 14,
+		"haugbui": 12,
+		"troll": 10,
+		"fossegrim": 10,
+		"nix": 6,
+		"seer": 8,
+		"lindworm": 10,
+		"jotun": 8,
+		"valkyrie": 9,
+		"fenrir_spawn": 9
+	}
+}
+
+const ABILITY_SETTINGS := {
+	"wooden_shield": {
+		"damage_multiplier": 0.6
+	},
+	"enrage": {
+		"hp_threshold": 0.3,
+		"speed_multiplier": 1.75,
+		"slow_immune": false
+	},
+	"hex": {
+		"range_cells": 2.0,
+		"default_attack_factor": 0.7
+	},
+	"regen": {
+		"hp_percent_per_sec": 0.01
+	},
+	"split_rats": {
+		"spawn_type": "small_rat",
+		"count": 3
+	},
+	"armor": {
+		"damage_multiplier": 0.7
+	},
+	"evasive": {
+		"dodge_chance": 0.2,
+		"min_wave": 4
+	},
+	"poison_resist": {
+		"damage_multiplier": 0.5
+	},
+	"periodic_shield": {
+		"cooldown_frames": 360.0,
+		"duration_frames": 60.0
+	},
+	"projectile_dodge_25": {
+		"dodge_chance": 0.25
+	},
+	"phys_resist_25": {
+		"damage_multiplier": 0.75
+	},
+	"magic_resist_25": {
+		"damage_multiplier": 0.75
+	},
+	"flying": {
+		"aura_damage_multiplier": 0.5
+	},
+	"nix_bond": {
+		"heal_per_sec": 1.0
+	},
+	"aegir_tide": {
+		"ward_types": ["nix", "fossegrim"]
+	},
+	"lindworm_scales": {
+		"base_magic_mult": 0.75,
+		"low_hp_threshold": 0.5,
+		"low_hp_magic_mult": 0.5,
+		"low_hp_splash_dodge": 0.25
+	}
+}

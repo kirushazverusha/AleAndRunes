@@ -34,10 +34,11 @@ func _ready() -> void:
 	vbox.add_child(title)
 
 	_add_btn(vbox, "Продолжить [ESC]", close_pause, true)
-	_add_btn(vbox, "Начать заново", func():
-		get_tree().paused = false
-		emit_signal("restart_requested")
-	)
+	if not NetworkManager.is_mp:
+		_add_btn(vbox, "Начать заново", func():
+			get_tree().paused = false
+			emit_signal("restart_requested")
+		)
 	_add_btn(vbox, "Главное меню", func():
 		get_tree().paused = false
 		emit_signal("main_menu_requested")

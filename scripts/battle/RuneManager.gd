@@ -163,3 +163,20 @@ static func get_merge_cells(placed_runes: Dictionary, selected_cell: Vector2i) -
 		return []
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i): return a.x < b.x if a.x != b.x else a.y < b.y)
 	return [selected_cell, candidates[0]]
+
+static func can_craft_cells(recipe_key: String, cells: Array[Vector2i], placed: Dictionary, target: Vector2i) -> bool:
+	if not GameData.RECIPES.has(recipe_key) or target not in cells:
+		return false
+	var requirements := _get_recipe_requirements(GameData.RECIPES[recipe_key])
+	if cells.size() != requirements.size():
+		return false
+	var seen: Array[Vector2i] = []
+	for cell in cells:
+		if cell in seen or not placed.has(cell):
+			return false
+		seen.append(cell)
+		var index := requirements.find(_cell_token(placed[cell]))
+		if index < 0:
+			return false
+		requirements.remove_at(index)
+	return requirements.is_empty()

@@ -60,12 +60,14 @@ func on_wave_completed(completed_wave: int) -> void:
 	if match_ended:
 		return
 	if is_versus():
-		var income := GameData.get_versus_wave_income(completed_wave)
+		var income := GameData.get_versus_wave_income(completed_wave + 1)
 		versus_budget += income
 		_peer_max_budget += income
 
 func consume_incoming_wave() -> Array[String]:
 	var q := versus_incoming_queue.duplicate()
+	for key in q:
+		_peer_max_budget -= int(GameData.VERSUS_MONSTER_COSTS.get(key, 0))
 	versus_incoming_queue.clear()
 	return q
 
@@ -106,6 +108,27 @@ func handle_command(cmd: Dictionary) -> void:
 		return
 	var act: String = str(cmd.get("act", ""))
 	match act:
+		"coop_cards":
+			if NetworkManager.is_coop_client():
+				battle._show_god_cards_popup(cmd.get("cards", []))
+		"coop_choose_card":
+			if is_coop() and NetworkManager.is_host:
+				battle._apply_selected_card(str(cmd.get("card", "")))
+		"coop_card_applied":
+			if NetworkManager.is_coop_client():
+				battle._apply_selected_card(str(cmd.get("card", "")))
+		"coop_wave_finished":
+			if NetworkManager.is_coop_client() and int(cmd.get("wave", 0)) > MatchState.completed_waves:
+				MatchState.wave_number = int(cmd["wave"])
+				MatchState.total_damage = float(cmd.get("damage", MatchState.total_damage))
+				MatchState.tavern_hp = int(cmd.get("hp", MatchState.tavern_hp))
+				battle._on_wave_finished()
+		"coop_game_over":
+			if NetworkManager.is_coop_client():
+				MatchState.completed_waves = int(cmd.get("completed", 0))
+				MatchState.wave_number = int(cmd.get("wave", MatchState.wave_number))
+				MatchState.total_damage = float(cmd.get("damage", MatchState.total_damage))
+				battle._on_game_over(bool(cmd.get("won", false)))
 		"wall":
 			if is_coop():
 				battle.net_apply_wall(Vector2i(int(cmd["x"]), int(cmd["y"])))
@@ -148,5 +171,4 @@ func _sanitize_incoming_horde(raw_list: Array) -> Array[String]:
 		if spent + cost <= _peer_max_budget:
 			spent += cost
 			valid.append(mkey)
-	_peer_max_budget -= spent
 	return valid

@@ -64,9 +64,18 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 		if not allowed_monsters.is_empty() and etype not in allowed_monsters:
 			continue
 		endless_keys.append(etype)
-		endless_weights.append(float(data.get("spawn_weight", 10)))
+		var weight := float(data.get("spawn_weight", GameData.ENDLESS_WAVE_SETTINGS["weights"].get(etype, GameData.ENDLESS_WAVE_SETTINGS["default_weight"])))
+		if weight <= 0.0:
+			endless_keys.pop_back()
+			continue
+		endless_weights.append(weight)
 
-	var total_count := 14 + wave_num
+	if endless_keys.is_empty():
+		for etype: String in GameData.enemy_types:
+			if etype not in GameData.boss_types:
+				endless_keys.append(etype)
+				endless_weights.append(1.0)
+	var total_count := int(GameData.ENDLESS_WAVE_SETTINGS["base_count"]) + wave_num
 	for i in range(total_count):
 		queue.append(_weighted_pick(endless_keys, endless_weights))
 
@@ -84,6 +93,8 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 	return queue
 
 static func _weighted_pick(keys: Array[String], weights: Array[float]) -> String:
+	if keys.is_empty():
+		return "small_rat"
 	var total := 0.0
 	for w in weights:
 		total += w

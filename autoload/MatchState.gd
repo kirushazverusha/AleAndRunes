@@ -3,6 +3,7 @@ extends Node
 signal state_changed
 signal tavern_damaged(new_hp: int, max_hp: int)
 signal game_over(won: bool)
+signal card_applied(card_id: String)
 
 var placed_runes: Dictionary = {}       # Vector2i -> Dictionary
 var hand_runes: Array[Dictionary] = []
@@ -18,6 +19,8 @@ var max_tavern_hp: int = GameData.START_TAVERN_HP
 var tavern_regen: int = 0
 
 var wave_number: int = 0
+var completed_waves: int = 0
+var card_bonuses: Dictionary = {}
 var wave_in_progress: bool = false
 var game_speed: float = 1.0
 var speed_level_index: int = 0
@@ -53,6 +56,8 @@ func reset_for_new_run() -> void:
 	max_tavern_hp = GameData.START_TAVERN_HP
 	tavern_regen = 0
 	wave_number = 0
+	completed_waves = 0
+	card_bonuses.clear()
 	wave_in_progress = false
 	game_speed = 1.0
 	speed_level_index = 0
@@ -63,6 +68,7 @@ func reset_for_new_run() -> void:
 	bonus_rune_luck = 0
 	aura_speed_multiplier = 1.0
 	spawn_mark_duration = 0
+	spawn_mark_factor = 1.2
 	desperation_damage_bonus = 0.0
 	strongest_target_bonus = 0.0
 
@@ -137,45 +143,48 @@ func damage_tavern(amount: int) -> void:
 		wave_in_progress = false
 		emit_signal("game_over", false)
 
+func _card_delta(key: String, amount: float, cap: float) -> float:
+	var current: float = float(card_bonuses.get(key, 0.0))
+	var delta := clampf(amount, 0.0, maxf(0.0, cap - current))
+	card_bonuses[key] = current + delta
+	return delta
+
+func _all_tower_stats() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for rune in rune_stats.values():
+		for stats: Dictionary in rune["levels"].values():
+			result.append(stats)
+	for stats: Dictionary in recipe_stats.values():
+		result.append(stats)
+	return result
+
+func _apply_percent_card(key: String, amount: float, stat: String) -> void:
+	var previous: float = float(card_bonuses.get(key, 0.0))
+	var delta := _card_delta(key, amount, 30.0)
+	var ratio := (100.0 + previous + delta) / (100.0 + previous)
+	for stats in _all_tower_stats():
+		if stats.has(stat):
+			stats[stat] = float(stats[stat]) * ratio
+
 func apply_card_bonus(card_id: String) -> void:
 	match card_id:
 		"damage_boost":
-			for rname in rune_stats.keys():
-				for lvl in rune_stats[rname]["levels"].keys():
-					var st: Dictionary = rune_stats[rname]["levels"][lvl]
-					if st.has("damage"):
-						st["damage"] = int(ceilf(float(st["damage"]) * 1.05))
-			for rkey in recipe_stats.keys():
-				var rec: Dictionary = recipe_stats[rkey]
-				if rec.has("damage"):
-					rec["damage"] = int(ceilf(float(rec["damage"]) * 1.05))
+			_apply_percent_card("damage_percent", 5.0, "damage")
 		"range_boost":
-			for rname in rune_stats.keys():
-				for lvl in rune_stats[rname]["levels"].keys():
-					var st: Dictionary = rune_stats[rname]["levels"][lvl]
-					if st.has("range"):
-						st["range"] = float(st["range"]) + 0.25
-			for rkey in recipe_stats.keys():
-				var rec: Dictionary = recipe_stats[rkey]
-				if rec.has("range"):
-					rec["range"] = float(rec["range"]) + 0.25
+			var delta := _card_delta("range", 0.25, 1.0)
+			for stats in _all_tower_stats():
+				if stats.has("range"):
+					stats["range"] = float(stats["range"]) + delta
 		"speed_boost":
-			for rname in rune_stats.keys():
-				for lvl in rune_stats[rname]["levels"].keys():
-					var st: Dictionary = rune_stats[rname]["levels"][lvl]
-					if st.has("attack_speed") and float(st["attack_speed"]) > 0.0:
-						st["attack_speed"] = float(st["attack_speed"]) * 1.06
-			for rkey in recipe_stats.keys():
-				var rec: Dictionary = recipe_stats[rkey]
-				if rec.has("attack_speed") and float(rec["attack_speed"]) > 0.0:
-					rec["attack_speed"] = float(rec["attack_speed"]) * 1.06
+			_apply_percent_card("speed_percent", 6.0, "attack_speed")
 		"tavern_heal":
 			tavern_hp = mini(max_tavern_hp, tavern_hp + 25)
 		"tavern_regen":
-			tavern_regen += 3
+			tavern_regen += int(_card_delta("tavern_regen", 3.0, 12.0))
 		"max_hp":
-			max_tavern_hp = mini(GameData.MAX_TAVERN_HP_CAP, max_tavern_hp + 15)
-			tavern_hp += 15
+			var delta := int(_card_delta("max_hp", 15.0, 60.0))
+			max_tavern_hp = mini(GameData.MAX_TAVERN_HP_CAP, max_tavern_hp + delta)
+			tavern_hp = mini(max_tavern_hp, tavern_hp + delta)
 		"brokkr_forge":
 			for cell in placed_runes.keys():
 				if placed_runes[cell].get("type") == "tower":
@@ -236,3 +245,5 @@ func apply_card_bonus(card_id: String) -> void:
 					rec["splash_radius"] = float(rec["splash_radius"]) + 0.5
 				if rec.has("stun_duration"):
 					rec["stun_duration"] = int(rec["stun_duration"]) + 30
+	emit_signal("card_applied", card_id)
+	emit_signal("state_changed")

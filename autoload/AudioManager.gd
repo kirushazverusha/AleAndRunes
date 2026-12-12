@@ -21,6 +21,7 @@ var _music_b: AudioStreamPlayer
 var _active_music_a: bool = true
 var _current_scene: String = ""
 var _battle_idx: int = 0
+var _music_tween: Tween
 
 func _ready() -> void:
 	sfx_volume = SaveManager.data["settings"].get("sfx_volume", 0.8)
@@ -35,6 +36,14 @@ func _ready() -> void:
 	_music_b = AudioStreamPlayer.new()
 	add_child(_music_a)
 	add_child(_music_b)
+	_music_a.finished.connect(func():
+		if _music_a.stream != null and not _active_music_a:
+			_music_a.play()
+	)
+	_music_b.finished.connect(func():
+		if _music_b.stream != null and _active_music_a:
+			_music_b.play()
+	)
 
 func play_sfx(sound_name: String, cooldown_ms: int = 100, base_gain: float = 0.5) -> void:
 	if not enabled:
@@ -98,11 +107,25 @@ func play_music(scene: String) -> void:
 	incoming.play()
 
 	var target_db := linear_to_db(clampf(music_volume, 0.0001, 1.0))
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
 	var tw := create_tween().set_parallel(true)
+	_music_tween = tw
 	tw.tween_property(incoming, "volume_db", target_db, 2.0)
 	if outgoing.playing:
 		tw.tween_property(outgoing, "volume_db", -40.0, 2.0)
 		tw.chain().tween_callback(outgoing.stop)
+
+func set_music_volume(value: float) -> void:
+	music_volume = clampf(value, 0.0, 1.0)
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	var current := _music_b if _active_music_a else _music_a
+	var previous := _music_a if _active_music_a else _music_b
+	if previous != null:
+		previous.stop()
+	if current != null:
+		current.volume_db = linear_to_db(maxf(0.0001, music_volume))
 
 func _get_stream(path: String) -> AudioStream:
 	if _sound_cache.has(path):

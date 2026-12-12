@@ -1,3 +1,9 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+.codex
+graphify-out
+
+# Python tools used to compare the original Pygame implementation.
+__pycache__/
+*.py[cod]

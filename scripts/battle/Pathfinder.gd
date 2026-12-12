@@ -6,7 +6,7 @@ static func _create_grid(placed_runes: Dictionary, extra_block := Vector2i(-1, -
 	astar.region = Rect2i(0, 0, GameData.GRID_COLS, GameData.GRID_ROWS)
 	astar.cell_size = Vector2(GameData.CELL_SIZE, GameData.CELL_SIZE)
 	astar.offset = Vector2(GameData.CELL_SIZE * 0.5, GameData.CELL_SIZE * 0.5)
-	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE
 	astar.update()
 
 	if is_flying:

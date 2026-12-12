@@ -5,7 +5,12 @@ const SAVE_PATH := "user://save.json"
 var data: Dictionary = {}
 
 func _ready() -> void:
+	if "--test" in OS.get_cmdline_user_args():
+		data = make_empty_save()
+		return
 	load_save()
+	evaluate_achievements()
+	apply_display_settings()
 
 func make_empty_save() -> Dictionary:
 	var upgrades := {}
@@ -24,6 +29,7 @@ func make_empty_save() -> Dictionary:
 		},
 		"settings": {
 			"fullscreen": false,
+			"resolution": 4,
 			"music_volume": 0.5,
 			"sfx_volume": 0.8,
 		},
@@ -34,23 +40,66 @@ func make_empty_save() -> Dictionary:
 	}
 
 func load_save() -> void:
+	data = make_empty_save()
 	if not FileAccess.file_exists(SAVE_PATH):
-		data = make_empty_save()
 		return
 	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		return
 	var parsed = JSON.parse_string(file.get_as_text())
 	if typeof(parsed) != TYPE_DICTIONARY:
-		data = make_empty_save()
 		return
-	data = make_empty_save()
-	data.merge(parsed, true)
+	data = normalize_save(parsed)
+
+func normalize_save(parsed: Dictionary) -> Dictionary:
+	var normalized := make_empty_save()
+	for key in normalized.keys():
+		if not parsed.has(key) or typeof(parsed[key]) != typeof(normalized[key]):
+			continue
+		if normalized[key] is Dictionary:
+			normalized[key].merge(parsed[key], true)
+		else:
+			normalized[key] = parsed[key]
+	normalized["silver"] = maxi(0, int(parsed.get("silver", 0)))
+	for key in GameData.UPGRADES:
+		normalized["upgrades"][key] = clampi(int(normalized["upgrades"].get(key, 0)), 0, int(GameData.UPGRADES[key]["max_level"]))
+	return normalized
+
+func import_pygame_save(path: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var parsed = JSON.parse_string(file.get_as_text())
+	if not parsed is Dictionary:
+		return false
+	# Preserve the previous Godot progress before replacing it with the selected save.
+	if FileAccess.file_exists(SAVE_PATH):
+		var backup := SAVE_PATH + ".before-import-%d" % Time.get_unix_time_from_system()
+		if DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(backup)) != OK:
+			return false
+	data = normalize_save(parsed)
+	evaluate_achievements()
+	save_game()
+	apply_display_settings()
+	return true
+
+func apply_display_settings() -> void:
+	var settings: Dictionary = data["settings"]
+	var index := clampi(int(settings.get("resolution", 4)), 0, GameData.RESOLUTIONS.size() - 1)
+	var resolution: Array = GameData.RESOLUTIONS[index]
+	DisplayServer.window_set_size(Vector2i(int(resolution[1]), int(resolution[2])))
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.get("fullscreen", false) else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func save_game() -> void:
+	if "--test" in OS.get_cmdline_user_args():
+		return
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data, "  "))
 
 func get_upgrade_price(upgrade_key: String) -> int:
+	if not GameData.UPGRADES.has(upgrade_key):
+		return -1
 	var upg: Dictionary = GameData.UPGRADES[upgrade_key]
 	var cur_lvl: int = data["upgrades"].get(upgrade_key, 0)
 	if cur_lvl >= upg["max_level"]:
@@ -62,7 +111,8 @@ func buy_upgrade(upgrade_key: String) -> bool:
 	if price < 0 or data["silver"] < price:
 		return false
 	data["silver"] -= price
-	data["upgrades"][upgrade_key] += 1
+	data["upgrades"][upgrade_key] = int(data["upgrades"].get(upgrade_key, 0)) + 1
+	evaluate_achievements()
 	save_game()
 	return true
 

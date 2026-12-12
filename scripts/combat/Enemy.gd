@@ -4,11 +4,12 @@ extends Node2D
 signal died(enemy: Enemy)
 signal reached_tavern(enemy: Enemy)
 signal spawn_minion_requested(type_key: String, world_pos: Vector2, checkpoint_idx: int)
+signal poison_damage_dealt(enemy: Enemy, dealt: float, source_type: String, source_key: String)
 
 var type_key: String = ""
 var enemy_name: String = ""
 var wave_number: int = 1
-var checkpoint_index: int = 0
+var checkpoint_index: int = -1
 var path_points: PackedVector2Array = PackedVector2Array()
 
 var base_speed: float = 60.0
@@ -18,6 +19,7 @@ var hp: float = 30.0
 var max_hp: float = 30.0
 var reward: int = 1
 var abilities: Array[String] = []
+var ability_params: Dictionary = {}
 var alive: bool = true
 
 var slow_timer: float = 0.0
@@ -36,24 +38,27 @@ var shield_cd: float = 6.0
 var shield_active: float = 0.0
 var nix_invulnerable: bool = false
 var enraged: bool = false
+var animation_clock: float = 0.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var hp_bar: ProgressBar = $HpBar
 @onready var hp_label: Label = $HpLabel
 
-func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int = 0) -> void:
+func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int = -1) -> void:
 	type_key = etype
 	wave_number = wave_num
-	global_position = start_pos
+	position = start_pos
 	checkpoint_index = start_cp_idx
 
 	var data: Dictionary = GameData.enemy_types.get(etype, {})
+	ability_params = data.get("ability_params", {})
+	shield_cd = float(get_ability_cfg("periodic_shield").get("cooldown_frames", 360.0)) / 60.0
 	enemy_name = data.get("name", etype)
 	reward = int(data.get("reward", 1))
 	abilities.clear()
 	for ab in data.get("abilities", []):
 		abilities.append(str(ab))
-	if wave_number < 4:
+	if wave_number < int(get_ability_cfg("evasive").get("min_wave", 4)):
 		abilities.erase("evasive")
 
 	var diff := maxf(0.0, float(wave_number - 1))
@@ -68,7 +73,8 @@ func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int =
 
 	var diff_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
 	var god_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
-	base_speed *= diff_cfg.get("enemy_speed_mult", 1.0) * god_cfg.get("enemy_speed_mult", 1.0)
+	var weather_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+	base_speed *= diff_cfg.get("enemy_speed_mult", 1.0) * god_cfg.get("enemy_speed_mult", 1.0) * weather_cfg.get("enemy_speed_mult", 1.0)
 	var base_res: float = diff_cfg.get("slow_resist", 0.0)
 	var slow_eff: float = god_cfg.get("slow_effectiveness", 1.0)
 	slow_resist = clampf(1.0 - (1.0 - base_res) * slow_eff, 0.0, 0.95)
@@ -81,6 +87,7 @@ func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int =
 	_update_hp_ui()
 
 func _load_visual(etype: String) -> void:
+	sprite.texture = EnemyVisual.texture_for(etype, 0, "idle")
 	var candidates := [
 		"res://assets/images/%s-v2.png" % etype,
 		"res://assets/images/%s.png" % etype,
@@ -124,15 +131,20 @@ func recalculate_path() -> void:
 		path_points = PackedVector2Array()
 		return
 	var cur_cell := Vector2i(
-		clampi(int(global_position.x / GameData.CELL_SIZE), 0, GameData.GRID_COLS - 1),
-		clampi(int(global_position.y / GameData.CELL_SIZE), 0, GameData.GRID_ROWS - 1)
+		clampi(int(position.x / GameData.CELL_SIZE), 0, GameData.GRID_COLS - 1),
+		clampi(int(position.y / GameData.CELL_SIZE), 0, GameData.GRID_ROWS - 1)
 	)
 	var goal_cell := GameData.CHECKPOINTS[next_idx]
 	path_points = Pathfinder.get_segment_points(cur_cell, goal_cell, MatchState.placed_runes, "flying" in abilities)
 	if path_points.size() > 1:
 		path_points.remove_at(0)
 
-func take_damage(amount: float, school: String = "physical", delivery: String = "direct", armor_pierce: float = 0.0) -> float:
+func get_ability_cfg(key: String) -> Dictionary:
+	var cfg: Dictionary = GameData.ABILITY_SETTINGS.get(key, {}).duplicate(true)
+	cfg.merge(ability_params.get(key, {}), true)
+	return cfg
+
+func _defended_damage(amount: float, school: String, delivery: String, armor_pierce: float) -> float:
 	if not alive or amount <= 0.0:
 		return 0.0
 	if "periodic_shield" in abilities and shield_active > 0.0:
@@ -141,28 +153,41 @@ func take_damage(amount: float, school: String = "physical", delivery: String = 
 		return 0.0
 
 	if delivery == "projectile":
-		if "evasive" in abilities and randf() < 0.20:
+		if "evasive" in abilities and randf() < float(get_ability_cfg("evasive").get("dodge_chance", 0.20)):
 			return 0.0
-		if "projectile_dodge_25" in abilities and randf() < 0.25:
+		if "projectile_dodge_25" in abilities and randf() < float(get_ability_cfg("projectile_dodge_25").get("dodge_chance", 0.25)):
 			return 0.0
+	if "wooden_shield" in abilities and school == "physical" and delivery == "projectile":
+		var shield_mult: float = float(get_ability_cfg("wooden_shield").get("damage_multiplier", 0.60))
+		amount *= 1.0 - (1.0 - shield_mult) * (1.0 - clampf(armor_pierce, 0.0, 1.0))
 
 	if "armor" in abilities and delivery != "poison":
-		var reduction := 0.30 * maxf(0.0, 1.0 - armor_pierce)
+		var reduction := (1.0 - float(get_ability_cfg("armor").get("damage_multiplier", 0.70))) * maxf(0.0, 1.0 - armor_pierce)
 		amount *= (1.0 - reduction)
 	if "flying" in abilities and delivery == "aura":
-		amount *= 0.50
+		amount *= float(get_ability_cfg("flying").get("aura_damage_multiplier", 0.50))
 	if "phys_resist_25" in abilities and school == "physical":
-		amount *= 0.75
+		amount *= float(get_ability_cfg("phys_resist_25").get("damage_multiplier", 0.75))
 	if "magic_resist_25" in abilities and school == "magic":
-		amount *= 0.75
-	if "poison_resist" in abilities and school == "poison":
-		amount *= 0.50
+		amount *= float(get_ability_cfg("magic_resist_25").get("damage_multiplier", 0.75))
 	if "lindworm_scales" in abilities:
-		var low_hp := (hp / maxf(1.0, max_hp)) < 0.50
-		if low_hp and delivery == "splash" and randf() < 0.25:
+		var scales := get_ability_cfg("lindworm_scales")
+		var low_hp := (hp / maxf(1.0, max_hp)) < float(scales.get("low_hp_threshold", 0.50))
+		if low_hp and delivery == "splash" and randf() < float(scales.get("low_hp_splash_dodge", 0.25)):
 			return 0.0
 		if school == "magic":
-			amount *= 0.50 if low_hp else 0.75
+			amount *= float(scales.get("low_hp_magic_mult", 0.50) if low_hp else scales.get("base_magic_mult", 0.75))
+	return amount
+
+func take_damage(amount: float, school: String = "physical", delivery: String = "direct", armor_pierce: float = 0.0) -> float:
+	if not alive or amount <= 0.0:
+		return 0.0
+	if school in ["hybrid", "poison"]:
+		amount = _defended_damage(amount * 0.5, "physical", delivery, armor_pierce) + _defended_damage(amount * 0.5, "magic", delivery, armor_pierce)
+		if school == "poison" and "poison_resist" in abilities:
+			amount *= float(get_ability_cfg("poison_resist").get("damage_multiplier", 0.50))
+	else:
+		amount = _defended_damage(amount, school, delivery, armor_pierce)
 
 	if mark_timer > 0.0:
 		amount *= mark_factor
@@ -209,40 +234,48 @@ func apply_mark(duration_sec: float, factor: float = 1.2) -> void:
 	mark_factor = maxf(mark_factor, factor)
 
 func _process(delta: float) -> void:
+	if NetworkManager.is_coop_client():
+		return
 	if not alive or not MatchState.wave_in_progress:
 		return
 	var dt := delta * MatchState.game_speed
+	animation_clock += dt
+	var animated := EnemyVisual.texture_for(type_key, int(animation_clock * 8.0), "walk")
+	if animated != null:
+		sprite.texture = animated
+	queue_redraw()
 
 	if poison_timer > 0.0:
 		poison_timer -= dt
 		var dealt := take_damage(poison_dps * dt, "poison", "poison")
-		MatchState.total_damage += dealt
+		if dealt > 0.0:
+			emit_signal("poison_damage_dealt", self, dealt, poison_source_type, poison_source_key)
 		if not alive:
 			return
 
 	if "regen" in abilities and hp < max_hp:
-		hp = minf(max_hp, hp + max_hp * 0.01 * dt)
+		hp = minf(max_hp, hp + max_hp * float(get_ability_cfg("regen").get("hp_percent_per_sec", 0.01)) * dt)
 		_update_hp_ui()
 
 	if "periodic_shield" in abilities:
 		if shield_active > 0.0:
 			shield_active -= dt
 			if shield_active <= 0.0:
-				shield_cd = 6.0
+				shield_cd = float(get_ability_cfg("periodic_shield").get("cooldown_frames", 360.0)) / 60.0
 		else:
 			shield_cd -= dt
 			if shield_cd <= 0.0:
-				shield_active = 1.0
+				shield_active = float(get_ability_cfg("periodic_shield").get("duration_frames", 60.0)) / 60.0
 
 	if "nix_bond" in abilities or "aegir_tide" in abilities:
-		var ward_list := ["fossegrim"] if "nix_bond" in abilities else ["nix", "fossegrim"]
+		var ward_list: Array = ["fossegrim"] if "nix_bond" in abilities else get_ability_cfg("aegir_tide").get("ward_types", ["nix", "fossegrim"])
 		var found := false
 		for node in get_tree().get_nodes_in_group("enemies"):
 			var e := node as Enemy
 			if e and e.alive and e.type_key in ward_list:
 				found = true
 				if "nix_bond" in abilities and e.hp < e.max_hp:
-					e.hp = minf(e.max_hp, e.hp + 1.0 * dt)
+					e.hp = minf(e.max_hp, e.hp + float(get_ability_cfg("nix_bond").get("heal_per_sec", 1.0)) * dt)
 					e._update_hp_ui()
 		nix_invulnerable = found
 
@@ -270,10 +303,12 @@ func _process(delta: float) -> void:
 
 	var enrage_mult := 1.0
 	if "enrage" in abilities:
-		if not enraged and (hp / maxf(1.0, max_hp)) < 0.30:
+		if not enraged and (hp / maxf(1.0, max_hp)) < float(get_ability_cfg("enrage").get("hp_threshold", 0.30)):
 			enraged = true
 		if enraged:
-			enrage_mult = 1.75
+			enrage_mult = float(get_ability_cfg("enrage").get("speed_multiplier", 1.75))
+			if get_ability_cfg("enrage").get("slow_immune", false):
+				final_slow = 1.0
 
 	speed = base_speed * final_slow * enrage_mult
 
@@ -287,17 +322,15 @@ func _process(delta: float) -> void:
 		return
 
 	var target_pos := path_points[0]
-	var to_target := target_pos - global_position
+	var to_target := target_pos - position
 	var dist := to_target.length()
 	var step := speed * dt
 
-	if to_target.x > 0.5:
-		sprite.flip_h = true
-	elif to_target.x < -0.5:
-		sprite.flip_h = false
+	if absf(to_target.x) > 0.5:
+		sprite.flip_h = (to_target.x < 0.0) if type_key == "skeleton" else (to_target.x > 0.0)
 
 	if dist <= step:
-		global_position = target_pos
+		position = target_pos
 		path_points.remove_at(0)
 		if path_points.is_empty():
 			checkpoint_index += 1
@@ -308,7 +341,7 @@ func _process(delta: float) -> void:
 				return
 			recalculate_path()
 	else:
-		global_position += to_target.normalized() * step
+		position += to_target.normalized() * step
 
 func _update_hp_ui() -> void:
 	if hp_bar:
@@ -324,7 +357,28 @@ func _die() -> void:
 	AudioManager.play_sfx("death", 200, 0.6)
 	if "split_rats" in abilities:
 		var offsets := [Vector2(-8, -6), Vector2(8, -6), Vector2(0, 8)]
-		for off in offsets:
-			emit_signal("spawn_minion_requested", "small_rat", global_position + off, checkpoint_index)
+		var cfg := get_ability_cfg("split_rats")
+		for i in range(int(cfg.get("count", 3))):
+			emit_signal("spawn_minion_requested", str(cfg.get("spawn_type", "small_rat")), position + offsets[i % offsets.size()], checkpoint_index)
 	emit_signal("died", self)
-	queue_free()
+	hp_bar.hide()
+	hp_label.hide()
+	var death_texture := EnemyVisual.texture_for(type_key, 0, "death")
+	if death_texture != null:
+		sprite.texture = death_texture
+	var fade := create_tween().set_parallel(true)
+	fade.tween_property(self, "modulate:a", 0.0, 0.4)
+	fade.tween_property(sprite, "rotation", 0.15, 0.4)
+	fade.chain().tween_callback(queue_free)
+
+func _draw() -> void:
+	if not alive:
+		return
+	if shield_active > 0.0 or nix_invulnerable:
+		draw_arc(Vector2.ZERO, 29.0, 0.0, TAU, 32, Color(0.35, 0.75, 1.0, 0.7), 2.0)
+	if poison_timer > 0.0:
+		draw_circle(Vector2(-12, -30), 4.0, Color("#68ba64"))
+	if mark_timer > 0.0:
+		draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 24, Color("#c579db"), 1.5)
+	if stun_timer > 0.0:
+		draw_circle(Vector2(12, -30), 4.0, Color("#ffe16e"))
