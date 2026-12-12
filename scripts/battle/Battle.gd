@@ -60,6 +60,7 @@ var _opponent_view: OpponentField
 var _pending_cards: Array = []
 
 func _ready() -> void:
+	add_theme_font_override("font", UiTheme.ui_font())
 	field_container.position = FIELD_POS
 	start_btn.pressed.connect(_on_start_wave_pressed)
 	speed_btn.pressed.connect(_on_speed_pressed)

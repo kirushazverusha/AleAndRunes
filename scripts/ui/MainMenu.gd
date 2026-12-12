@@ -17,6 +17,7 @@ var _modal_content: VBoxContainer
 var _screen_art: TextureRect
 
 func _ready() -> void:
+	add_theme_font_override("font", UiTheme.ui_font())
 	AudioManager.play_music("menu")
 	_build_main_layout()
 	_build_sub_screen()
@@ -257,6 +258,14 @@ func _load_monster_icon(mkey: String) -> Texture2D:
 				var tsize := sheet_tex.get_size()
 				atlas.region = Rect2(0.0, 0.0, tsize.x / 4.0, tsize.y / 4.0)
 				return atlas
+	# В Pygame для крыс используется нарисованный силуэт. В Godot оставляем
+	# читаемую костяную иконку вместо пустой карточки до появления PNG крысы.
+	if mkey in ["small_rat", "big_rat"] and ResourceLoader.exists("res://assets/images/skeleton-sheet.png"):
+		var fallback := AtlasTexture.new()
+		fallback.atlas = load("res://assets/images/skeleton-sheet.png")
+		var size := fallback.atlas.get_size()
+		fallback.region = Rect2(0, 0, size.x / 4.0, size.y / 4.0)
+		return fallback
 	return null
 
 func _build_sub_screen() -> void:

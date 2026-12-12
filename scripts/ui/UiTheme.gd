@@ -1,6 +1,8 @@
 class_name UiTheme
 extends RefCounted
 
+static var _ui_font: Font
+
 const COL_BG := Color("#111722")
 const COL_PANEL := Color("#192230")
 const COL_PANEL_DARK := Color("#121824")
@@ -8,6 +10,13 @@ const COL_BORDER := Color("#4f657a")
 const COL_GOLD := Color("#dab770")
 const COL_TEXT := Color("#e1e6eb")
 const COL_DIM := Color("#96a3b0")
+
+static func ui_font() -> Font:
+	if _ui_font == null:
+		var system := SystemFont.new()
+		system.font_names = PackedStringArray(["Arial", "Segoe UI", "Verdana"])
+		_ui_font = system
+	return _ui_font
 
 static func make_box(bg: Color, border: Color, border_w: int = 2, radius: int = 8, pad: int = 10) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
