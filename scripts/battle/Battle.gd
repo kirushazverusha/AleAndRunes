@@ -1146,7 +1146,6 @@ func _refresh_ui() -> void:
 		if ResourceLoader.exists(rune_path):
 			btn.icon = load(rune_path)
 			btn.expand_icon = true
-			btn.icon_max_width = 34
 		btn.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#2a3748") if is_sel else Color("#1c2533"), UiTheme.COL_GOLD if is_sel else r_col, 2, 8, 6))
 		btn.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#324256"), UiTheme.COL_GOLD, 2, 8, 6))
 		var idx := i
