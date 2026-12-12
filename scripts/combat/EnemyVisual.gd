@@ -27,7 +27,7 @@ static func texture_for(kind: String, frame: int = 0, animation: String = "walk"
 			bounds = Rect2((frame % 4) * texture.get_width() / 4.0, top, texture.get_width() / 4.0, bottom - top)
 	else:
 		for suffix in ["-sheet-v2.png", "-sheet.png"]:
-			var candidate := "res://assets/images/" + kind + suffix
+			var candidate: String = "res://assets/images/" + kind + suffix
 			if ResourceLoader.exists(candidate):
 				path = candidate
 				var texture := load(path) as Texture2D
