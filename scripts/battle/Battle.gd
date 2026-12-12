@@ -5,6 +5,7 @@ const TOWER_SCENE := preload("res://scenes/entities/Tower.tscn")
 const PROJECTILE_SCENE := preload("res://scenes/entities/Projectile.tscn")
 const FLOATING_TEXT_SCENE := preload("res://scenes/entities/FloatingText.tscn")
 const VersusOverlay := preload("res://scripts/ui/VersusOverlay.gd")
+const BattleAtmosphere := preload("res://scripts/ui/BattleAtmosphere.gd")
 
 
 const FIELD_POS := Vector2(148.0, 58.0)
@@ -58,6 +59,7 @@ var _sync_clock: float = 0.0
 var _opponent_snapshot: Dictionary = {}
 var _opponent_view: OpponentField
 var _pending_cards: Array = []
+var _atmosphere: BattleAtmosphere
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
@@ -150,6 +152,9 @@ func _ready() -> void:
 
 	AudioManager.play_music("battle")
 	_draw_grid_markers()
+	_atmosphere = BattleAtmosphere.new()
+	_atmosphere.position = FIELD_POS
+	add_child(_atmosphere)
 	_refresh_ui()
 
 
@@ -254,6 +259,8 @@ func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
 	field_container.add_child(rect)
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_atmosphere):
+		_atmosphere.set_weather(str(MatchState.active_weather) if MatchState.active_weather != null else "")
 	if NetworkManager.is_mp:
 		_sync_clock -= delta
 		if _sync_clock <= 0.0:
