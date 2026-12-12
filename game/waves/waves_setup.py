@@ -14,17 +14,16 @@ BOSS_TYPES = {key for key, data in ENEMY_TYPES.items() if data.get("is_boss", Fa
 #    [(враг, кол-во)] -> враги выйдут СТРОГО ПО ОЧЕРЕДИ (фазами).
 # ------------------------------------------------------------
 WAVE_CONFIG = {
-    1:  {"small_rat": 5},
-    2:  {"draugr": 4, "aptergang": 2},
-    3:  {"big_rat": 2, "draugr": 3},
-    4:  {"berserker": 3, "haugbui": 1},
-    5:  {"nix": 1, "fossegrim": 4},
-    6:  {"einherjar": 5, "wolf": 3},
-    7:  {"wolf": 6, "lindworm": 2},
-    8:  {"warg": 4, "seer": 1, "troll": 1},
-    9:  {"haugbui": 2, "berserker": 3, "aptergang": 3},
-    10: {"jotun": 2, "draugr": 4, "dragon": 1},
-    20: {"fossegrim": 8, "nix": 3, "aegir": 1},
+    1:  {"small_rat": 6},
+    2:  {"draugr": 4, "aptergang": 4},
+    3:  {"big_rat": 2, "skeleton": 2, "troll": 1},
+    4:  {"berserker": 4, "haugbui": 2},
+    5:  {"nix": 2, "fossegrim": 6},
+    6:  {"einherjar": 6, "skeleton": 2},
+    7:  {"wolf": 8, "lindworm": 6},
+    8:  {"warg": 6, "seer": 2, "troll": 2},
+    9:  {"haugbui": 4, "berserker": 5, "aptergang": 2, "skeleton": 2},
+    10: {"jotun": 6, "dragon": 1, "hel": 1},
 }
 
 # ------------------------------------------------------------
@@ -40,7 +39,7 @@ WAVE_STAGE_TEMPLATES = [
         "themes": [
             {"weights": {"small_rat": 5, "big_rat": 3, "wolf": 3}},
             {"weights": {"berserker": 4, "warg": 4, "einherjar": 3}},
-            {"weights": {"haugbui": 3, "troll": 3, "seer": 2}},
+            {"weights": {"haugbui": 3, "troll": 3, "seer": 2, "skeleton": 3}},
             {"weights": {"nix": 2, "fossegrim": 5, "aptergang": 3}},
             {"weights": {"lindworm": 3, "jotun": 2, "berserker": 3}},
         ],
@@ -52,7 +51,7 @@ WAVE_STAGE_TEMPLATES = [
         "count_per_wave": 1,
         "themes": [
             {"weights": {"warg": 5, "wolf": 4, "berserker": 4, "fenrir_spawn": 3}},
-            {"weights": {"haugbui": 4, "troll": 4, "jotun": 3, "seer": 2}},
+            {"weights": {"haugbui": 4, "troll": 4, "jotun": 3, "seer": 2, "skeleton": 3}},
             {"weights": {"nix": 3, "fossegrim": 6, "einherjar": 4, "valkyrie": 3}},
             {"weights": {"lindworm": 4, "jotun": 3, "seer": 2, "valkyrie": 2}},
         ],
@@ -65,7 +64,7 @@ WAVE_STAGE_TEMPLATES = [
         "base_count": 24,
         "count_per_wave": 1,
         "themes": [
-            {"weights": {"warg": 5, "einherjar": 5, "berserker": 4, "seer": 2}},
+            {"weights": {"warg": 5, "einherjar": 5, "berserker": 4, "seer": 2, "skeleton": 3}},
             {"weights": {"jotun": 4, "lindworm": 4, "haugbui": 3, "troll": 3}},
             {"weights": {"nix": 3, "fossegrim": 6, "lindworm": 4, "seer": 2}},
         ],
@@ -85,6 +84,7 @@ ENDLESS_WAVE_SETTINGS = {
     "default_weight": 10,
     "weights": {
         "draugr": 8,
+        "skeleton": 10,
         "small_rat": 10,
         "big_rat": 10,
         "aptergang": 10,

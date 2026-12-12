@@ -72,6 +72,7 @@ ENEMY_ASSET_FILES = {
 }
 
 ENEMY_SHEET_FILES = {
+    "skeleton": "skeleton-sheet.png",
     "wolf": "wolf-sheet-v2.png",
     "draugr": "draugr-sheet-v2.png",
     "troll": "troll-sheet-v2.png",
@@ -82,6 +83,17 @@ ENEMY_SHEET_FILES = {
 }
 
 ENEMY_SHEET_COLUMNS = {"draugr": 4}
+ENEMY_SHEET_FACING = {"skeleton": 1}  # Новый скелет нарисован вправо.
+
+
+@lru_cache(maxsize=32)
+def _aligned_enemy_sheet(sheet, columns):
+    """Выравнивает размеры атласа под сетку без накопления ошибки нарезки."""
+    width, height = sheet.get_size()
+    aligned_size = (width - width % columns, height - height % 4)
+    if aligned_size == sheet.get_size():
+        return sheet
+    return pygame.transform.scale(sheet, aligned_size)
 
 
 @lru_cache(maxsize=32)
@@ -105,6 +117,7 @@ def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
         sheet = get_sprite(f"{kind}-sheet.png")
     if sheet is not None:
         columns = ENEMY_SHEET_COLUMNS.get(kind, 4)
+        sheet = _aligned_enemy_sheet(sheet, columns)
         cell_w = max(1, sheet.get_width() // columns)
         cell_h = max(1, sheet.get_height() // 4)
         rows = {"idle": 0, "walk": 1, "hit": 2, "death": 3}
@@ -127,7 +140,7 @@ def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
         framed = pygame.Surface(target, pygame.SRCALPHA)
         framed.blit(fitted, fitted.get_rect(center=(target[0] // 2, target[1] // 2)))
         base = framed
-        if facing > 0:
+        if facing != ENEMY_SHEET_FACING.get(kind, -1):
             base = pygame.transform.flip(base, True, False)
         return base
 
@@ -648,6 +661,8 @@ def get_enemy_sprite(etype, size=None, animation="idle", frame=0, facing=-1):
     kind = None
     if "seer" in e or "провидец" in e:
         kind = "seer"
+    elif "skeleton" in e or "скелет" in e:
+        kind = "skeleton"
     elif "hel" in e or "хель" in e:
         kind = "hel"
     elif "wolf" in e or "волк" in e:

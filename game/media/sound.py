@@ -14,6 +14,7 @@ AURA_VOICES = ("isa", "algiz", "fimbulwinter", "rune_mark", "fire_shield")
 # New recipes intentionally have no attack, impact, or status-confirmation sounds.
 SILENT_RECIPES = {"gungnir", "svartalf_twilight", "nidhogg_eye", "ragnarok"}
 ENEMY_HIT_VOICES = {
+    "skeleton": "undead",
     "small_rat": "small", "big_rat": "large", "wolf": "beast", "warg": "beast",
     "fossegrim": "beast", "draugr": "undead", "aptergang": "undead",
     "haugbui": "undead", "einherjar": "undead", "seer": "undead", "nix": "undead",
@@ -190,7 +191,8 @@ class SoundManager:
             return
         now = pygame.time.get_ticks()
         voice = RUNE_VOICES.get(projectile.source_key) if projectile.source_type == "rune" else projectile.source_key
-        self.play("impact_" + voice, now)
+        if voice:
+            self.play("impact_" + voice, now)
         if stunned:
             self.play("effect_stun", now)
         if empowered:

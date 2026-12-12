@@ -11,6 +11,9 @@ from game.core.config import CELL
 # 1. НАСТРОЙКИ БАЛАНСА АБИЛОК (правьте цифры здесь)
 # ------------------------------------------------------------
 ABILITY_SETTINGS = {
+    "wooden_shield": {
+        "damage_multiplier": 0.60,
+    },
     "enrage": {
         "hp_threshold": 0.30,          # Порог здоровья (< 30% HP)
         "speed_multiplier": 1.75,      # Ускорение (+75% к скорости)
@@ -70,6 +73,7 @@ ABILITY_SETTINGS = {
 
 # Единый реестр описаний способностей (подставляет цифры прямо из настроек баланса)
 ABILITY_DESCRIPTIONS = {
+    "wooden_shield":        lambda c: f"Деревянный щит: -{round((1 - c.get('damage_multiplier', 0.6)) * 100)}% физического урона от снарядов. Пробитие брони ослабляет щит; магия, яд, ауры и урон по площади обходят его",
     "slow_immune":         lambda c: "Иммунитет к замедлению",
     "stun_immune":         lambda c: "Иммунитет к оглушению",
     "regen":               lambda c: f"Регенерация {c.get('hp_percent_per_sec', 0.01) * 100:g}% макс. HP/сек",
@@ -159,6 +163,13 @@ def on_enemy_take_damage(enemy, amount, damage_school="physical", delivery="dire
             return 0
         if "projectile_dodge_25" in enemy.abilities and random.random() < get_ability_cfg(enemy, "projectile_dodge_25")["dodge_chance"]:
             return 0
+
+    # Щит скелета защищает только от физической части снарядов.
+    # Гибридный урон уже разделён на школы в Enemy.take_damage.
+    if "wooden_shield" in enemy.abilities and damage_school == "physical" and delivery == "projectile":
+        base_mult = get_ability_cfg(enemy, "wooden_shield")["damage_multiplier"]
+        pierce = max(0.0, min(1.0, armor_pierce))
+        amount *= 1.0 - (1.0 - base_mult) * (1.0 - pierce)
 
     # Броня Тролля (с учётом возможного пробития брони)
     if "armor" in enemy.abilities and delivery != "poison":

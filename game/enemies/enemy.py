@@ -296,7 +296,7 @@ class Enemy:
             if self.animation_timer <= 0:
                 self.animation_state = "idle"
                 self.animation_frame = 0
-        if self.type_key == "draugr" and self.animation_state == "idle":
+        if self.type_key in ("draugr", "skeleton") and self.animation_state == "idle":
             self.idle_timer = (self.idle_timer + 1.0) % 32
             self.animation_frame = int(self.idle_timer // 8)
         if self.hit_flash_timer > 0:
@@ -410,7 +410,8 @@ class Enemy:
             walk_frames = 4
             frame_ticks = 8
             self.walk_timer = (self.walk_timer + walk_speed) % (walk_frames * frame_ticks)
-            self.animation_frame = int(self.walk_timer // frame_ticks)
+            if self.animation_state != "hit":
+                self.animation_frame = int(self.walk_timer // frame_ticks)
             self.x += dx / dist * step
             self.y += dy / dist * step
 

@@ -162,6 +162,31 @@ class RebaseIntegrationTests(unittest.TestCase):
         handle_keydown(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r), self.state, self.scope["APP_CONTEXT"])
         self.assertEqual(self.state.game_mode, self.scope["MODE_PLAYING"])
 
+    def test_skeleton_projectile_damage_statistics_and_render(self):
+        from game.enemies.enemy import Enemy
+        from game.core.config import FIELD_X, FIELD_Y, CELL
+        self.state.game_mode = self.scope["MODE_PLAYING"]
+        self.state.wave_number = 3
+        self.state.wave_in_progress = True
+        self.state.placed_runes[(3, 3)] = {"type": "tower", "rune": "Уруз", "level": 1}
+        self.state.tower_cooldowns[(3, 3)] = 9999
+        enemy = Enemy("skeleton", {}, 3)
+        enemy.x, enemy.y = FIELD_X + CELL * 3, FIELD_Y + CELL * 3
+        self.state.enemies = [enemy]
+        initial_hp = enemy.hp
+        self.state.projectiles = [self.scope["Projectile"](
+            enemy.x, enemy.y, enemy, (255, 255, 255), 10, "rune", "Уруз",
+            source_cell=(3, 3), combat_stats={})]
+        self.scope["update_logic"](1)
+        self.assertAlmostEqual(initial_hp - enemy.hp, 6)
+        self.assertAlmostEqual(self.state.total_damage, 6)
+        self.assertAlmostEqual(self.state.damage_records[(3, 3)]["waves"][3]["total"], 6)
+        self.frame()
+        self.state.game_mode = self.scope["MODE_BESTIARY"]
+        self.state.bestiary_tab = "monsters"
+        self.state.bestiary_selected = "skeleton"
+        self.frame()
+
     def test_all_waves_and_tower_combat(self):
         from game.core.config import ENEMY_TYPES, FIELD_X, FIELD_Y, CELL
         from game.enemies.enemy import Enemy

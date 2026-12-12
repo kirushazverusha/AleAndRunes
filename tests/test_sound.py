@@ -41,6 +41,11 @@ class SoundTests(unittest.TestCase):
                 self.assertGreater(audio.getnframes(), 0)
         self.assertEqual(len(contents), len(voices))
 
+    def test_rune_without_voice_still_confirms_stun(self):
+        self.sound.play = Mock()
+        self.sound.play_impact(SimpleNamespace(source_type='rune', source_key='unvoiced_rune'), stunned=True)
+        self.sound.play.assert_called_once_with('effect_stun', unittest.mock.ANY)
+
     def test_music_is_stereo_with_distinct_themes(self):
         files = ['menu_theme', 'battle_theme', 'battle_theme_2', 'battle_theme_3', 'boss_theme']
         contents = set()
