@@ -23,10 +23,41 @@ func _ready() -> void:
 	_test_waves()
 	_test_combat()
 	_test_network_economy()
+	_test_field_navigation()
 	for message in failures:
 		print("FAIL: ", message)
 	print("Checks: %d; failures: %d" % [checks, failures.size()])
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _test_field_navigation() -> void:
+	MatchState.reset_for_new_run()
+	AudioManager.enabled = false
+	var battle = preload("res://scenes/battle/Battle.tscn").instantiate()
+	add_child(battle)
+	var nav = battle.navigation
+	var obstacle := Vector2i(6, 6)
+	var point: Vector2 = nav.center(obstacle)
+	check(nav.route.get_closest_point(point).distance_to(point) < 1, "initial path through cell")
+	battle.net_apply_wall(obstacle)
+	check(nav.route.get_closest_point(point).distance_to(point) > 30, "route bypasses wall")
+	var target := Vector2i(6, 5)
+	var source := Vector2i(4, 5)
+	for c in [source, target, Vector2i(8, 5)]:
+		battle.net_apply_wall(c)
+		battle.net_apply_tower(c, "Совело", 1)
+	battle._on_field_left_click(target)
+	check(nav.recipes.size() == 3 and nav.merging.size() == 3, "simultaneous merge and recipe")
+	nav.show_recipe("mjoelnir")
+	check(nav.preview.size() == 3 and nav.preview[0] == target, "preview uses selected ingredients")
+	battle.net_apply_merge(target, source)
+	check(nav.recipes.is_empty() and nav.merging.is_empty() and nav.preview.is_empty(), "clear marks after merge")
+	check(not battle._tower_nodes.has(source) and battle._wall_nodes.has(source), "wall replaces lit tower")
+	MatchState.max_tavern_hp = 100
+	for pair in [[100,0], [76,0], [75,1], [50,2], [25,3], [1,3], [0,4], [51,1], [100,0]]:
+		MatchState.tavern_hp = pair[0]
+		nav.update_tavern()
+		check(nav.stage == pair[1] and nav.clearing.visible == (pair[1] > 0), "tavern at %d HP" % pair[0])
+	battle.free()
 
 func _test_save_migration() -> void:
 	var normalized := SaveManager.normalize_save({"silver": 250.0, "upgrades": {"strong_tavern": 2.0}, "settings": {"fullscreen": true}})

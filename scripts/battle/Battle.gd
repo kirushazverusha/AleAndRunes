@@ -13,7 +13,7 @@ const ImpactBurst := preload("res://scripts/ui/ImpactBurst.gd")
 const FIELD_POS := Vector2(148.0, 58.0)
 const CELL := 77
 
-@onready var field_container: Node2D = $FieldContainer
+@onready var field_container: Control = $FieldContainer
 @onready var enemies_layer: Node2D = $FieldContainer/EnemiesLayer
 @onready var towers_layer: Node2D = $FieldContainer/TowersLayer
 @onready var projectiles_layer: Node2D = $FieldContainer/ProjectilesLayer
@@ -41,7 +41,7 @@ var _selected_cell := Vector2i(-1, -1)
 var _tower_nodes: Dictionary = {}   # Vector2i -> Tower
 var _wall_nodes: Dictionary = {}    # Vector2i -> Node2D
 var _path_line: Line2D
-var _hover_range_circle: Node2D
+var navigation := preload("res://scripts/ui/FieldNavigation.gd").new()
 var _recipe_book_panel: Panel
 var _debug_tower_panel: Panel
 var _wave_builder_panel: Panel
@@ -62,9 +62,7 @@ var _opponent_snapshot: Dictionary = {}
 var _opponent_view: OpponentField
 var _pending_cards: Array = []
 var _atmosphere: BattleAtmosphere
-var _tavern_damage_sprite: Sprite2D
-var _tavern_damage_atlas: Texture2D
-var _tavern_damage_frame: int = -1
+var _displayed_hp := Vector2i(-1, -1)
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
@@ -161,8 +159,7 @@ func _ready() -> void:
 	AudioManager.play_music("battle")
 	_draw_grid_markers()
 	_atmosphere = BattleAtmosphere.new()
-	_atmosphere.position = FIELD_POS
-	add_child(_atmosphere)
+	field_container.add_child(_atmosphere)
 	_refresh_ui()
 
 
@@ -209,10 +206,7 @@ func _draw_grid_markers() -> void:
 	_path_line.z_index = -6
 	field_container.add_child(_path_line)
 
-	# Круг предпросмотра радиуса при наведении мыши
-	_hover_range_circle = Node2D.new()
-	_hover_range_circle.z_index = 5
-	field_container.add_child(_hover_range_circle)
+	field_container.add_child(navigation)
 
 	# Эти объекты уже входят в map-background.png. Повторный спрайт создавал
 	# второй маленький портал и вторую таверну поверх карты.
@@ -220,54 +214,9 @@ func _draw_grid_markers() -> void:
 		_add_landmark_visual(GameData.SPAWN_CELL, "spawn-portal.png", Color("#2ebeff"), "ВХОД")
 		_add_landmark_visual(GameData.TAVERN_CELL, "tavern-v2.png", Color("#ffa440"), "ТАВЕРНА")
 	for i in range(GameData.CHECKPOINTS.size() - 1):
-		_add_cell_marker(GameData.CHECKPOINTS[i], Color(0.25, 0.65, 0.7, 0.45), str(i + 1))
+		_add_cell_marker(GameData.CHECKPOINTS[i], Color("#5bd3ca"), str(i + 1))
 
 	_update_path_preview()
-	_setup_tavern_damage_visual()
-	_update_tavern_damage_visual(MatchState.tavern_hp, MatchState.max_tavern_hp)
-
-func _setup_tavern_damage_visual() -> void:
-	var path := "res://assets/images/tavern-damage.png"
-	if not ResourceLoader.exists(path):
-		return
-	_tavern_damage_sprite = Sprite2D.new()
-	_tavern_damage_sprite.name = "TavernDamageOverlay"
-	_tavern_damage_atlas = load(path)
-	_tavern_damage_sprite.texture = _tavern_damage_atlas
-	_tavern_damage_sprite.position = Vector2(GameData.TAVERN_CELL.x * CELL + CELL * 0.5, GameData.TAVERN_CELL.y * CELL + CELL * 0.5)
-	_tavern_damage_sprite.z_index = -3
-	_tavern_damage_sprite.visible = false
-	field_container.add_child(_tavern_damage_sprite)
-	_update_tavern_damage_region(0)
-
-func _update_tavern_damage_region(frame: int) -> void:
-	if not is_instance_valid(_tavern_damage_sprite) or _tavern_damage_atlas == null:
-		return
-	var tex_size := _tavern_damage_atlas.get_size()
-	var atlas := AtlasTexture.new()
-	atlas.atlas = _tavern_damage_atlas
-	atlas.region = Rect2(float(frame % 2) * tex_size.x * 0.5, float(frame / 2) * tex_size.y * 0.5, tex_size.x * 0.5, tex_size.y * 0.5)
-	_tavern_damage_sprite.texture = atlas
-	var side := maxf(1.0, maxf(atlas.region.size.x, atlas.region.size.y))
-	_tavern_damage_sprite.scale = Vector2(float(CELL) * 1.15 / side, float(CELL) * 1.15 / side)
-
-func _update_tavern_damage_visual(new_hp: int, max_hp: int) -> void:
-	if not is_instance_valid(_tavern_damage_sprite) or max_hp <= 0:
-		return
-	var ratio := clampf(float(new_hp) / float(max_hp), 0.0, 1.0)
-	var frame := 0
-	if ratio <= 0.001:
-		frame = 3
-	elif ratio <= 0.25:
-		frame = 2
-	elif ratio <= 0.50:
-		frame = 1
-	elif ratio <= 0.75:
-		frame = 0
-	_tavern_damage_sprite.visible = ratio < 0.999
-	if frame != _tavern_damage_frame:
-		_tavern_damage_frame = frame
-		_update_tavern_damage_region(frame)
 
 func _add_landmark_visual(cell: Vector2i, tex_name: String, fallback_col: Color, title: String) -> void:
 	var path := "res://assets/images/" + tex_name
@@ -293,25 +242,30 @@ func _update_path_preview() -> void:
 		for p in seg:
 			full_pts.append(p)
 	_path_line.points = full_pts
+	navigation.set_route(full_pts)
 
 
 func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
-	var rect := ColorRect.new()
-	rect.position = Vector2(cell.x * CELL + 4, cell.y * CELL + 4)
-	rect.size = Vector2(CELL - 8, CELL - 8)
-	rect.color = col
-	rect.z_index = -5
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge := Panel.new()
+	badge.position = navigation.center(cell) - Vector2(15, 15)
+	badge.size = Vector2(30, 30)
+	badge.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#102531"), col, 2, 15, 0))
+	badge.z_index = -5
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lbl := Label.new()
 	lbl.text = title
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size = rect.size
+	lbl.size = badge.size
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.add_child(lbl)
-	field_container.add_child(rect)
+	badge.add_child(lbl)
+	field_container.add_child(badge)
 
 func _process(delta: float) -> void:
+	if _displayed_hp != Vector2i(MatchState.tavern_hp, MatchState.max_tavern_hp):
+		_display_tavern_hp(MatchState.tavern_hp, MatchState.max_tavern_hp)
+	var mouse_cell := Vector2i((field_container.get_local_mouse_position() / CELL).floor())
+	navigation.hovered = _tower_nodes.get(mouse_cell)
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_weather(str(MatchState.active_weather) if MatchState.active_weather != null else "")
 	if NetworkManager.is_mp:
@@ -1034,9 +988,12 @@ func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vect
 	_recalculate_all_auras()
 
 
-func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:
+func _display_tavern_hp(new_hp: int, max_hp: int) -> void:
+	_displayed_hp = Vector2i(new_hp, max_hp)
 	tavern_hp_label.text = "Таверна: %d / %d HP" % [new_hp, max_hp]
-	_update_tavern_damage_visual(new_hp, max_hp)
+
+func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:
+	_display_tavern_hp(new_hp, max_hp)
 	if NetworkManager.is_mp:
 		NetworkManager.send_state_sync({"tavern_hp": new_hp})
 
@@ -1240,8 +1197,9 @@ func _show_msg(txt: String) -> void:
 	tw.tween_callback(func(): message_label.visible = false)
 
 func _refresh_ui() -> void:
+	navigation.refresh(_selected_cell)
 	wave_label.text = "Волна: %d / %d" % [MatchState.wave_number, GameData.MAX_WAVES]
-	tavern_hp_label.text = "Таверна: %d / %d HP" % [MatchState.tavern_hp, MatchState.max_tavern_hp]
+	_display_tavern_hp(MatchState.tavern_hp, MatchState.max_tavern_hp)
 	start_btn.disabled = MatchState.wave_in_progress or not MatchState.tower_placed
 
 	if _mp.is_active():
@@ -1343,6 +1301,10 @@ func _update_info_panel() -> void:
 			var cbtn := Button.new()
 			cbtn.text = "Собрать: %s" % GameData.RECIPES[rkey]["name"]
 			var rk := rkey
+			cbtn.mouse_entered.connect(navigation.show_recipe.bind(rk))
+			cbtn.mouse_exited.connect(navigation.show_recipe.bind(""))
+			cbtn.focus_entered.connect(navigation.show_recipe.bind(rk))
+			cbtn.focus_exited.connect(navigation.show_recipe.bind(""))
 			cbtn.pressed.connect(func(): _craft_recipe(rk))
 			craft_box.add_child(cbtn)
 

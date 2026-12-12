@@ -6,7 +6,7 @@ var elapsed := 0.0
 var weather := ""
 
 func _ready() -> void:
-	z_index = -2
+	z_index = -8
 	queue_redraw()
 
 func set_weather(value: String) -> void:

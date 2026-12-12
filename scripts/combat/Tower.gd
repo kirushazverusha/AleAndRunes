@@ -19,12 +19,14 @@ var fallback_color := Color("#dab770")
 @onready var level_label: Label = $LevelLabel
 
 func _fit_tower_sprite(fallback_col: Color) -> void:
-	var target_px: float = float(GameData.CELL_SIZE) - 10.0
+	fallback_color = fallback_col
+	var height := 48.0 + 7.0 * level if tower_type == "tower" else 95.0
 	if sprite.texture != null:
 		var tsize: Vector2 = sprite.texture.get_size()
-		var max_side: float = maxf(1.0, maxf(tsize.x, tsize.y))
-		var sc: float = target_px / max_side
+		var sc := minf(71.0 / tsize.x, height / tsize.y)
 		sprite.scale = Vector2(sc, sc)
+		sprite.position.y = 35.0 - tsize.y * sc * 0.5
+		sprite.texture_filter = TEXTURE_FILTER_LINEAR
 		sprite.modulate = Color.WHITE
 	else:
 		fallback_visual = true
@@ -69,6 +71,14 @@ func setup_recipe(grid_cell: Vector2i, rkey: String) -> void:
 
 
 func _draw() -> void:
+	var tier := level if tower_type == "tower" else 4
+	draw_set_transform(Vector2(0, 33), 0, Vector2(1, 0.38))
+	for i in range(6):
+		draw_circle(Vector2.ZERO, 23 + tier * 2.4 - i * 2, Color("#04090f", 0.2))
+	draw_set_transform(Vector2(0, 26), 0, Vector2(1, 0.49))
+	for i in range(8):
+		draw_circle(Vector2.ZERO, 38 - i * 4, Color(fallback_color, 0.035 + tier * 0.009))
+	draw_set_transform(Vector2.ZERO)
 	if fallback_visual:
 		var pts := PackedVector2Array([Vector2(0, -25), Vector2(21, 0), Vector2(0, 25), Vector2(-21, 0)])
 		draw_colored_polygon(pts, Color(fallback_color, 0.28))

@@ -28,6 +28,13 @@ static func rune_texture(kind: String, level: int) -> Texture2D:
 	atlas.region = Rect2(float(columns[column]) / 1774.0 * sheet.get_width(), float(rows[row]) / 887.0 * sheet.get_height(), float(columns[column + 1] - columns[column]) / 1774.0 * sheet.get_width(), float(rows[row + 1] - rows[row]) / 887.0 * sheet.get_height())
 	var image := atlas.get_image()
 	if image != null:
+		# Match Pygame's min_alpha=48 without changing the displayed texture.
+		image.convert(Image.FORMAT_RGBA8)
+		var pixels := image.get_data()
+		for i in range(3, pixels.size(), 4):
+			if pixels[i] < 48:
+				pixels[i] = 0
+		image.set_data(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8, pixels)
 		var used := image.get_used_rect()
 		if used.has_area():
 			atlas.region = Rect2(atlas.region.position + Vector2(used.position), Vector2(used.size))
