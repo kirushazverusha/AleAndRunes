@@ -237,6 +237,22 @@ func _load_icon_texture(candidates: Array[String]) -> Texture2D:
 			return load(path)
 	return null
 
+func _load_shop_icon(key: String) -> Texture2D:
+	var keys := ["strong_tavern", "ases_endurance", "ancestors_wrath", "rune_wisdom", "stone_masonry", "rune_bastion", "rich_hand", "coin", "purse"]
+	var index := keys.find(key)
+	if index < 0 or not ResourceLoader.exists("res://assets/images/shop-icons.png"):
+		return null
+	var atlas := load("res://assets/images/shop-icons.png") as Texture2D
+	var col := index % 3
+	var row := index / 3
+	var y_starts := [0, 398, 829]
+	var y_ends := [395, 823, 1254]
+	var tile_w := atlas.get_width() / 3.0
+	var tex := AtlasTexture.new()
+	tex.atlas = atlas
+	tex.region = Rect2(col * tile_w, y_starts[row], tile_w, y_ends[row] - y_starts[row])
+	return tex
+
 func _load_monster_icon(mkey: String) -> Texture2D:
 	var animated := EnemyVisual.texture_for(mkey, 0, "idle")
 	if animated != null:
@@ -353,6 +369,12 @@ func _open_shop() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
 		card.add_child(row)
+		var icon := TextureRect.new()
+		icon.custom_minimum_size = Vector2(72, 72)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture = _load_shop_icon(ukey)
+		row.add_child(icon)
 
 		var info := Label.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -402,7 +424,14 @@ func _open_shop() -> void:
 		m_grid.add_child(card)
 
 		var mrow := HBoxContainer.new()
+		mrow.add_theme_constant_override("separation", 16)
 		card.add_child(mrow)
+		var monster_icon := TextureRect.new()
+		monster_icon.custom_minimum_size = Vector2(68, 68)
+		monster_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		monster_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		monster_icon.texture = _load_monster_icon(mkey)
+		mrow.add_child(monster_icon)
 
 		var minfo := Label.new()
 		minfo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
