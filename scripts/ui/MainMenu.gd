@@ -10,6 +10,7 @@ var _silver_label: Label
 var _diff_lbl: Label
 var _god_lbl: Label
 var _desc_label: Label
+var _patron_preview: Label
 
 var _sub_screen: Control
 var _modal_title: Label
@@ -100,13 +101,34 @@ func _build_main_layout() -> void:
 	patron_panel.size = Vector2(580, 220)
 	UiTheme.style_panel(patron_panel, Color(0.07, 0.10, 0.13, 0.90), UiTheme.COL_GOLD, 10)
 	_main_view.add_child(patron_panel)
-	var patron_text := Label.new()
-	patron_text.text = "ПОКРОВИТЕЛЬ\n\nВыберите бога в меню, чтобы получить бонус\nи особый эффект на время забега."
-	patron_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	patron_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	patron_text.add_theme_font_size_override("font_size", 20)
-	patron_text.modulate = UiTheme.COL_TEXT
-	patron_panel.add_child(patron_text)
+	var patron_box := VBoxContainer.new()
+	patron_box.add_theme_constant_override("separation", 8)
+	patron_panel.add_child(patron_box)
+	_patron_preview = Label.new()
+	_patron_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_patron_preview.add_theme_font_size_override("font_size", 19)
+	patron_box.add_child(_patron_preview)
+	var patron_row := HBoxContainer.new()
+	patron_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	patron_row.add_theme_constant_override("separation", 8)
+	patron_box.add_child(patron_row)
+	for god_key: String in GameData.PATRON_GODS.keys():
+		var god: Dictionary = GameData.PATRON_GODS[god_key]
+		var god_btn := Button.new()
+		god_btn.text = "✦" if god_key != "none" else "×"
+		god_btn.tooltip_text = str(god.get("name", god_key))
+		god_btn.custom_minimum_size = Vector2(58, 52)
+		god_btn.add_theme_font_size_override("font_size", 24)
+		god_btn.add_theme_color_override("font_color", god.get("color", UiTheme.COL_TEXT))
+		god_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		UiTheme.style_button(god_btn, god_key == MatchState.patron_god)
+		var selected_key := god_key
+		god_btn.pressed.connect(func():
+			MatchState.patron_god = selected_key
+			AudioManager.play_sfx("click", 80, 0.4)
+			_refresh_header()
+		)
+		patron_row.add_child(god_btn)
 
 func _add_menu_atlas_slice(parent: Node, region: Rect2, pos: Vector2, dimensions: Vector2) -> TextureRect:
 	var art := TextureRect.new()
@@ -191,6 +213,9 @@ func _refresh_header() -> void:
 	var g_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
 	_god_lbl.text = "Бог: %s" % g_cfg.get("name", "Без покровителя")
 	_god_lbl.modulate = g_cfg.get("color", UiTheme.COL_TEXT)
+	if is_instance_valid(_patron_preview):
+		_patron_preview.text = "ПОКРОВИТЕЛЬ  ·  %s\n%s" % [g_cfg.get("name", "Без покровителя"), g_cfg.get("bonus_text", "")]
+		_patron_preview.modulate = g_cfg.get("color", UiTheme.COL_TEXT)
 
 	var lines: Array[String] = [str(d_cfg.get("desc", ""))]
 	if MatchState.patron_god != "none":
