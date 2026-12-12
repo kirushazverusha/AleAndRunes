@@ -82,6 +82,17 @@ func _draw() -> void:
 	var col: Color = stats.get("color", Color("#78c8ff"))
 	draw_circle(Vector2.ZERO, r_px, Color(col.r, col.g, col.b, 0.10))
 	draw_arc(Vector2.ZERO, r_px, 0.0, TAU, 64, Color(col.r, col.g, col.b, 0.45), 2.0)
+	if rune_name == "Иса":
+		for i in 12:
+			var a := TAU * float(i) / 12.0
+			var inner := Vector2(cos(a), sin(a)) * (r_px - 3.0)
+			var outer := Vector2(cos(a), sin(a)) * (r_px + (10.0 if i % 3 == 0 else 5.0))
+			draw_line(inner, outer, Color("#b9efff", 0.45), 2.0)
+	elif rune_name == "Альгиз":
+		draw_arc(Vector2.ZERO, r_px * 0.82, 0.0, TAU, 48, Color("#7ce6a0", 0.42), 2.0)
+		draw_arc(Vector2.ZERO, r_px * 0.68, 0.0, TAU, 48, Color("#c8ffb2", 0.22), 1.0)
+	elif rune_name == "Эйваз":
+		draw_arc(Vector2.ZERO, r_px * 0.9, -0.8, 1.4, 24, Color("#8ee66d", 0.5), 3.0)
 
 func get_stats() -> Dictionary:
 	var base: Dictionary
