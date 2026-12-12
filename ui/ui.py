@@ -1,6 +1,5 @@
 # ============================================================
 #  UI.PY — интерфейс игры Ale & Runes
-#  Версия 0.18.0 — раскладка по шаблону
 # ============================================================
 
 import math
@@ -1413,8 +1412,8 @@ def draw_debug_panel(screen, scroll_offset, selected_item):
 # ============================================================
 INFO_HEADER_H = 68      # высота шапки
 INFO_BTN_SIZE = 48      # размер кнопок внизу
-INFO_ROW_H = 30         # высота строки «можно собрать»
-INFO_MAX_RECIPES = 3    # сколько строк сборки показываем максимум
+INFO_ROW_H = 24         # высота строки «можно собрать»
+INFO_MAX_RECIPES = 6    # сколько строк сборки показываем максимум
 
 
 def _wrap_small(text, width):
@@ -1478,20 +1477,20 @@ def get_info_buttons():
 
 
 def get_info_recipe_rects(num_recipes):
-    """Строки «можно собрать»; зона всегда рассчитана на 3 строки."""
+    """Строки «можно собрать»; зона рассчитана на INFO_MAX_RECIPES строк."""
     n = min(num_recipes, INFO_MAX_RECIPES)
     pb = HEIGHT - 10
-    y0 = pb - INFO_BTN_SIZE - 12 - 8 - 3 * INFO_ROW_H - 26
-    return [pygame.Rect(STATS_X + 12, y0 + 26 + i * INFO_ROW_H,
+    y0 = pb - INFO_BTN_SIZE - 12 - 8 - INFO_MAX_RECIPES * INFO_ROW_H - 24
+    return [pygame.Rect(STATS_X + 12, y0 + 24 + i * INFO_ROW_H,
                         STATS_W - 24, INFO_ROW_H - 2)
             for i in range(n)]
 
 
 def get_info_merge_rect():
-    """Прямоугольник кнопки слияния 3 одинаковых рун в инфо-панели."""
+    """Прямоугольник кнопки слияния 2 одинаковых рун в инфо-панели."""
     pb = HEIGHT - 10
-    y0 = pb - INFO_BTN_SIZE - 12 - 8 - 3 * INFO_ROW_H - 64
-    return pygame.Rect(STATS_X + 14, y0, STATS_W - 28, 30)
+    y0 = pb - INFO_BTN_SIZE - 12 - 8 - INFO_MAX_RECIPES * INFO_ROW_H - 58
+    return pygame.Rect(STATS_X + 14, y0, STATS_W - 28, 28)
 
 
 def draw_info_panel(screen, placed_runes, info_cell, level_stats,
@@ -1642,11 +1641,11 @@ def draw_info_panel(screen, placed_runes, info_cell, level_stats,
         mtxt = font_small.render(f"▲ Слить 2 руны → ур.{next_lvl}", True, (220, 255, 220))
         screen.blit(mtxt, mtxt.get_rect(center=mrect.center))
 
-    # ---------- «Можно собрать»: линия-разделитель, зона на 3 строки ----------
+    # ---------- «Можно собрать»: линия-разделитель, зона на INFO_MAX_RECIPES строк ----------
     recipes = list(available_recipes or [])[:INFO_MAX_RECIPES]
     rect_list = get_info_recipe_rects(len(recipes))
-    zone_top = rect_list[0].top - 26 if rect_list else \
-        (pb - INFO_BTN_SIZE - 12 - 8 - 3 * INFO_ROW_H - 26)
+    zone_top = rect_list[0].top - 24 if rect_list else \
+        (pb - INFO_BTN_SIZE - 12 - 8 - INFO_MAX_RECIPES * INFO_ROW_H - 24)
 
     pygame.draw.line(screen, (60, 60, 80), (px + 14, zone_top),
                      (px + pw - 14, zone_top))

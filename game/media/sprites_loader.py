@@ -369,6 +369,20 @@ def _draw_enemy_pixel_art(kind, size, animation="idle", frame=0):
         pygame.draw.line(surface, (80, 130, 175, 255), (25, 7), (25, 27), 2)
         pygame.draw.circle(surface, glow, (25, 6), 3)
 
+    elif kind == "aegir":
+        # Могучий морской великан в коралловой короне с трезубцем
+        deep, armor, gold = (24, 68, 105, 255), (52, 128, 175, 255), (235, 195, 85, 255)
+        pygame.draw.polygon(surface, deep, [(5, 27), (8, 9), (16, 5), (24, 9), (27, 27)])
+        pygame.draw.polygon(surface, armor, [(9, 25), (11, 11), (21, 11), (23, 25)])
+        pygame.draw.circle(surface, (130, 185, 210, 255), (16, 8), 5)
+        # Корона морского владыки и трезубец
+        pygame.draw.polygon(surface, gold, [(11, 5), (13, 1), (16, 4), (19, 1), (21, 5)])
+        pygame.draw.line(surface, gold, (27, 5), (27, 27), 2)
+        pygame.draw.line(surface, gold, (24, 7), (30, 7), 2)
+        pygame.draw.line(surface, gold, (24, 3), (24, 7), 1)
+        pygame.draw.line(surface, gold, (30, 3), (30, 7), 1)
+
+
     elif kind == "lindworm":
         # Могучий бескрылый дракон-змей с гребнем и чешуёй
         scales, belly, crest = (65, 115, 88, 255), (145, 175, 120, 255), (210, 95, 65, 255)

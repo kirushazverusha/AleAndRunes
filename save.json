@@ -1,5 +1,5 @@
 {
-  "silver": 270,
+  "silver": 33,
   "upgrades": {
     "strong_tavern": 0,
     "ases_endurance": 0,
@@ -10,19 +10,23 @@
     "rich_hand": 0
   },
   "stats": {
-    "total_waves_passed": 4,
+    "total_waves_passed": 6,
     "total_wins": 0,
-    "total_losses": 3,
-    "total_damage": 570,
+    "total_losses": 5,
+    "total_damage": 1636,
     "best_endless_wave": 0,
-    "max_wave_reached": 3
+    "max_wave_reached": 5
   },
   "settings": {
     "fullscreen": false,
     "resolution": 1
   },
-  "unlocked_achievements": [],
-  "unlocked_monsters": [],
+  "unlocked_achievements": [
+    "first_blood"
+  ],
+  "unlocked_monsters": [
+    "fenrir_spawn"
+  ],
   "unlocked_runes": [],
   "unlocked_recipes": []
 }

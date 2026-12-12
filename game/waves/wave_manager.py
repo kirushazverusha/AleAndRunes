@@ -159,10 +159,15 @@ def build_wave_queue(wave_num, override_wave=None, allowed_monsters=None):
             enemy_weights.append(w)
 
     if not enemy_types:
-        enemy_types = list(ENEMY_TYPES.keys())
+        enemy_types = [k for k in ENEMY_TYPES if k not in BOSS_TYPES] or list(ENEMY_TYPES.keys())
         enemy_weights = [1] * len(enemy_types)
 
-    return random.choices(enemy_types, weights=enemy_weights, k=count)
+    queue = random.choices(enemy_types, weights=enemy_weights, k=count)
+    if wave_num % 10 == 0 and BOSS_TYPES:
+        boss_pool = [b for b in BOSS_TYPES if b in ENEMY_TYPES and b != "aegir"] or list(BOSS_TYPES)
+        boss_count = max(1, wave_num // 20)
+        queue.extend(random.choices(boss_pool, k=boss_count))
+    return queue
 
 def can_start_wave(tower_placed, wave_in_progress, enemies_to_spawn, enemies,
                    wave_number, max_waves, endless=False):

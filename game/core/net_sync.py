@@ -208,10 +208,7 @@ def process_client_command(state, cmd, app):
                 sound.play("coin", pygame.time.get_ticks())
                 return
 
-            if cell_data["type"] == "tower":
-                rune = state.p2_hand_runes.pop(idx)
-                state.placed_runes[(gx, gy)] = {"type": "tower", "rune": rune["type"], "level": rune["level"], "owner": 2}
-                state.tower_cooldowns[(gx, gy)] = 0
+            if cell_data["type"] in ("tower", "recipe_tower"):
                 return
 
             if (not state.p2_tower_placed or can_start) and cell_data["type"] == "wall" and placed_towers < state.max_towers:
@@ -435,11 +432,9 @@ def process_versus_client_command(p1_state, cmd, app):
                 p2_state.tower_cooldowns[(gx, gy)] = 0
                 sound.play("coin", pygame.time.get_ticks())
                 return
-            if cell_data["type"] == "tower":
-                rune = p2_state.hand_runes.pop(idx)
-                p2_state.placed_runes[(gx, gy)] = {"type": "tower", "rune": rune["type"], "level": rune["level"]}
-                p2_state.tower_cooldowns[(gx, gy)] = 0
+            if cell_data["type"] in ("tower", "recipe_tower"):
                 return
+
             if (not p2_state.tower_placed or can_start) and cell_data["type"] == "wall" and placed_towers < p2_state.max_towers:
                 rune = p2_state.hand_runes.pop(idx)
                 p2_state.placed_runes[(gx, gy)] = {"type": "tower", "rune": rune["type"], "level": rune["level"]}

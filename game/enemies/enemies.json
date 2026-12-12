@@ -180,5 +180,16 @@
     "color":[150, 30, 30],
     "abilities": ["enrage", "phys_resist_25"],
     "description": "Свирепый волк-вожак с закалённой шкурой."
+  },
+  "aegir": {
+    "name": "Эгир",
+    "hp": 1400,
+    "speed": 0.55,
+    "reward": 150,
+    "radius": 25,
+    "color":[22,22,22],
+    "is_boss": true,
+    "abilities": ["boss", "aegir_tide"],
+    "description": "Древний владыка морских глубин, повелитель Никсов и Фоссегримов."
   }
 }

@@ -33,7 +33,6 @@ from game.progression.cards_logic import show_cards, pick_card
 from game.progression.pantheon import PATRON_GODS
 from game.progression import save, meta
 from ui import ui, menu_screens
-from ui.damage_panel import handle_damage_panel_click, PANEL_RECT
 
 
 def set_volume_from_mouse(slider, mouse_x, sound, save_data):
@@ -121,9 +120,6 @@ def handle_keydown(event, state, app):
             state.game_mode = MODE_PLAYING
         elif state.game_mode in (MODE_PLAYING, MODE_RECIPES):
             show_cards(state)
-    elif key == pygame.K_q:
-        state.dmg_panel_open = not state.dmg_panel_open
-        state.dmg_panel_scroll = 0
     elif key == pygame.K_r:
         if state.game_mode == MODE_PLAYING:
             state.recipe_book_scroll = 0
@@ -636,18 +632,18 @@ def _click_playing(event, mx, my, state, app):
             can_place_starting = (state.wave_number == 0 and placed_towers < STARTING_TOWERS_LIMIT)
 
             if 0 <= state.selected_rune_index < len(state.hand_runes):
-                if cell_data is not None and cell_data["type"] == "tower":
-                    rune = state.hand_runes.pop(state.selected_rune_index)
-                    state.placed_runes[(gx, gy)] = {"type": "tower", "rune": rune["type"], "level": rune["level"]}
-                    state.tower_cooldowns[(gx, gy)] = 0
+                if cell_data is not None and cell_data["type"] in ("tower", "recipe_tower"):
+                    state.error_message = "Здесь уже стоит башня!"
+                    state.error_message_timer = 90
+                    state.info_panel_open = True
+                    state.info_cell = (gx, gy)
                     state.selected_rune_index = -1
-                    sound.play("place", pygame.time.get_ticks())
                     return None
 
                 if not state.tower_placed or can_place_starting:
                     if cell_data is not None and cell_data["type"] == "wall":
                         if placed_towers >= state.max_towers:
-                            state.error_message = f"Лимит башен ({state.max_towers})! Замени или слей руны"
+                            state.error_message = f"Лимит башен ({state.max_towers})! Слей руны для освобождения места"
                             state.error_message_timer = 90
                             return None
                         rune = state.hand_runes.pop(state.selected_rune_index)
@@ -656,11 +652,6 @@ def _click_playing(event, mx, my, state, app):
                         state.tower_placed = True
                         state.selected_rune_index = -1
                         sound.play("place", pygame.time.get_ticks())
-                        return None
-                    elif cell_data is not None:
-                        state.info_panel_open = True
-                        state.info_cell = (gx, gy)
-                        state.selected_rune_index = -1
                         return None
                     else:
                         state.error_message = "Сначала поставь стену!"
@@ -805,16 +796,9 @@ def _click_lobby(event, mx, my, state, app):
 def _click_achievements(event, mx, my, state, app):
     if event.button != 1:
         return None
-    back_btn, monster_rects = menu_screens.get_achievements_ui_rects()
+    back_btn, _ = menu_screens.get_achievements_ui_rects()
     if back_btn.collidepoint((mx, my)):
         state.game_mode = MODE_PREPARE
-        return None
-    for mkey, rect in monster_rects:
-        if rect.collidepoint((mx, my)):
-            if buy_monster_unlock(app["save_data"], mkey):
-                evaluate_achievements(app["save_data"])
-                app["sound"].play("coin", pygame.time.get_ticks())
-            break
     return None
 
 CLICK_HANDLERS = {
@@ -832,15 +816,9 @@ CLICK_HANDLERS = {
     MODE_RECIPES:     _click_recipes,
 }
 
-
 def handle_click(event, state, app):
     mx, my = event.pos
     mode = state.game_mode
-
-    if state.dmg_panel_open and mode in (MODE_PLAYING, MODE_RECIPES):
-        if PANEL_RECT.collidepoint((mx, my)):
-            handle_damage_panel_click(state, mx, my)
-            return None
 
     if _handle_debug_overlays(event, mx, my, state):
         return None

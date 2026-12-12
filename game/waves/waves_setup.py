@@ -14,27 +14,28 @@ BOSS_TYPES = {key for key, data in ENEMY_TYPES.items() if data.get("is_boss", Fa
 #    [(враг, кол-во)] -> враги выйдут СТРОГО ПО ОЧЕРЕДИ (фазами).
 # ------------------------------------------------------------
 WAVE_CONFIG = {
-    1:  {"small_rat": 6},
-    2:  {"draugr": 4, "aptergang": 4},
-    3:  {"big_rat": 4, "troll": 1},
-    4:  {"berserker": 4, "haugbui": 2},
-    5:  {"nix": 2, "fossegrim": 6},
-    6:  {"einherjar": 8},
-    7:  {"wolf": 8, "lindworm": 6},
-    8:  {"warg": 6, "seer": 2, "troll": 2},
-    9:  {"haugbui": 4, "berserker": 5, "aptergang": 4},
-    10: {"jotun": 6, "dragon": 1, "hel": 1},
+    1:  {"small_rat": 5},
+    2:  {"draugr": 4, "aptergang": 2},
+    3:  {"big_rat": 2, "draugr": 3},
+    4:  {"berserker": 3, "haugbui": 1},
+    5:  {"nix": 1, "fossegrim": 4},
+    6:  {"einherjar": 5, "wolf": 3},
+    7:  {"wolf": 6, "lindworm": 2},
+    8:  {"warg": 4, "seer": 1, "troll": 1},
+    9:  {"haugbui": 2, "berserker": 3, "aptergang": 3},
+    10: {"jotun": 2, "draugr": 4, "dragon": 1},
+    20: {"fossegrim": 8, "nix": 3, "aegir": 1},
 }
 
 # ------------------------------------------------------------
 # 2. ТЕМАТИЧЕСКИЕ ШАБЛОНЫ ЭТАПОВ (волны 11–40)
 #    Для каждой волны выбирается одна из тематических связок врагов,
-#    а на юбилейных волнах (milestone_bosses) в конце выходят боссы.
+#    а боссы выходят строго на каждой 10-й волне (10, 20, 30, 40).
 # ------------------------------------------------------------
 WAVE_STAGE_TEMPLATES = [
     {
-        "range": (11, 20),
-        "base_count": 12,
+        "range": (11, 19),
+        "base_count": 11,
         "count_per_wave": 1,
         "themes": [
             {"weights": {"small_rat": 5, "big_rat": 3, "wolf": 3}},
@@ -43,14 +44,11 @@ WAVE_STAGE_TEMPLATES = [
             {"weights": {"nix": 2, "fossegrim": 5, "aptergang": 3}},
             {"weights": {"lindworm": 3, "jotun": 2, "berserker": 3}},
         ],
-        "milestone_bosses": {
-            15: {"dragon": 1},
-            20: {"hel": 1, "dragon": 1},
-        },
+        "milestone_bosses": {},
     },
     {
         "range": (21, 30),
-        "base_count": 18,
+        "base_count": 17,
         "count_per_wave": 1,
         "themes": [
             {"weights": {"warg": 5, "wolf": 4, "berserker": 4, "fenrir_spawn": 3}},
@@ -59,13 +57,12 @@ WAVE_STAGE_TEMPLATES = [
             {"weights": {"lindworm": 4, "jotun": 3, "seer": 2, "valkyrie": 2}},
         ],
         "milestone_bosses": {
-            25: {"dragon": 2},
             30: {"hel": 2, "dragon": 1},
         },
     },
     {
         "range": (31, 40),
-        "base_count": 26,
+        "base_count": 24,
         "count_per_wave": 1,
         "themes": [
             {"weights": {"warg": 5, "einherjar": 5, "berserker": 4, "seer": 2}},
@@ -73,8 +70,7 @@ WAVE_STAGE_TEMPLATES = [
             {"weights": {"nix": 3, "fossegrim": 6, "lindworm": 4, "seer": 2}},
         ],
         "milestone_bosses": {
-            35: {"dragon": 2, "hel": 1},
-            40: {"dragon": 3, "hel": 2},
+            40: {"dragon": 2, "hel": 2, "aegir": 1},
         },
     },
 ]

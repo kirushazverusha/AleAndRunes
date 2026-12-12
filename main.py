@@ -57,7 +57,7 @@ from game.media.discord_rpc import DiscordRPC
 
 from ui import ui, menu_screens
 from ui.field_renderer import draw_field
-from ui.damage_panel import draw_damage_panel, PANEL_RECT
+
 
 # ============================================================
 #  ИНИЦИАЛИЗАЦИЯ ОКНА И PYGAME
@@ -583,8 +583,12 @@ def any_hover_interactive():
                 return True
     if state.info_panel_open:
         checks.append([b["rect"] for b in ui.get_info_buttons()])
-        if state.info_cell and get_available_recipes(state.info_cell, state.placed_runes):
-            checks.append(ui.get_info_recipe_rects(1))
+        if state.info_cell:
+            avail_rec = get_available_recipes(
+                state.info_cell, state.placed_runes, allowed_recipes=state.unlocked_recipes
+            )
+            if avail_rec:
+                checks.append(ui.get_info_recipe_rects(len(avail_rec)))
     if state.choice_panel_open:
         checks.append(ui.get_recipe_choice_rects(len(state.choice_panel_recipes)))
     if mode == MODE_PAUSE:
@@ -639,8 +643,6 @@ while running:
                     0, min(state.recipe_book_scroll - event.y,
                            ui.get_recipe_book_scroll_max())
                 )
-            elif state.dmg_panel_open and PANEL_RECT.collidepoint(pygame.mouse.get_pos()):
-                state.dmg_panel_scroll = max(0, state.dmg_panel_scroll - event.y * 30)
             elif state.debug_open:
                 mx, my = pygame.mouse.get_pos()
                 if pygame.Rect(DEBUG_X, DEBUG_Y, DEBUG_W, DEBUG_H).collidepoint((mx, my)):
@@ -790,9 +792,6 @@ while running:
 
     agg_sources, agg_total = get_aggregated_stats(state)
     ui.draw_stats_panel(screen, agg_sources, agg_total)
-        # НОВОЕ: панель урона рисуется ПОСЛЕ блока статистики — то есть поверх него
-    if state.dmg_panel_open and state.game_mode in (MODE_PLAYING, MODE_RECIPES):
-        draw_damage_panel(screen, state)
     is_mp_ready_phase = (state.mp_enabled and state.mp_mode in ("coop", "versus") and not state.wave_in_progress)
     hud_state = {
         "wave_number": state.wave_number,

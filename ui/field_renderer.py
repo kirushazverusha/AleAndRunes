@@ -306,7 +306,10 @@ def draw_field(screen, state):
     )
     # --- Подсветка доступных рецептов и слияния рун ---
     highlight_set = set()
+    allowed_rec = getattr(state, "unlocked_recipes", None)
     for rkey in RECIPES:
+        if allowed_rec is not None and len(allowed_rec) > 0 and rkey not in allowed_rec:
+            continue
         if can_build_recipe(rkey, state.placed_runes):
             highlight_set.update(get_all_recipe_cells(rkey, state.placed_runes))
     merge_set = get_all_mergeable_cells(state.placed_runes)

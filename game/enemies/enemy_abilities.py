@@ -57,6 +57,9 @@ ABILITY_SETTINGS = {
     "nix_bond": {
         "heal_per_sec": 1.0,           # Никс: лечит всех Фоссегримов на 1 HP/сек
     },
+    "aegir_tide": {
+        "ward_types": ("nix", "fossegrim"),
+    },
     "lindworm_scales": {
         "base_magic_mult": 0.75,       # Линдворм: -25% маг. урона (HP >= 50%)
         "low_hp_threshold": 0.50,      # Порог смены фазы (50% HP)
@@ -85,6 +88,7 @@ ABILITY_DESCRIPTIONS = {
     "magic_resist_25":     lambda c: f"Сопротивление маг. урону {int((1 - c.get('damage_multiplier', 0.75)) * 100)}%",
     "flying":              lambda c: f"Полёт: игнорирует стены и башни на пути, -{int((1 - c.get('aura_damage_multiplier', 0.5)) * 100)}% урона от аур",
     "nix_bond":            lambda c: f"Неуязвим, пока жив Фоссегрим; лечит его на {c.get('heal_per_sec', 1.0):g} HP/сек",
+    "aegir_tide":          lambda c: "Владыка пучины: неуязвим, пока жив хотя бы один Никс или Фоссегрим",
     "lindworm_scales":     lambda c: (
         f"Чешуя: -{int((1 - c.get('base_magic_mult', 0.75)) * 100)}% маг. урона "
         f"(-{int((1 - c.get('low_hp_magic_mult', 0.5)) * 100)}% и {int(c.get('low_hp_splash_dodge', 0.25) * 100)}% уклон от сплэша при HP < {int(c.get('low_hp_threshold', 0.5) * 100)}%)"
@@ -144,6 +148,9 @@ def on_enemy_take_damage(enemy, amount, damage_school="physical", delivery="dire
         return 0
 
     if "nix_bond" in enemy.abilities and getattr(enemy, "nix_invulnerable", False):
+        return 0
+
+    if "aegir_tide" in enemy.abilities and getattr(enemy, "nix_invulnerable", False):
         return 0
 
     # Уклонение от снарядов (Волк и Эйнхерий)
@@ -236,6 +243,15 @@ def on_enemy_update(enemy, final_slow_factor, game_speed, context):
             for f in fossegrims:
                 if 0 < f.hp < f.max_hp:
                     f.hp = min(f.max_hp, f.hp + heal_tick)
+
+    # Эгир: неуязвим, пока жив хотя бы один Никс или Фоссегрим
+    if "aegir_tide" in enemy.abilities:
+        ward_types = set(get_ability_cfg(enemy, "aegir_tide").get("ward_types", ("nix", "fossegrim")))
+        has_wards = any(
+            e.alive and getattr(e, "type_key", "") in ward_types
+            for e in enemies_list
+        )
+        enemy.nix_invulnerable = has_wards
 
     # Ярость берсерка
     speed_mult = 1.0

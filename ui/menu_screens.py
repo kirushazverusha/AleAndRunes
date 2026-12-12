@@ -1163,47 +1163,36 @@ def draw_versus_builder_overlay(screen, state):
         pygame.draw.rect(screen, COLOR_HIGHLIGHT if hov else COLOR_BTN_BORDER, btn, 2, border_radius=7)
         ts = get_font(18, bold=True).render(text, True, COLOR_BTN_TEXT)
         screen.blit(ts, ts.get_rect(center=btn.center))
-        # ============================================================
-#  ЭКРАН ДОСТИЖЕНИЙ И РАЗБЛОКИРОВКИ МОНСТРОВ
+# ============================================================
+#  ЭКРАН ДОСТИЖЕНИЙ
 # ============================================================
 def get_achievements_ui_rects():
-    from game.progression.unlocks import UNLOCKABLE_MONSTERS
     back_btn = pygame.Rect(WIDTH // 2 - 180, HEIGHT - 78, 360, 48)
-    monster_rects = []
-    rx = WIDTH - 620
-    ry = 180
-    for mkey in UNLOCKABLE_MONSTERS:
-        monster_rects.append((mkey, pygame.Rect(rx, ry, 540, 105)))
-        ry += 120
-    return back_btn, monster_rects
+    return back_btn, []
 
 
 def draw_achievements_screen(screen, save_data, scroll=0):
-    from game.core.config import ENEMY_TYPES
-    from game.progression.unlocks import (
-        ACHIEVEMENTS, UNLOCKABLE_MONSTERS, is_monster_unlocked, ensure_unlock_fields,
-    )
+    from game.progression.unlocks import ACHIEVEMENTS, ensure_unlock_fields
     ensure_unlock_fields(save_data)
 
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     overlay.fill((10, 14, 22, 238))
     screen.blit(overlay, (0, 0))
 
-    title = get_font(36, bold=True).render("ДОСТИЖЕНИЯ И ОТКРЫТИЯ", True, COLOR_HIGHLIGHT)
+    title = get_font(36, bold=True).render("ДОСТИЖЕНИЯ", True, COLOR_HIGHLIGHT)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 55)))
 
-    silver_txt = get_font(22, bold=True).render(f"Серебро в казне: {save_data.get('silver', 0)}", True, (255, 220, 100))
-    screen.blit(silver_txt, silver_txt.get_rect(center=(WIDTH // 2, 98)))
-
-    # Левая колонка: 10 достижений
-    hdr_left = get_font(22, bold=True).render("Достижения (открывают руны и рецепты):", True, COLOR_TEXT)
-    screen.blit(hdr_left, (80, 138))
+    hdr = get_font(22, bold=True).render("Испытания (открывают новые руны и рецепты):", True, COLOR_TEXT)
+    screen.blit(hdr, hdr.get_rect(center=(WIDTH // 2, 108)))
 
     done_set = set(save_data.get("unlocked_achievements", []))
-    y = 180 - scroll
+    box_w = 1240
+    box_x = WIDTH // 2 - box_w // 2
+    y = 148 - scroll
+
     for ach_id, cfg in ACHIEVEMENTS.items():
-        box = pygame.Rect(80, y, 1140, 74)
-        if 145 <= box.bottom and box.top <= HEIGHT - 95:
+        box = pygame.Rect(box_x, y, box_w, 74)
+        if 125 <= box.bottom and box.top <= HEIGHT - 95:
             is_done = ach_id in done_set
             cur = min(cfg["target"], cfg["progress_fn"](save_data, None))
             bg = (34, 58, 44) if is_done else (28, 36, 48)
@@ -1216,41 +1205,19 @@ def draw_achievements_screen(screen, save_data, scroll=0):
                 f"{status_mark}{cfg['name']} — {cfg['desc']}",
                 True, (170, 255, 185) if is_done else COLOR_TEXT,
             )
-            screen.blit(t_name, (box.x + 16, box.y + 10))
+            screen.blit(t_name, (box.x + 18, box.y + 10))
 
             t_rew = get_font(15).render(
                 f"Награда: {cfg['reward_text']}   |   Прогресс: {cur} / {cfg['target']}",
                 True, (235, 205, 130) if is_done else COLOR_TEXT_DIM,
             )
-            screen.blit(t_rew, (box.x + 16, box.y + 42))
+            screen.blit(t_rew, (box.x + 18, box.y + 42))
         y += 82
 
-    # Правая колонка: монстры за серебро
-    hdr_right = get_font(22, bold=True).render("Новые монстры (за серебро):", True, COLOR_TEXT)
-    screen.blit(hdr_right, (WIDTH - 620, 138))
-
     mx, my = pygame.mouse.get_pos()
-    hovered = -1
-    back_btn, monster_rects = get_achievements_ui_rects()
+    back_btn, _ = get_achievements_ui_rects()
+    hovered = 99 if back_btn.collidepoint((mx, my)) else -1
 
-    for idx, (mkey, rect) in enumerate(monster_rects):
-        cfg = UNLOCKABLE_MONSTERS[mkey]
-        mname = ENEMY_TYPES.get(mkey, {}).get("name", mkey)
-        unlocked = is_monster_unlocked(save_data, mkey)
-        can_buy = (not unlocked) and save_data.get("silver", 0) >= cfg["price"]
-        if rect.collidepoint((mx, my)) and can_buy:
-            hovered = idx
-
-        bg = (34, 58, 44) if unlocked else ((55, 72, 65) if hovered == idx else (30, 38, 50))
-        pygame.draw.rect(screen, bg, rect, border_radius=8)
-        pygame.draw.rect(screen, (120, 230, 140) if unlocked else COLOR_BTN_BORDER, rect, 2, border_radius=8)
-
-        lbl = f"{mname} — ОТКРЫТО" if unlocked else f"{mname} — Открыть за {cfg['price']} серебра"
-        screen.blit(get_font(19, bold=True).render(lbl, True, (180, 255, 190) if unlocked else COLOR_HIGHLIGHT), (rect.x + 16, rect.y + 14))
-        screen.blit(get_font(15).render(cfg["hint"], True, COLOR_TEXT_DIM), (rect.x + 16, rect.y + 52))
-
-    if back_btn.collidepoint((mx, my)):
-        hovered = 99
     pygame.draw.rect(screen, COLOR_BTN_HOVER if hovered == 99 else COLOR_BTN_BG, back_btn, border_radius=8)
     pygame.draw.rect(screen, COLOR_HIGHLIGHT if hovered == 99 else COLOR_BTN_BORDER, back_btn, 2, border_radius=8)
     btxt = get_font(20, bold=True).render("Назад в меню", True, COLOR_BTN_TEXT)
