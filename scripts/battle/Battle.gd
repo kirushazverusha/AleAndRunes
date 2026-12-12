@@ -7,6 +7,7 @@ const FLOATING_TEXT_SCENE := preload("res://scenes/entities/FloatingText.tscn")
 const VersusOverlay := preload("res://scripts/ui/VersusOverlay.gd")
 const BattleAtmosphere := preload("res://scripts/ui/BattleAtmosphere.gd")
 const DamageStatsPanel := preload("res://scripts/ui/DamageStatsPanel.gd")
+const ImpactBurst := preload("res://scripts/ui/ImpactBurst.gd")
 
 
 const FIELD_POS := Vector2(148.0, 58.0)
@@ -61,6 +62,9 @@ var _opponent_snapshot: Dictionary = {}
 var _opponent_view: OpponentField
 var _pending_cards: Array = []
 var _atmosphere: BattleAtmosphere
+var _tavern_damage_sprite: Sprite2D
+var _tavern_damage_atlas: Texture2D
+var _tavern_damage_frame: int = -1
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
@@ -219,6 +223,51 @@ func _draw_grid_markers() -> void:
 		_add_cell_marker(GameData.CHECKPOINTS[i], Color(0.25, 0.65, 0.7, 0.45), str(i + 1))
 
 	_update_path_preview()
+	_setup_tavern_damage_visual()
+	_update_tavern_damage_visual(MatchState.tavern_hp, MatchState.max_tavern_hp)
+
+func _setup_tavern_damage_visual() -> void:
+	var path := "res://assets/images/tavern-damage.png"
+	if not ResourceLoader.exists(path):
+		return
+	_tavern_damage_sprite = Sprite2D.new()
+	_tavern_damage_sprite.name = "TavernDamageOverlay"
+	_tavern_damage_atlas = load(path)
+	_tavern_damage_sprite.texture = _tavern_damage_atlas
+	_tavern_damage_sprite.position = Vector2(GameData.TAVERN_CELL.x * CELL + CELL * 0.5, GameData.TAVERN_CELL.y * CELL + CELL * 0.5)
+	_tavern_damage_sprite.z_index = -3
+	_tavern_damage_sprite.visible = false
+	field_container.add_child(_tavern_damage_sprite)
+	_update_tavern_damage_region(0)
+
+func _update_tavern_damage_region(frame: int) -> void:
+	if not is_instance_valid(_tavern_damage_sprite) or _tavern_damage_atlas == null:
+		return
+	var tex_size := _tavern_damage_atlas.get_size()
+	var atlas := AtlasTexture.new()
+	atlas.atlas = _tavern_damage_atlas
+	atlas.region = Rect2(float(frame % 2) * tex_size.x * 0.5, float(frame / 2) * tex_size.y * 0.5, tex_size.x * 0.5, tex_size.y * 0.5)
+	_tavern_damage_sprite.texture = atlas
+	var side := maxf(1.0, maxf(atlas.region.size.x, atlas.region.size.y))
+	_tavern_damage_sprite.scale = Vector2(float(CELL) * 1.15 / side, float(CELL) * 1.15 / side)
+
+func _update_tavern_damage_visual(new_hp: int, max_hp: int) -> void:
+	if not is_instance_valid(_tavern_damage_sprite) or max_hp <= 0:
+		return
+	var ratio := clampf(float(new_hp) / float(max_hp), 0.0, 1.0)
+	var frame := 0
+	if ratio <= 0.001:
+		frame = 3
+	elif ratio <= 0.25:
+		frame = 2
+	elif ratio <= 0.50:
+		frame = 1
+	elif ratio <= 0.75:
+		frame = 0
+	_tavern_damage_sprite.visible = ratio < 0.999
+	if frame != _tavern_damage_frame:
+		_tavern_damage_frame = frame
+		_update_tavern_damage_region(frame)
 
 func _add_landmark_visual(cell: Vector2i, tex_name: String, fallback_col: Color, title: String) -> void:
 	var path := "res://assets/images/" + tex_name
@@ -627,6 +676,10 @@ func _on_lightning(points: PackedVector2Array, col: Color) -> void:
 
 
 func _on_projectile_hit(enemy: Enemy, dealt: float, src_type: String, src_key: String) -> void:
+	var burst := ImpactBurst.new()
+	fx_layer.add_child(burst)
+	var impact_col: Color = GameData.RUNES_CONFIG.get(src_key, {}).get("color", GameData.RECIPES.get(src_key, {}).get("color", Color("#ffe678")))
+	burst.setup(fx_layer.to_local(enemy.global_position), impact_col, src_key == "Уруз")
 	_record_damage(dealt, src_type, src_key, enemy.global_position)
 
 func _on_aura_damage(_enemy: Enemy, dealt: float, src_type: String, src_key: String) -> void:
@@ -976,6 +1029,7 @@ func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vect
 
 func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:
 	tavern_hp_label.text = "Таверна: %d / %d HP" % [new_hp, max_hp]
+	_update_tavern_damage_visual(new_hp, max_hp)
 	if NetworkManager.is_mp:
 		NetworkManager.send_state_sync({"tavern_hp": new_hp})
 
