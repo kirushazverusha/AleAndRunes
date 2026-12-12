@@ -57,6 +57,7 @@ from game.media.discord_rpc import DiscordRPC
 
 from ui import ui, menu_screens
 from ui.field_renderer import draw_field
+from ui.boss_fx import draw_boss_bars
 
 
 # ============================================================
@@ -365,6 +366,8 @@ def update_logic(gs=None):
             if state.spawn_mark_duration > 0:
                 enemy.apply_mark(state.spawn_mark_duration, state.spawn_mark_factor)
             state.enemies.append(enemy)
+            if etype in BOSS_TYPES:
+                state.boss_intro = (etype, pygame.time.get_ticks())
             state.enemies_to_spawn -= 1
             state.spawn_timer = state.spawn_interval
 
@@ -466,6 +469,7 @@ def update_logic(gs=None):
                 source_cell=(gx, gy), combat_stats=combat_stats,
             )
             new_proj.visual_level = data.get("level", 1)
+            new_proj.patron_god = state.patron_god
             new_proj.extra_crit_chance = (
                 god_cfg.get("global_crit_bonus", 0.0) + w_cfg.get("global_crit_bonus", 0.0)
             )
@@ -533,7 +537,13 @@ def update_logic(gs=None):
 
             w_cfg = WEATHER_EVENTS.get(state.active_weather, {})
             if state.tavern_regen > 0 and not w_cfg.get("disable_regen", False):
+                before_heal = state.tavern_hp
                 state.tavern_hp = min(state.max_tavern_hp, state.tavern_hp + state.tavern_regen)
+                if state.patron_god == "freya" and state.tavern_hp > before_heal:
+                    state.lightning_effects.append({
+                        "kind": "patron_impact", "patron": "freya",
+                        "amount": state.tavern_hp - before_heal, "timer": 78, "max_timer": 78,
+                    })
 
             state.active_weather = None
             state.reroll_used = False
@@ -728,10 +738,11 @@ while running:
 
     # --- Отрисовка кадра ---
     screen.fill(COLOR_BG)
+    viewed_state = state
     if (state.mp_enabled and state.mp_mode == "versus"
             and state.wave_in_progress and state.mp_view_enemy_field):
         if state.mp_role == "host" and state.p2_state is not None:
-            draw_field(screen, state.p2_state)
+            viewed_state = state.p2_state
         elif state.mp_role == "client" and state.enemy_field_view is not None:
             enemy_proxy = make_initial_state()
             enemy_proxy.placed_runes = state.enemy_field_view["placed_runes"]
@@ -739,9 +750,11 @@ while running:
             enemy_proxy.projectiles = state.enemy_field_view["projectiles"]
             enemy_proxy.tavern_hp = state.enemy_field_view["tavern_hp"]
             enemy_proxy.max_tavern_hp = state.enemy_field_view["max_tavern_hp"]
-            draw_field(screen, enemy_proxy)
-        else:
-            draw_field(screen, state)
+            enemy_proxy.boss_intro = state.enemy_field_view.get("boss_intro")
+            enemy_proxy.remote_patron = state.enemy_field_view["patron"]
+            enemy_proxy.lightning_effects = state.enemy_field_view["patron_effects"]
+            viewed_state = enemy_proxy
+        draw_field(screen, viewed_state)
         banner = get_font(22, bold=True).render("ПОЛЕ СОПЕРНИКА (TAB — вернуться к своему)", True, (255, 190, 100))
         screen.blit(banner, banner.get_rect(center=(WIDTH // 2, 74)))
     else:
@@ -756,7 +769,8 @@ while running:
             hdata = state.placed_runes.get((gxh, gyh))
             if hdata:
                 effective = get_effective_tower_stats(state, hdata) if hdata["type"] != "wall" else None
-                ui.draw_range_preview(screen, (gxh, gyh), hdata, state.rune_stats, effective)
+                ui.draw_range_preview(screen, (gxh, gyh), hdata, state.rune_stats, effective,
+                                      state.remote_patron or state.patron_god)
                 ui.draw_tower_tooltip(screen, hdata, state.rune_stats, mxh, myh, effective)
 
     if state.debug_open:
@@ -805,6 +819,7 @@ while running:
         ),
     }
     state.hovered_hud_button = ui.draw_hud_top(screen, hud_state)
+    draw_boss_bars(screen, viewed_state.enemies)
     if state.active_weather:
         ui.draw_weather_banner(screen, WEATHER_EVENTS.get(state.active_weather))
     ui.draw_messages(screen, state.wave_message, state.wave_message_timer,

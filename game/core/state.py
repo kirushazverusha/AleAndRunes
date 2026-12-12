@@ -39,6 +39,8 @@ class GameState:
     splash_effects: list = field(default_factory=list)
     floating_texts: list = field(default_factory=list)
     lightning_effects: list = field(default_factory=list)
+    tower_effects: dict = field(default_factory=dict)
+    boss_intro: tuple | None = None
 
     # Статистика
     total_damage: float = 0.0
@@ -65,6 +67,7 @@ class GameState:
     game_mode: str = MODE_PREPARE
     difficulty: str = "normal"
     patron_god: str = "none"
+    remote_patron: str | None = None  # Тема поля хоста, без изменения местного выбора.
     active_weather: Any = None
     weather_effect_timer: float = 0.0
     reroll_used: bool = False

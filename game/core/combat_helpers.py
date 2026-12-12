@@ -159,6 +159,7 @@ def process_weather_tick(state, gs):
                     FloatingText(target.x, target.y - 24, f"⚡{int(dealt)}", (255, 235, 110))
                 )
                 state.lightning_effects.append({
+                    "kind": "storm",
                     "points": [(target.x - 18, FIELD_Y), (target.x + 10, target.y - 60), (target.x, target.y)],
                     "timer": 14,
                     "color": (255, 235, 120),

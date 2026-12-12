@@ -164,6 +164,7 @@ def _hit_chain_lightning(ctx):
 
     if lightning_list is not None and len(points) >= 2:
         lightning_list.append({
+            "kind": "mjoelnir" if proj.source_key == "mjoelnir" else "chain",
             "points": points,
             "timer": 10,
             "color": getattr(proj, "color", (255, 230, 120)),

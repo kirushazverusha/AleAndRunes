@@ -23,6 +23,7 @@ from game.towers.towers_setup import (
     RECIPES, SCHOOL_LABELS, MODE_LABELS, get_effect_description,
 )
 from game.media.sprites_loader import get_enemy_sprite, get_tower_sprite
+from ui.patron_fx import SIGNS, emblem
 _prepare_bg_cache = None
 _prepare_stars = None
 
@@ -132,6 +133,9 @@ def draw_prepare_screen(screen, silver, difficulty="normal", best_endless=0, pat
             god_cfg = PATRON_GODS.get(patron_god, {})
             label = f"Бог: {god_cfg.get('name', 'Без покровителя')}"
             text_col = god_cfg.get("color", COLOR_HIGHLIGHT)
+            if patron_god in SIGNS:
+                seal = emblem(patron_god, 42)
+                screen.blit(seal, seal.get_rect(center=(rect.left+30, rect.centery)))
 
         btn_font = font_big if font_big.size(label)[0] <= rect.w - 24 else get_font(19, bold=True)
         txt_shadow = btn_font.render(label, True, (0, 0, 0))
@@ -146,7 +150,7 @@ def draw_prepare_screen(screen, silver, difficulty="normal", best_endless=0, pat
 
     god_cfg = PATRON_GODS.get(patron_god, {})
     if patron_god != "none" and god_cfg:
-        god_line = f"{god_cfg['name']}:  +{god_cfg['bonus_text']}   |   -{god_cfg['malus_text']}"
+        god_line = f"{god_cfg['name']}   •   {god_cfg['bonus_text']}   |   {god_cfg['malus_text']}"
         gsurf = get_font(15, bold=True).render(god_line, True, god_cfg.get("color", COLOR_HIGHLIGHT))
         screen.blit(gsurf, gsurf.get_rect(center=(WIDTH // 2, HEIGHT - 42)))
 

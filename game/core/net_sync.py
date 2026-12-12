@@ -11,7 +11,9 @@ from game.towers.runes import (
     get_recipe_cells, get_merge_cells, reroll_hand_rune,
 )
 from game.waves.wave_manager import is_path_valid, create_recipe_tower, merge_rune_towers
+from game.waves.waves_setup import BOSS_TYPES
 from game.progression.cards_logic import pick_card
+from ui.tower_fx import start_tower_effect, sync_tower_effects
 
 
 class RemoteEnemy:
@@ -61,6 +63,31 @@ class RemoteProjectile:
         Projectile.draw(self, surface, draw_circle_func)
 
 
+def _patron_view(state):
+    """Не передаём историю частиц, только текущую фазу видимых эффектов."""
+    if state.patron_god == "none":
+        return {}
+    events = []
+    for event in reversed(state.lightning_effects):
+        if event.get("kind") == "patron_impact":
+            events.append([round(event["timer"], 2), round(event.get("x", 0)),
+                           round(event.get("y", 0)), event.get("amount", 0)])
+            if len(events) == 16:
+                break
+    return {"patron_view": [state.patron_god, events]}
+
+
+def _read_patron_view(snapshot):
+    key, events = snapshot.get("patron_view", ["none", []])
+    if key not in ("odin", "thor", "freya", "loki"):
+        return "none", []
+    return key, [
+        {"kind": "patron_impact", "patron": key, "timer": timer,
+         "max_timer": 78 if key == "freya" else 18, "x": x, "y": y, "amount": amount}
+        for timer, x, y, amount in reversed(events)
+    ]
+
+
 def build_coop_snapshot(state):
     """Формирует компактный снимок состояния игры на стороне Хоста для отправки Клиенту."""
     runes_serialized = {
@@ -102,6 +129,7 @@ def build_coop_snapshot(state):
     ]
     return {
         "type": "snapshot",
+        **_patron_view(state),
         "game_mode": state.game_mode,
         "wave_number": state.wave_number,
         "wave_in_progress": state.wave_in_progress,
@@ -134,9 +162,33 @@ def build_coop_snapshot(state):
     }
 
 
+def _sync_boss_intro(previous_enemies, enemies, intro):
+    """Infer local boss introductions from live counts, without protocol fields.
+
+    If several types appear together, the first type in the new snapshot wins.
+    Equal counts cannot identify a replacement boss without network identities.
+    """
+    previous_counts = {}
+    counts = {}
+    for group, result in ((previous_enemies, previous_counts), (enemies, counts)):
+        for enemy in group:
+            if enemy.type_key in BOSS_TYPES and enemy.alive and enemy.hp > 0:
+                result[enemy.type_key] = result.get(enemy.type_key, 0) + 1
+    for type_key, count in counts.items():
+        if count > previous_counts.get(type_key, 0):
+            return (type_key, pygame.time.get_ticks())
+    if intro is not None and intro[0] in counts:
+        return intro
+    return None
+
+
 def apply_coop_snapshot(state, snap, sound=None):
     """Применяет снимок от Хоста к состоянию Клиента."""
     state.game_mode = snap["game_mode"]
+    state.remote_patron, effects = _read_patron_view(snap)
+    state.lightning_effects = [
+        e for e in state.lightning_effects if e.get("kind") != "patron_impact"
+    ] + effects
     state.wave_number = snap["wave_number"]
     state.wave_in_progress = snap["wave_in_progress"]
     state.enemies_to_spawn = snap["enemies_to_spawn"]
@@ -154,9 +206,13 @@ def apply_coop_snapshot(state, snap, sound=None):
     for k, v in snap["placed_runes"].items():
         gx_s, gy_s = k.split(",")
         new_runes[(int(gx_s), int(gy_s))] = v
+    old_runes = state.placed_runes
     state.placed_runes = new_runes
+    sync_tower_effects(state, old_runes)
 
-    state.enemies = [RemoteEnemy(e) for e in snap["enemies"]]
+    enemies = [RemoteEnemy(e) for e in snap["enemies"]]
+    state.boss_intro = _sync_boss_intro(state.enemies, enemies, getattr(state, "boss_intro", None))
+    state.enemies = enemies
     state.projectiles = [RemoteProjectile(p) for p in snap["projectiles"]]
 
     state.hand_runes = snap["p2_hand"]
@@ -207,6 +263,7 @@ def process_client_command(state, cmd, app):
                 rune = state.p2_hand_runes.pop(idx)
                 state.placed_runes[(gx, gy)] = {"type": "tower", "rune": rune["type"], "level": rune["level"], "owner": 2}
                 state.tower_cooldowns[(gx, gy)] = 0
+                start_tower_effect(state, (gx, gy))
                 state.p2_tower_placed = True
 
     elif action == "reroll_hand":
@@ -220,6 +277,7 @@ def process_client_command(state, cmd, app):
         cell = tuple(cmd["cell"])
         merge_cells = get_merge_cells(state.placed_runes, cell)
         if merge_cells and merge_rune_towers(merge_cells, state.placed_runes, state.tower_cooldowns):
+            start_tower_effect(state, cell, merge_cells)
             sound.play("coin", pygame.time.get_ticks())
 
     elif action == "craft_recipe":
@@ -230,6 +288,7 @@ def process_client_command(state, cmd, app):
             cells = get_recipe_cells(rkey, state.placed_runes, selected_cell=cell)
             if cells:
                 create_recipe_tower(rkey, cells, state.placed_runes, state.tower_cooldowns, selected_cell=cell)
+                start_tower_effect(state, cell, cells)
 
     elif action == "delete_obj":
         cell = tuple(cmd["cell"])
@@ -291,6 +350,7 @@ def get_versus_wave_budget(wave_num):
 def _serialize_field_view(st):
     """Упаковывает поле, врагов и таверну конкретного игрока (для показа сопернику во время волны)."""
     return {
+        **_patron_view(st),
         "tavern_hp": st.tavern_hp,
         "max_tavern_hp": st.max_tavern_hp,
         "placed_runes": {f"{gx},{gy}": data for (gx, gy), data in st.placed_runes.items()},
@@ -357,16 +417,23 @@ def apply_versus_snapshot(state, snap, sound=None):
         state.unlocked_recipes = set(snap["p2_unlocked_recipes"])
     if state.wave_in_progress and snap.get("enemy_view"):
         ev = snap["enemy_view"]
+        previous_view = state.enemy_field_view or {}
+        enemies = [RemoteEnemy(e) for e in ev["enemies"]]
+        boss_intro = _sync_boss_intro(previous_view.get("enemies", ()), enemies,
+                                      previous_view.get("boss_intro"))
         runes = {}
         for k, v in ev["placed_runes"].items():
             gx_s, gy_s = k.split(",")
             runes[(int(gx_s), int(gy_s))] = v
+        patron, effects = _read_patron_view(ev)
         state.enemy_field_view = {
+            "patron": patron, "patron_effects": effects,
             "tavern_hp": ev["tavern_hp"],
             "max_tavern_hp": ev["max_tavern_hp"],
             "placed_runes": runes,
-            "enemies": [RemoteEnemy(e) for e in ev["enemies"]],
+            "enemies": enemies,
             "projectiles": [RemoteProjectile(p) for p in ev["projectiles"]],
+            "boss_intro": boss_intro,
         }
     else:
         state.enemy_field_view = None
@@ -424,6 +491,7 @@ def process_versus_client_command(p1_state, cmd, app):
                 rune = p2_state.hand_runes.pop(idx)
                 p2_state.placed_runes[(gx, gy)] = {"type": "tower", "rune": rune["type"], "level": rune["level"]}
                 p2_state.tower_cooldowns[(gx, gy)] = 0
+                start_tower_effect(p2_state, (gx, gy))
                 p2_state.tower_placed = True
 
     elif action == "reroll_hand":
@@ -437,6 +505,7 @@ def process_versus_client_command(p1_state, cmd, app):
         cell = tuple(cmd["cell"])
         merge_cells = get_merge_cells(p2_state.placed_runes, cell)
         if merge_cells and merge_rune_towers(merge_cells, p2_state.placed_runes, p2_state.tower_cooldowns):
+            start_tower_effect(p2_state, cell, merge_cells)
             sound.play("coin", pygame.time.get_ticks())
 
     elif action == "craft_recipe":
@@ -446,6 +515,7 @@ def process_versus_client_command(p1_state, cmd, app):
             cells = get_recipe_cells(rkey, p2_state.placed_runes, selected_cell=cell)
             if cells:
                 create_recipe_tower(rkey, cells, p2_state.placed_runes, p2_state.tower_cooldowns, selected_cell=cell)
+                start_tower_effect(p2_state, cell, cells)
 
     elif action == "delete_obj":
         cell = tuple(cmd["cell"])

@@ -3,8 +3,10 @@
 # ============================================================
 
 import math
+from functools import lru_cache
 import random
 import pygame
+from ui.patron_fx import draw_odin_range
 
 from game.core.config import (
     WIDTH, HEIGHT,
@@ -330,12 +332,35 @@ def draw_debug_dropdown(screen, state):
         txt = font_small.render(item["text"], True, COLOR_BTN_TEXT)
         screen.blit(txt, txt.get_rect(midleft=(r.x + 12, r.centery)))
 
+_BRONZE = (152, 121, 78)
+_IVORY = (239, 228, 202)
+_RIME = (132, 221, 214)
+
+
+@lru_cache(maxsize=32)
+def _iron_plate(size, active=False, hover=False):
+    """Матовая сталь со скошенными углами и бронзовой фаской."""
+    w, h = size
+    plate = pygame.Surface(size, pygame.SRCALPHA)
+    edge = _RIME if active else (_BRONZE if hover else (78, 93, 99))
+    if active:
+        top = (54, 99, 102) if hover else (41, 79, 84)
+    else:
+        top = (52, 65, 72) if hover else (36, 49, 58)
+    for y in range(h):
+        inset = max(0, 5 - min(y, h-1-y))
+        shade = tuple(channel - 15 * y // h for channel in top)
+        pygame.draw.line(plate, shade, (inset, y), (w-1-inset, y))
+    pygame.draw.polygon(plate, edge, [(5, 0), (w-6, 0), (w-1, 5), (w-1, h-6),
+                                     (w-6, h-1), (5, h-1), (0, h-6), (0, 5)], 1)
+    pygame.draw.line(plate, (5, 12, 18), (6, h-2), (w-7, h-2))
+    return plate
+
+
 def draw_hud_top(screen, game_state):
-    """Верхний HUD."""
-    pygame.draw.rect(screen, COLOR_HUD_BG, (0, 0, WIDTH, HUD_TOP))
-    pygame.draw.line(screen, (48, 57, 69), (0, 0), (WIDTH, 0))
-    pygame.draw.line(screen, (16, 21, 29), (0, HUD_TOP - 3), (WIDTH, HUD_TOP - 3), 2)
-    pygame.draw.line(screen, COLOR_BTN_BORDER, (0, HUD_TOP - 1), (WIDTH, HUD_TOP - 1))
+    """Верхняя панель с номером волны по центру поля."""
+    pygame.draw.rect(screen, (14, 23, 31), (0, 0, WIDTH, HUD_TOP))
+    pygame.draw.line(screen, _BRONZE, (0, HUD_TOP-1), (WIDTH, HUD_TOP-1))
 
     mx, my = pygame.mouse.get_pos()
     hovered = -1
@@ -346,29 +371,14 @@ def draw_hud_top(screen, game_state):
         if is_hover:
             hovered = i
 
-        shadow = rect.move(0, 2)
-        pygame.draw.rect(screen, (13, 17, 24), shadow, border_radius=5)
-
-        if btn["action"] == "start":
-            if game_state.get("can_start", False):
-                color = COLOR_BTN_START_HOVER if is_hover else COLOR_BTN_START
-                text_color = (20, 40, 20)
-            else:
-                color = COLOR_BTN_DISABLED
-                text_color = (120, 120, 130)
-            pygame.draw.rect(screen, color, rect, border_radius=5)
-            pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=5)
-            pygame.draw.line(screen, (145, 153, 135), (rect.left + 5, rect.top + 2), (rect.right - 5, rect.top + 2))
-            txt = font_btn.render("Старт", True, text_color)
+        if btn["action"] == "start" and game_state.get("can_start", False):
+            pygame.draw.rect(screen, (248, 216, 145) if is_hover else (217, 174, 105),
+                             rect, border_radius=4)
+            pygame.draw.line(screen, (255, 236, 178), (rect.left+4, rect.top), (rect.right-5, rect.top))
+            txt = font_btn.render(btn["text"], True, (32, 24, 16))
             screen.blit(txt, txt.get_rect(center=rect.center))
             continue
-
-        if is_hover:
-            pygame.draw.rect(screen, COLOR_BTN_HOVER, rect, border_radius=5)
-        else:
-            pygame.draw.rect(screen, COLOR_BTN_BG, rect, border_radius=5)
-        pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=5)
-        pygame.draw.line(screen, (94, 103, 113), (rect.left + 5, rect.top + 2), (rect.right - 5, rect.top + 2))
+        screen.blit(_iron_plate(rect.size, hover=is_hover), rect)
 
         if btn["action"] == "settings":
             center = rect.center
@@ -386,14 +396,18 @@ def draw_hud_top(screen, game_state):
             txt_str = f"x{game_state.get('game_speed', 1):.0f}"
         else:
             txt_str = btn["text"]
-        txt = font_btn.render(txt_str, True, COLOR_BTN_TEXT)
+        txt = font_btn.render(txt_str, True, COLOR_TEXT_DIM if btn["action"] == "start" else _IVORY)
         screen.blit(txt, txt.get_rect(center=rect.center))
-    max_w_str = "∞" if game_state.get("endless", False) else str(game_state.get("max_waves", 10))
-    wave_text = font_big.render(
-        f"Волна: {game_state.get('wave_number', 0)} / {max_w_str}",
-        True, COLOR_TEXT
-    )
-    screen.blit(wave_text, wave_text.get_rect(center=(FIELD_AREA_W // 2, HUD_TOP // 2)))
+    limit = "∞" if game_state.get("endless", False) else str(game_state.get("max_waves", 10))
+    wave = font_big.render(f"Волна  {game_state.get('wave_number', 0)} / {limit}", True, _IVORY)
+    center = FIELD_X + FIELD_W // 2, HUD_TOP // 2
+    screen.blit(wave, wave.get_rect(center=center))
+    for sign in (-1, 1):
+        x = center[0] + sign * (wave.get_width() // 2 + 20)
+        y = center[1]
+        pygame.draw.line(screen, _BRONZE, (x, y), (x + sign * 88, y))
+        pygame.draw.polygon(screen, _BRONZE, [(x-5,y), (x,y-5), (x+5,y), (x,y+5)])
+        pygame.draw.circle(screen, _RIME, (x, y), 2)
     return hovered
 
 
@@ -405,9 +419,7 @@ def draw_stats_panel(screen, sources, total_damage):
     panel_x = STATS_X
     panel_y = STATS_Y
 
-    pygame.draw.rect(screen, COLOR_STATS_BG, (panel_x, panel_y, STATS_W, STATS_H))
-    pygame.draw.line(screen, COLOR_BTN_BORDER,
-                     (panel_x, panel_y), (panel_x, panel_y + STATS_H))
+    screen.blit(_iron_plate((STATS_W, STATS_H)), (panel_x, panel_y))
 
     title = font_big.render("Статистика урона", True, COLOR_TEXT)
     screen.blit(title, title.get_rect(center=(panel_x + STATS_W // 2, panel_y + 20)))
@@ -415,22 +427,26 @@ def draw_stats_panel(screen, sources, total_damage):
                      (panel_x + 10, panel_y + 40),
                      (panel_x + STATS_W - 10, panel_y + 40))
 
-    max_dmg = max((s[1] for s in sources), default=1)
+    max_dmg = max(1, max((s[1] for s in sources), default=0))
     y = panel_y + 55
-    row_h = 40
+    row_h = 50
     for name, dmg, color in sources[:8]:
-        screen.blit(font_small.render(name, True, color), (panel_x + 15, y))
         dmg_txt = f"{int(dmg):,}".replace(",", " ")
-        dsurf = font_small.render(dmg_txt, True, COLOR_TEXT)
+        dsurf = font_mid.render(dmg_txt, True, _IVORY)
+        available = STATS_W - 40 - dsurf.get_width()
+        label_font = font_mid if font_mid.size(name)[0] <= available else font_small
+        if label_font.size(name)[0] > available:
+            while name and label_font.size(name + "…")[0] > available:
+                name = name[:-1]
+            name += "…"
+        screen.blit(label_font.render(name, True, _IVORY), (panel_x + 15, y))
         screen.blit(dsurf, dsurf.get_rect(topright=(panel_x + STATS_W - 15, y)))
-
-        bar_x = panel_x + 15
-        bar_y = y + 18
-        bar_w = STATS_W - 30
-        bar_h = 10
-        pygame.draw.rect(screen, (50, 50, 65), (bar_x, bar_y, bar_w, bar_h), border_radius=3)
-        ratio = dmg / max_dmg
-        pygame.draw.rect(screen, color, (bar_x, bar_y, int(bar_w * ratio), bar_h), border_radius=3)
+        bar = pygame.Rect(panel_x + 15, y + 24, STATS_W - 30, 7)
+        pygame.draw.rect(screen, (10, 17, 24), bar)
+        bar.width = int(bar.width * dmg / max_dmg)
+        if bar.width > 0:
+            pygame.draw.rect(screen, color, bar)
+            pygame.draw.line(screen, _IVORY, (bar.right-1, bar.top), (bar.right-1, bar.bottom-1))
         y += row_h
 
     # Общий урон — в самом низу панели
@@ -484,10 +500,12 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
         slot = get_hand_rect(i, total)
         color = RUNE_COLORS[rune["type"]]
 
-        pygame.draw.rect(screen, COLOR_CARD_HOVER if i == selected_index else COLOR_CARD_BG,
-                         slot, border_radius=8)
-        pygame.draw.rect(screen, COLOR_HIGHLIGHT if i == selected_index else COLOR_BTN_BORDER,
-                         slot, 2, border_radius=8)
+        selected = i == selected_index
+        screen.blit(_iron_plate(slot.size, selected, slot.collidepoint(pygame.mouse.get_pos())), slot)
+        if selected:
+            pygame.draw.polygon(screen, _RIME, [(slot.left+5, slot.centery-6),
+                                                (slot.left+11, slot.centery),
+                                                (slot.left+5, slot.centery+6)])
 
         spr = get_tower_sprite(rune["type"], (icon_sz, icon_sz), rune["level"])
         icon_cy = slot.y + (slot_h - 18) // 2 + 2
@@ -506,15 +524,13 @@ def draw_hand(screen, hand_runes, selected_index, walls_placed, MAX_WALLS,
     can_reroll = (not reroll_used) and (0 <= selected_index < len(hand_runes))
     mx, my = pygame.mouse.get_pos()
     rhover = can_reroll and rrect.collidepoint((mx, my))
-    rbg = COLOR_BTN_HOVER if rhover else (COLOR_BTN_BG if can_reroll else COLOR_BTN_DISABLED)
-    pygame.draw.rect(screen, rbg, rrect, border_radius=6)
-    pygame.draw.rect(screen, COLOR_HIGHLIGHT if can_reroll else (70, 75, 80), rrect, 1, border_radius=6)
+    screen.blit(_iron_plate(rrect.size, can_reroll, rhover), rrect)
     r_label = "Перековано" if reroll_used else "Перековать"
     r_surf = font_small.render(r_label, True, COLOR_TEXT if can_reroll else COLOR_TEXT_DIM)
     screen.blit(r_surf, r_surf.get_rect(center=rrect.center))
 
     # Статус башен и стен — в самом низу панели
-    status_y = HAND_Y + HAND_H - 96
+    status_y = HAND_Y + HAND_H - 84
     tower_status = "1/1" if tower_placed else "0/1"
     tower_label = "До старта:" if wave_number == 0 else "За волну:"
     screen.blit(font_small.render(f"{tower_label} {tower_status}", True, COLOR_TEXT),
@@ -987,10 +1003,21 @@ def get_end_buttons():
         {"rect": pygame.Rect(start_x + btn_w + gap, start_y, btn_w, btn_h), "text": "Выход", "action": "quit"},
     ]
 
-def draw_end_screen(screen, win, wave_number, max_waves, tavern_hp, max_tavern_hp,
-                    sources, total_damage):
+@lru_cache(maxsize=2)
+def _end_overlay(show_ruins):
     overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     overlay.fill((0, 0, 0, 220))
+    if show_ruins:
+        center = FIELD_X + round(.88 * FIELD_W), FIELD_Y + round(.81 * FIELD_H)
+        for r in range(300, 0, -3):
+            alpha = 220 - round(185 * (1 - (r / 300)**2)**2)
+            pygame.draw.circle(overlay, (0, 0, 0, alpha), center, r)
+    return overlay
+
+
+def draw_end_screen(screen, win, wave_number, max_waves, tavern_hp, max_tavern_hp,
+                    sources, total_damage):
+    overlay = _end_overlay(not win and tavern_hp <= 0)
     screen.blit(overlay, (0, 0))
 
     if win:
@@ -1070,7 +1097,47 @@ def draw_end_screen(screen, win, wave_number, max_waves, tavern_hp, max_tavern_h
 # ============================================================
 #  СЕТКА И ЧЕКПОИНТЫ
 # ============================================================
-def draw_field_background(screen):
+def tavern_stage(hp, maximum):
+    """Повреждения зависят только от текущего здоровья, включая лечение."""
+    return sum(4 * hp <= threshold * max(1, maximum) for threshold in (3, 2, 1, 0))
+
+
+@lru_cache(maxsize=4)
+def _tavern_patch(stage):
+    """Собираем только угол поля под сеткой. Целое здание уже есть на карте."""
+    atlas = get_sprite("tavern-damage.png")
+    clearing = get_sprite("tavern-clearing.png", (FIELD_W, FIELD_H))
+    if atlas is None or clearing is None:
+        return None
+
+    def area(x, y, w, h):
+        return pygame.Rect(round(x * FIELD_W / 1463), round(y * FIELD_H / 1001),
+                           round(w * FIELD_W / 1463), round(h * FIELD_H / 1001))
+
+    bounds = area(1090, 575, 370, 340)
+    patch = pygame.Surface(bounds.size, pygame.SRCALPHA)
+    patch.blit(clearing, (0, 0), bounds)
+    # Мягкий стык двух иллюстраций по периметру поляны.
+    mask = pygame.Surface(bounds.size, pygame.SRCALPHA)
+    mask.fill("white")
+    for i in range(20):
+        pygame.draw.rect(mask, (255, 255, 255, round(255 * i / 20)),
+                         patch.get_rect().inflate(-2*i, -2*i), 1)
+    patch.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    row, col = divmod(stage - 1, 2)
+    side = atlas.get_width() // 2
+    sprite = atlas.subsurface((col * side, row * side, side, side))
+    target = area(1138, 591, 300, 294).move(-bounds.x, -bounds.y)
+    shadow = pygame.Surface(target.size, pygame.SRCALPHA)
+    for i in range(16):
+        pygame.draw.ellipse(shadow, (4, 9, 15, 9 * i),
+                            (i, target.h - 84 + i, target.w - 2*i, 84 - 2*i))
+    patch.blit(shadow, target)
+    patch.blit(pygame.transform.smoothscale(sprite, target.size), target)
+    return patch, bounds.move(FIELD_X, FIELD_Y)
+
+
+def draw_field_background(screen, stage=0):
     """Детализированный фон северного каменного поля."""
     global _field_texture, _field_texture_size, _field_grid, _field_grid_size
     texture_size = (FIELD_W, FIELD_H, CELL, GRID_COLS, GRID_ROWS)
@@ -1080,36 +1147,25 @@ def draw_field_background(screen):
             _field_texture = _build_field_texture()
         _field_texture_size = texture_size
     screen.blit(_field_texture, (FIELD_X, FIELD_Y))
+    if stage:
+        patch = _tavern_patch(stage)
+        if patch:
+            screen.blit(*patch)
 
     # Сетка живёт отдельным слоем, потому что внешний фон может быть заменён.
     if _field_grid is None or _field_grid_size != texture_size:
         _field_grid = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
-        for i in range(GRID_COLS + 1):
-            x = i * CELL
-            pygame.draw.line(_field_grid, (6, 12, 21, 145), (x, 0), (x, FIELD_H), 2)
-            if i < GRID_COLS:
-                pygame.draw.line(_field_grid, (139, 165, 181, 72), (x + 1, 0),
-                                 (x + 1, FIELD_H), 1)
-        for i in range(GRID_ROWS + 1):
-            y = i * CELL
-            pygame.draw.line(_field_grid, (6, 12, 21, 145), (0, y), (FIELD_W, y), 2)
-            if i < GRID_ROWS:
-                pygame.draw.line(_field_grid, (139, 165, 181, 72), (0, y + 1),
-                                 (FIELD_W, y + 1), 1)
+        line = (147, 186, 194, 32)
+        for x in range(CELL, FIELD_W, CELL):
+            pygame.draw.line(_field_grid, line, (x, 0), (x, FIELD_H))
+        for y in range(CELL, FIELD_H, CELL):
+            pygame.draw.line(_field_grid, line, (0, y), (FIELD_W, y))
+            for x in range(CELL, FIELD_W, CELL):
+                pygame.draw.circle(_field_grid, (184, 209, 201, 88), (x, y), 2)
         _field_grid_size = texture_size
     screen.blit(_field_grid, (FIELD_X, FIELD_Y))
 
-    # Живое северное сияние остаётся только атмосферным слоем и не забивает поле.
     t = pygame.time.get_ticks() / 1000.0
-    aurora = pygame.Surface((FIELD_W, 185), pygame.SRCALPHA)
-    for wave, color in enumerate(((92, 181, 151), (87, 142, 205), (143, 91, 183))):
-        points = []
-        for x in range(0, FIELD_W + 10, 10):
-            y = 30 + wave * 28 + int(13 * math.sin(x / 115 + t + wave))
-            points.append((x, y))
-        pygame.draw.lines(aurora, (*color, 32), False, points, 18)
-        pygame.draw.lines(aurora, (*color, 58), False, points, 2)
-    screen.blit(aurora, (FIELD_X, FIELD_Y))
 
     # Факелы слегка мерцают поверх статичного слоя.
     for index, (torch_gx, torch_gy) in enumerate(_field_torches):
@@ -1132,45 +1188,33 @@ def draw_field_background(screen):
 
 
 
-def draw_snow(screen):
-    """Падающий снег на поле."""
-    import random
 
-    # Используем time для анимации
-    t = pygame.time.get_ticks() / 1000.0
 
-    # Фиксированные снежинки (seed)
-    preview_rng = random.Random(123)   # локальный генератор — глобальный не трогаем
-    for _ in range(50):
-        sx = preview_rng.randint(FIELD_X, FIELD_X + FIELD_W)
-        base_y = preview_rng.randint(0, FIELD_H)
-        speed = preview_rng.uniform(20, 60)
-        # Снежинка падает сверху вниз, зацикливается
-        sy = FIELD_Y + int((base_y + t * speed) % FIELD_H)
-        # Размер от 1 до 2
-        size = preview_rng.choice([1, 1, 2])
-        pygame.draw.circle(screen, (200, 200, 220), (sx, sy), size)
+
+@lru_cache(maxsize=16)
+def _waystone(index):
+    """Тёмный камень с бронзовой кромкой и четырьмя светлыми засечками."""
+    marker = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+    c = CELL // 2
+    for radius, color in (
+        (24, (5, 11, 16, 145)), (21, (68, 51, 37)), (20, (193, 159, 99)),
+        (19, (29, 49, 55)), (16, (68, 107, 110)), (15, (13, 30, 38)),
+    ):
+        pygame.draw.circle(marker, color, (c, c), radius)
+    pygame.draw.arc(marker, (249, 218, 156), (c-20, c-20, 40, 40), 0.6, 2.6)
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        x, y = c + 20 * dx, c + 20 * dy
+        for size, color in ((5, (36, 54, 58)), (3, (143, 226, 218))):
+            pygame.draw.polygon(marker, color, [(x, y-size), (x+size, y),
+                                                (x, y+size), (x-size, y)])
+    number = get_font(18, bold=True).render(str(index), True, (255, 238, 199))
+    marker.blit(number, number.get_rect(center=(c, c)))
+    return marker
 
 
 def draw_checkpoints(screen):
-    """Контрольные точки."""
-    font_cp = get_font(18, bold=True)
-    marker = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
-    center = (CELL // 2, CELL // 2)
-    pygame.draw.circle(marker, (12, 35, 44, 150), center, CELL // 3)
-    pygame.draw.circle(marker, (102, 202, 202, 190), center, CELL // 3, 2)
-    pygame.draw.circle(marker, (180, 226, 218, 100), center, CELL // 3 - 4, 1)
-
-    for i, (cx, cy) in enumerate(CHECKPOINTS):
-        if i == 0 or i == len(CHECKPOINTS) - 1:
-            continue
-        px = FIELD_X + cx * CELL
-        py = FIELD_Y + cy * CELL
-        screen.blit(marker, (px, py))
-        center_x = px + CELL // 2
-        center_y = py + CELL // 2
-        num_surf = font_cp.render(str(i), True, (255, 255, 255))
-        screen.blit(num_surf, num_surf.get_rect(center=(center_x, center_y)))
+    for i, (cx, cy) in enumerate(CHECKPOINTS[1:-1], 1):
+        screen.blit(_waystone(i), (FIELD_X + cx * CELL, FIELD_Y + cy * CELL))
 
 def draw_weather_banner(screen, weather_cfg):
     """Показывает плашку активной погоды вверху поля."""
@@ -1257,7 +1301,7 @@ def draw_tower_tooltip(screen, data, level_stats, mx, my, combat_stats=None):
         screen.blit(s, (tx + padding, ty + padding + i * line_h))
 
 
-def draw_range_preview(screen, cell, data, level_stats, combat_stats=None):
+def draw_range_preview(screen, cell, data, level_stats, combat_stats=None, patron="none"):
     """Пульсирующий круг радиуса при наведении на башню."""
     rng = 0
     if data["type"] == "tower":
@@ -1278,6 +1322,9 @@ def draw_range_preview(screen, cell, data, level_stats, combat_stats=None):
                        (radius + 2, radius + 2), radius, 2)
     pygame.draw.circle(overlay, (255, 255, 255, 12),
                        (radius + 2, radius + 2), radius)
+    if patron == "odin":
+        pygame.draw.circle(overlay, (130, 195, 255, 145), (radius+2, radius+2), radius, 2)
+        draw_odin_range(overlay, radius)
     screen.blit(overlay, (cx - radius - 2, cy - radius - 2))
 
 

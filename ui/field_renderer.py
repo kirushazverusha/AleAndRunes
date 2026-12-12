@@ -21,7 +21,13 @@ from game.towers.towers_setup import RUNE_COLORS, RECIPES, RUNE_COMBAT_PROPS
 from game.towers.runes import get_all_recipe_cells, get_recipe_cells, get_all_mergeable_cells
 from game.media.sprites_loader import get_sprite, get_enemy_sprite, get_tower_sprite
 from ui import ui
-from game.core.combat_helpers import get_effective_tower_stats
+from ui import enemy_fx
+from ui.atmosphere import draw_atmosphere
+from ui.boss_fx import draw_boss_intro
+from ui.patron_fx import draw_patron, draw_patron_event
+from ui.tower_fx import draw_tower, draw_transitions
+from game.core.combat_helpers import get_effective_tower_stats, get_aura_bonus
+from game.towers import projectiles
 
 def can_build_recipe(rkey, placed_runes):
     return bool(get_recipe_cells(rkey, placed_runes))
@@ -57,6 +63,96 @@ def _aura_circle_surface(radius_px, fill_rgba, border_rgba, border_width=2):
     return surface
 
 
+@lru_cache(maxsize=12)
+def _frost_rim(radius):
+    """Иней по краю ауры. Центр прозрачен и при наложении нескольких башен."""
+    c = radius + 2
+    layer = pygame.Surface((2*c, 2*c), pygame.SRCALPHA)
+    for width, alpha in ((10, 10), (4, 23), (1, 90)):
+        pygame.draw.circle(layer, (125, 210, 241, alpha), (c, c), radius, width)
+    for i in range(24):
+        angle = math.tau * i / 24
+        dx, dy = math.cos(angle), math.sin(angle)
+        length = 13 if i % 3 == 0 else 6
+        def point(depth, side=0):
+            return (round(c + (radius-depth)*dx - side*dy),
+                    round(c + (radius-depth)*dy + side*dx))
+        pygame.draw.line(layer, (188, 236, 249, 156), point(0), point(length))
+        if length == 13:
+            for side in (-4, 4):
+                pygame.draw.line(layer, (130, 212, 248, 128), point(4), point(9, side))
+    return layer
+
+
+@lru_cache(maxsize=10)
+def _speed_rim(radius):
+    """Разорванное кольцо с парными штрихами ускорения."""
+    c = radius + 4
+    layer = pygame.Surface((2*c, 2*c), pygame.SRCALPHA)
+    bounds = pygame.Rect(4, 4, radius*2, radius*2)
+    for i in range(12):
+        a = i * math.tau / 12
+        pygame.draw.arc(layer, (183, 118, 236, 100), bounds, a + .04, a + .45, 2)
+        if i % 3 == 0:
+            dx, dy = round(math.cos(a)), round(math.sin(a))
+            for offset in (-3, 2):
+                x, y = c + radius*dx - offset*dy, c + radius*dy + offset*dx
+                pygame.draw.lines(layer, (231, 183, 255, 195), False,
+                                  [(x-3*dx, y-3*dy), (x-3*dy, y+3*dx), (x+3*dx, y+3*dy)], 2)
+    return layer
+
+
+@lru_cache(maxsize=64)
+def _rune_burst(style, frame):
+    """Небольшие кадры попаданий, общие для всех целей."""
+    layer = pygame.Surface((64, 64), pygame.SRCALPHA)
+    t = frame / 12
+    alpha = round(245 * (1 - t))
+    for i in range(8):
+        angle = math.tau * i / 8
+        dx, dy = math.cos(angle), math.sin(angle)
+        reach = 6 + (17 + i % 3 * 3) * t
+        if style == "venom":
+            x, y = round(32 + dx * reach), round(32 + dy * reach - 7*t)
+            pygame.draw.circle(layer, (85, 186, 72, alpha), (x, y), 2 + i % 3)
+            pygame.draw.circle(layer, (223, 255, 147, alpha), (x-1, y-1), 1)
+        elif style == "sun":
+            outer = reach + (7 if i % 2 == 0 else 0)
+            pygame.draw.line(layer, (255, 223, 111, alpha),
+                             (32 + dx * (reach-4), 32 + dy * (reach-4)),
+                             (32 + dx * outer, 32 + dy * outer), 2)
+        else:
+            x, y = round(32 + dx * reach), round(32 + dy * reach)
+            pygame.draw.polygon(layer, (239, 156, 88, alpha),
+                                [(x-3, y), (x, y-3), (x+2, y+2)])
+    if style == "stun":
+        pygame.draw.circle(layer, (255, 212, 125, alpha), (32, 32), round(12 + 18*t), 2)
+    return layer
+
+
+def _draw_thunder_chain(screen, event):
+    # Ломаная проходит через точки попадания. Её форма стабильна до затухания.
+    strength = min(1, max(0, event["timer"] / 7))
+    points = event["points"]
+    for (x, y), (tx, ty) in zip(points, points[1:]):
+        dx, dy = tx - x, ty - y
+        length = math.hypot(dx, dy)
+        if length < 1:
+            continue
+        pad = 12
+        left, top = int(min(x, tx)) - pad, int(min(y, ty)) - pad
+        layer = pygame.Surface((int(abs(dx))+2*pad, int(abs(dy))+2*pad), pygame.SRCALPHA)
+        path = []
+        for i, shift in enumerate((0, -0.4, 0.9, -0.75, 0.15, -0.55, 0)):
+            k = shift * min(0.09, 6 / length)
+            path.append((round(x-left + dx*i/6 - dy*k), round(y-top + dy*i/6 + dx*k)))
+        for width, color in ((11, (155, 112, 253, 38)), (5, (245, 180, 62, 115)),
+                             (2, (255, 247, 185, 255))):
+            pygame.draw.lines(layer, color, False, path, width)
+        layer.set_alpha(round(255 * strength))
+        screen.blit(layer, (left, top))
+
+
 @lru_cache(maxsize=16)
 def _ground_shadow(width, height):
     """Кэшированная мягкая контактная тень под объектом."""
@@ -68,21 +164,84 @@ def _ground_shadow(width, height):
     return surface
 
 
-def _draw_landmark_glow(screen, center, color, radius, pulse):
-    """Мягко выделяет вход и таверну поверх фоновой карты."""
-    size = radius * 2 + 20
+@lru_cache(maxsize=16)
+def _landmark_light(color, radius):
+    size = radius * 2 + 1
     glow = pygame.Surface((size, size), pygame.SRCALPHA)
-    c = size // 2
-    for step in range(5, 0, -1):
-        ring_radius = int(radius * step / 5) + pulse
-        alpha = 7 + (5 - step) * 5
-        pygame.draw.circle(glow, (*color, alpha), (c, c), ring_radius)
-    pygame.draw.circle(glow, (*color, 115), (c, c), max(4, radius // 4), 2)
-    screen.blit(
-        glow,
-        (center[0] - c, center[1] - c),
-        special_flags=pygame.BLEND_RGBA_ADD,
-    )
+    center = (radius, radius)
+    for r in range(radius, 0, -1):
+        alpha = int(155 * (1 - r / radius) ** 2)
+        pygame.draw.circle(glow, (*color, alpha), center, r)
+    return glow
+
+
+def _draw_landmark_glow(screen, center, color, radius, pulse):
+    glow = _landmark_light(color, radius + pulse)
+    screen.blit(glow, glow.get_rect(center=center))
+    x, y = center
+    for r, tint in ((10, (13, 27, 34)), (8, color), (5, (26, 42, 48)), (3, (253, 245, 208))):
+        pygame.draw.polygon(screen, tint, [(x, y-r), (x+r, y), (x, y+r), (x-r, y)])
+
+
+@lru_cache(maxsize=64)
+def _local_light(color, width, height, strength):
+    """Мягкий свет с ограниченной RGB-прибавкой; чёрный край нейтрален."""
+    surface = pygame.Surface((width, height))
+    surface.fill((0, 0, 0))
+    steps = max(width, height) // 2
+    for step in range(steps, 0, -1):
+        scale = step / steps
+        intensity = strength * (1 - scale * scale) ** 3
+        tint = tuple(round(channel * intensity / 255) for channel in color)
+        w, h = max(1, round(width * scale)), max(1, round(height * scale))
+        pygame.draw.ellipse(surface, tint, ((width - w) // 2, (height - h) // 2, w, h))
+    return surface
+
+
+def _draw_local_lighting(screen, state, landmarks_in_background, stage=0):
+    """Свет только на поле, под маршрутом, маркерами и постройками."""
+    previous_clip = screen.get_clip()
+    screen.set_clip(previous_clip.clip((FIELD_X, FIELD_Y, FIELD_W, FIELD_H)))
+    try:
+        # Меняется только яркость (±2 RGB), геометрия и игровые позиции неизменны.
+        phase = pygame.time.get_ticks() / 1700.0
+        if landmarks_in_background:
+            portal_center = (FIELD_X + round(FIELD_W * 0.156),
+                             FIELD_Y + round(FIELD_H * 0.15))
+            tavern_center = (FIELD_X + round(FIELD_W * 0.92),
+                             FIELD_Y + round(FIELD_H * 0.84))
+            portal_size = (round(CELL * 1.8), round(CELL * 2.4))
+            tavern_size = (CELL * 3, CELL * 3)
+        else:
+            portal_center = (FIELD_X + SPAWN_X * CELL + CELL // 2,
+                             FIELD_Y + SPAWN_Y * CELL + CELL // 2)
+            tavern_center = (FIELD_X + TAVERN_X * CELL + CELL // 2,
+                             FIELD_Y + TAVERN_Y * CELL + CELL // 2)
+            portal_size = tavern_size = (CELL * 2, CELL * 2)
+        for center, color, size, strength in (
+            (portal_center, (65, 204, 194), portal_size, 22 + round(2 * math.sin(phase))),
+            (tavern_center, (238, 155, 65), tavern_size,
+             (20, 16, 8, 24, 2)[stage] + round(2 * math.sin(phase + 1.8))),
+        ):
+            light = _local_light(color, *size, strength)
+            screen.blit(light, light.get_rect(center=center), special_flags=pygame.BLEND_RGB_ADD)
+
+        # Один небольшой blit на башню; стены не светятся. Без расчёта боевых статов.
+        for (gx, gy), data in state.placed_runes.items():
+            strength = 12
+            if data["type"] == "tower":
+                color = RUNE_COLORS[data["rune"]]
+                strength += 5 * (data.get("level", 1) - 1)
+            elif data["type"] == "recipe_tower":
+                color = state.recipe_stats[data["recipe"]]["color"]
+            else:
+                continue
+            light = _local_light(tuple(color[:3]), CELL, CELL // 2, strength)
+            center = (FIELD_X + gx * CELL + CELL // 2,
+                      FIELD_Y + gy * CELL + CELL - 5)
+            screen.blit(light, light.get_rect(center=center), special_flags=pygame.BLEND_RGB_ADD)
+    finally:
+        screen.set_clip(previous_clip)
 
 
 def _draw_status_icons(screen, enemy, center_x, top_y):
@@ -246,22 +405,60 @@ def _compute_preview_path(placed_runes):
     ]
 
 
+@lru_cache(maxsize=2)
+def _preview_thread(occupied):
+    # Геометрия зависит от занятых клеток, но не от уровней башен.
+    points = _compute_preview_path(occupied)
+    if len(points) < 2:
+        return None, (), 0
+    layer = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
+    local = [(x - FIELD_X, y - FIELD_Y) for x, y in points]
+    for width, alpha in ((9, 10), (5, 23), (3, 46), (1, 150)):
+        pygame.draw.lines(layer, (112, 214, 218, alpha), False, local, width)
+    segments = []
+    distance = 0
+    for a, b in zip(points, points[1:]):
+        length = math.dist(a, b)
+        segments.append((distance, length, a, b))
+        distance += length
+    return layer, segments, distance
+
+
 def _draw_path_preview(screen, placed_runes):
-    """Рисует полупрозрачную нить маршрута врагов на поле."""
-    pts = _compute_preview_path(placed_runes)
-    if len(pts) >= 2:
-        pygame.draw.lines(screen, (95, 195, 210, 95), False, pts, 2)
+    layer, segments, distance = _preview_thread(frozenset(placed_runes))
+    if layer is None:
+        return
+    screen.blit(layer, (FIELD_X, FIELD_Y))
+    spacing = distance / max(1, round(distance / (4 * CELL)))
+    offset = (pygame.time.get_ticks() * CELL / 1100) % spacing
+    for start, length, a, b in segments:
+        if offset < start + length:
+            t = (offset - start) / length
+            x, y = (round(u + (v - u) * t) for u, v in zip(a, b))
+            glow = _landmark_light((106, 224, 240), 10)
+            screen.blit(glow, glow.get_rect(center=(x, y)))
+            pygame.draw.circle(screen, (192, 249, 246), (x, y), 2)
+            offset += spacing
 
 def draw_field(screen, state):
     """Рисует игровое поле, постройки, врагов, снаряды и эффекты."""
-    ui.draw_field_background(screen)
+    landmarks_in_background = get_sprite("map-background.png") is not None
+    stage = ui.tavern_stage(state.tavern_hp, state.max_tavern_hp) if landmarks_in_background else 0
+    ui.draw_field_background(screen, stage)
+    _draw_local_lighting(screen, state, landmarks_in_background, stage)
+    seconds = pygame.time.get_ticks() / 1000
+    if landmarks_in_background:
+        patron = getattr(state, "remote_patron", None) or getattr(state, "patron_god", "none")
+        draw_patron(screen, patron, seconds, stage)
+    draw_atmosphere(screen, state.active_weather, state.lightning_effects,
+                    landmarks_in_background, seconds, stage)
+    draw_boss_intro(screen, state, landmarks_in_background)
     _draw_path_preview(screen, state.placed_runes)
     ui.draw_checkpoints(screen)
 
 
     tx = FIELD_X + TAVERN_X * CELL
     ty = FIELD_Y + TAVERN_Y * CELL
-    landmarks_in_background = get_sprite("map-background.png") is not None
 
     # --- Таверна ---
     if not landmarks_in_background:
@@ -320,6 +517,20 @@ def draw_field(screen, state):
     font_lvl = get_font(16, bold=True)
 
     # --- Стены и башни ---
+    now = pygame.time.get_ticks()
+    # Обе ауры лежат под всеми башнями независимо от порядка их установки.
+    has_algiz = False
+    for (gx, gy), tower in state.placed_runes.items():
+        if tower.get("type") != "tower" or tower["rune"] not in ("Иса", "Альгиз"):
+            continue
+        radius = int(get_effective_tower_stats(state, tower)["range"] * CELL)
+        if tower["rune"] == "Альгиз":
+            has_algiz = True
+            rim = _speed_rim(radius)
+        else:
+            rim = _frost_rim(radius)
+        center = FIELD_X + gx * CELL + CELL // 2, FIELD_Y + gy * CELL + CELL // 2
+        screen.blit(rim, rim.get_rect(center=center))
     for (gx, gy), data in state.placed_runes.items():
         cx = FIELD_X + gx * CELL + CELL // 2
         cy = FIELD_Y + gy * CELL + CELL // 2
@@ -334,8 +545,13 @@ def draw_field(screen, state):
                 pygame.draw.circle(screen, (255, 255, 100), (cx, cy), radius + 6 + pulse, 3)
                 pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius + 4, 3)
             else:
-                pygame.draw.circle(screen, COLOR_HIGHLIGHT, (cx, cy), radius + 4)
-                pygame.draw.circle(screen, (255, 255, 200), (cx, cy), radius + 4, 2)
+                ring = pygame.Rect(0, 0, 2 * (radius + 3), 2 * (radius + 3))
+                ring.center = (cx, cy)
+                for angle in (0, math.pi):
+                    pygame.draw.arc(screen, COLOR_HIGHLIGHT, ring, angle - 0.72, angle + 0.72, 2)
+                for x in (ring.left, ring.right):
+                    pygame.draw.polygon(screen, (255, 225, 156),
+                                        [(x-3, cy), (x, cy-5), (x+3, cy), (x, cy+5)])
 
         if (gx, gy) == info_cell:
             pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius + 5, 3)
@@ -344,11 +560,13 @@ def draw_field(screen, state):
             effective = get_effective_tower_stats(state, data)
             color = RUNE_COLORS[data["rune"]]
             lvl = data.get("level", 1)
-            spr = get_tower_sprite(data["rune"], (CELL - 6, CELL + 18), lvl)
-            shadow = _ground_shadow(64, 24)
+            tier = max(1, min(5, lvl))
+            height = CELL - 22 + 7 * (tier - 1)
+            spr = get_tower_sprite(data["rune"], (CELL - 3, height), tier)
+            shadow = _ground_shadow(44 + 5 * tier, 15 + 2 * tier)
             screen.blit(shadow, shadow.get_rect(center=(cx, cy + CELL // 2 - 1)))
             if spr:
-                screen.blit(spr, spr.get_rect(midbottom=(cx, cy + CELL // 2 - 3)))
+                draw_tower(screen, state, (gx, gy), spr, color, now)
             else:
                 pygame.draw.circle(screen, color, (cx, cy), radius)
                 pygame.draw.circle(screen, (255, 255, 255), (cx, cy), radius, 2)
@@ -357,11 +575,6 @@ def draw_field(screen, state):
             badge_center = (cx + radius - 8, cy + radius - 8)
             pygame.draw.circle(screen, (28, 24, 34), badge_center, 10)
             screen.blit(lvl_s, lvl_s.get_rect(center=badge_center))
-
-            if data["rune"] == "Иса":
-                range_px = int(effective["range"] * CELL)
-                s = _aura_circle_surface(range_px, (120, 200, 255, 22), (120, 200, 255, 70), 1)
-                screen.blit(s, (cx - range_px, cy - range_px))
 
             if state.info_panel_open and state.info_cell == (gx, gy):
                 rng = effective["range"]
@@ -374,7 +587,7 @@ def draw_field(screen, state):
             shadow = _ground_shadow(64, 24)
             screen.blit(shadow, shadow.get_rect(center=(cx, cy + CELL // 2 - 1)))
             if spr:
-                screen.blit(spr, spr.get_rect(midbottom=(cx, cy + CELL // 2 - 3)))
+                draw_tower(screen, state, (gx, gy), spr, color, now)
             pygame.draw.circle(screen, color, (cx, cy), radius + 2, 2)
 
             if recipe.get("effect") == "aura_slow":
@@ -407,6 +620,17 @@ def draw_field(screen, state):
             else:
                 pygame.draw.circle(screen, COLOR_WALL, (cx, cy), radius)
                 pygame.draw.circle(screen, COLOR_WALL_BORDER, (cx, cy), radius, 2)
+
+        if has_algiz and data["type"] in ("tower", "recipe_tower"):
+            stats = effective if data["type"] == "tower" else recipe
+            if stats.get("attack_speed", 0) > 0 and get_aura_bonus(state, (gx, gy), state.placed_runes) > 0:
+                x = cx - 25
+                for y in (cy + 18, cy + 24):
+                    chevron = [(x-5, y+3), (x, y-1), (x+5, y+3)]
+                    pygame.draw.lines(screen, (41, 20, 54), False, chevron, 5)
+                    pygame.draw.lines(screen, (230, 169, 255), False, chevron, 2)
+
+    draw_transitions(screen, state, now)
 
     # --- Превью радиуса из DEBUG или из руки ---
     mx, my = pygame.mouse.get_pos()
@@ -465,21 +689,31 @@ def draw_field(screen, state):
                 etype, (visual_size, visual_size), animation, animation_frame,
                 getattr(e, "facing", -1)
             )
-            draw_y = ey
-            if animation == "walk":
-                draw_y -= round(2 * abs(math.sin(getattr(e, "walk_timer", 0) * math.pi / 16)))
-
-            pygame.draw.ellipse(screen, (24, 25, 34),
-                                (ex - visual_size // 3, ey + visual_size // 3,
-                                 visual_size * 2 // 3, max(4, visual_size // 8)))
-            if spr:
-                screen.blit(spr, spr.get_rect(center=(ex, draw_y)))
+            animated = spr is not None and getattr(e, "type_key", "") in enemy_fx.ANIMATED
+            draw_x, draw_y = ex, ey
+            if animated:
+                pose = enemy_fx.draw_creature(screen, e, spr, visual_size, now, _ground_shadow)
+                if pose is None:
+                    continue
+                draw_x, draw_y, by, bar_w = pose
             else:
-                r = CELL // 2 - 6
-                pygame.draw.circle(screen, getattr(e, "color", (170, 90, 110)), (ex, ey), r)
-                pygame.draw.circle(screen, (230, 170, 190), (ex, ey), r, 2)
+                if animation == "walk":
+                    draw_y -= round(2 * abs(math.sin(getattr(e, "walk_timer", 0) * math.pi / 16)))
+                pygame.draw.ellipse(screen, (24, 25, 34),
+                                    (ex - visual_size // 3, ey + visual_size // 3,
+                                     visual_size * 2 // 3, max(4, visual_size // 8)))
+                if spr:
+                    screen.blit(spr, spr.get_rect(center=(ex, draw_y)))
+                else:
+                    r = CELL // 2 - 6
+                    pygame.draw.circle(screen, getattr(e, "color", (170, 90, 110)), (ex, ey), r)
+                    pygame.draw.circle(screen, (230, 170, 190), (ex, ey), r, 2)
+                bounds = _sprite_bounds(spr) if spr else pygame.Rect(
+                    visual_size // 2 - r, visual_size // 2 - r, r * 2, r * 2)
+                bar_w = max(32, bounds.width)
+                by = ey - visual_size // 2 + bounds.top - 8
 
-            _draw_enemy_status_outline(screen, e, spr, ex, draw_y, state)
+            _draw_enemy_status_outline(screen, e, spr, draw_x, draw_y, state)
 
             if getattr(e, "hit_flash_timer", 0) > 0:
                 if spr:
@@ -488,16 +722,12 @@ def draw_field(screen, state):
                     flash = pygame.Surface((visual_size, visual_size), pygame.SRCALPHA)
                     pygame.draw.circle(flash, (255, 244, 220, 115),
                                        (visual_size // 2, visual_size // 2), CELL // 2 - 6)
-                screen.blit(flash, (ex - visual_size // 2, draw_y - visual_size // 2))
+                screen.blit(flash, (draw_x - visual_size // 2, draw_y - visual_size // 2))
 
             # Полоска HP и числовое значение над ней
             max_hp = getattr(e, "max_hp", 1) or 1
             hp = max(0, getattr(e, "hp", 0))
-            bounds = _sprite_bounds(spr) if spr else pygame.Rect(
-                visual_size // 2 - r, visual_size // 2 - r, r * 2, r * 2)
-            bar_w = max(32, bounds.width)
             bx = ex - bar_w // 2
-            by = ey - visual_size // 2 + bounds.top - 8
             pygame.draw.rect(screen, (60, 60, 60), (bx, by, bar_w, 5))
             pygame.draw.rect(screen, (200, 60, 60), (bx, by, int(bar_w * hp / max_hp), 5))
 
@@ -528,6 +758,20 @@ def draw_field(screen, state):
         p.draw(screen, pygame.draw.circle)
 
     for le in state.lightning_effects:
+        if le.get("kind") == "patron_impact":
+            draw_patron_event(screen, le, landmarks_in_background)
+            continue
+        if le.get("kind") == "rune_impact":
+            frame = max(0, min(12, round(12 * (1 - le["timer"] / le["max_timer"]))))
+            burst = _rune_burst(le["style"], frame)
+            screen.blit(burst, burst.get_rect(center=(le["x"], le["y"])))
+            continue
+        if le.get("kind") == "uruz_impact":
+            projectiles.draw_uruz_impact(screen, le)
+            continue
+        if le.get("kind") == "mjoelnir":
+            _draw_thunder_chain(screen, le)
+            continue
         pts = le.get("points") or le.get("segments") or []
         if len(pts) >= 2:
             points = [(int(x), int(y)) for x, y in pts]
@@ -550,17 +794,4 @@ def draw_field(screen, state):
                    int(radius + math.sin(angle) * distance))
             pygame.draw.circle(surface, (*s["color"], alpha), pos, 2)
         screen.blit(surface, (s["x"] - radius, s["y"] - radius))
-
-    # --- Визуальный эффект погоды ---
-    w_key = getattr(state, "active_weather", None)
-    if w_key == "blizzard":
-        ui.draw_snow(screen)
-    elif w_key == "blood_moon":
-        tint = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
-        tint.fill((140, 20, 30, 28))
-        screen.blit(tint, (FIELD_X, FIELD_Y))
-    elif w_key == "dense_fog":
-        tint = pygame.Surface((FIELD_W, FIELD_H), pygame.SRCALPHA)
-        tint.fill((140, 175, 165, 34))
-        screen.blit(tint, (FIELD_X, FIELD_Y))
 

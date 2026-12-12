@@ -3,6 +3,7 @@ name = "gameplay_engineer"
 description = "Implements Python gameplay systems for a custom 2D Tower Defense engine."
 
 model_reasoning_effort = "medium"
+model = "gpt-6.1-sol"
 
 developer_instructions = """
 You are a Senior Python Gameplay Engineer.

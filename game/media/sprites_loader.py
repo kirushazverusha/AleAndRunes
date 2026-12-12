@@ -85,6 +85,43 @@ ENEMY_SHEET_FILES = {
 ENEMY_SHEET_COLUMNS = {"draugr": 4}
 ENEMY_SHEET_FACING = {"skeleton": 1}  # Новый скелет нарисован вправо.
 
+# В общих атласах одна строка на существо, четыре фазы шага.
+# У третьего листа нестандартные границы волка и морского великана.
+WALK_ROWS = {
+    "berserker": (1, 0), "aptergang": (1, 1), "haugbui": (1, 2), "einherjar": (1, 3),
+    "warg": (2, 0), "fossegrim": (2, 1), "nix": (2, 2), "lindworm": (2, 3),
+    "valkyrie": (3, 0), "fenrir_spawn": (3, 1), "aegir": (3, 2),
+}
+
+
+def _walk_frame(kind, size, animation, frame, facing):
+    number, row = WALK_ROWS[kind]
+    sheet = get_sprite(f"enemy-walk-{number}.png")
+    if sheet is None:
+        return None
+    edges = (0, 312, 622, 936, 1254) if number != 3 else (0, 314, 576, 931, 1254)
+    if kind == "aegir" and animation == "death":
+        row = 3
+    elif animation != "walk":
+        frame = 1
+    col = int(frame) % 4
+    w, h = sheet.get_size()
+    x = col*w//4
+    y = edges[row]*h//1254
+    tile = sheet.subsurface((x, y, (col+1)*w//4-x, edges[row+1]*h//1254-y))
+    bounds = tile.get_bounding_rect(min_alpha=130)
+    if not bounds:
+        return None
+    # Одинаковый масштаб для всех фаз, нижний край закреплён на земле.
+    scale = min(size[0] / (w/4), size[1] / (h * .265)) * .9
+    image = pygame.transform.smoothscale(tile.subsurface(bounds),
+                                        (max(1, round(bounds.w*scale)), max(1, round(bounds.h*scale))))
+    if facing == 1:
+        image = pygame.transform.flip(image, True, False)
+    result = pygame.Surface(size, pygame.SRCALPHA)
+    result.blit(image, image.get_rect(midbottom=(size[0]//2, round(size[1]*.92))))
+    return result
+
 
 @lru_cache(maxsize=32)
 def _aligned_enemy_sheet(sheet, columns):
@@ -111,6 +148,10 @@ def _enemy_sheet_bounds(sheet, columns):
 def _draw_asset_enemy(kind, size, animation="idle", frame=0, facing=-1):
     """Берёт кадр из sprite-sheet или одиночного PNG (поддерживает автопоиск по ключу)."""
     target = size or (32, 32)
+    if kind in WALK_ROWS:
+        sprite = _walk_frame(kind, target, animation, frame, facing)
+        if sprite is not None:
+            return sprite
     sheet_name = ENEMY_SHEET_FILES.get(kind) or f"{kind}-sheet-v2.png"
     sheet = get_sprite(sheet_name)
     if sheet is None:
@@ -595,15 +636,37 @@ def _draw_tower_pixel_art(kind, size, level=1):
     return _scale_pixel_art(surface, size)
 
 
+# Атласы 1774×887. Границы проходят по прозрачным промежуткам между
+# рисунками, крайняя колонка шире остальных из-за крыльев и ветвей.
+_LEVEL_SHEETS = {
+    "uruz": ("levels-uruz-isa.png", 0),
+    "isa": ("levels-uruz-isa.png", 1),
+    "eihwaz": ("levels-eihwaz-sowilo.png", 0),
+    "sowilo": ("levels-eihwaz-sowilo.png", 1),
+    "algiz": ("levels-algiz-thurisaz.png", 0),
+    "thurisaz": ("levels-algiz-thurisaz.png", 1),
+}
+
+
+def _level_frame(kind, level):
+    filename, row = _LEVEL_SHEETS[kind]
+    sheet = get_sprite(filename)
+    if sheet is None or sheet.get_size() != (1774, 887):
+        return None
+    columns = (0, 350, 680, 1026, 1382, 1774)
+    rows = (0, 439, 887)
+    x, y = columns[level-1], rows[row]
+    frame = sheet.subsurface((x, y, columns[level]-x, rows[row+1]-y))
+    bounds = frame.get_bounding_rect(min_alpha=48)
+    if not bounds:
+        return None
+    return frame.subsurface(bounds)
+
+
 def get_tower_sprite(tower_key, size=None, level=1):
     """Возвращает уникальную башню для руны или рецепта."""
     key_text = (tower_key or "").lower()
     kinds = {
-        "uruz": "uruz",
-        "иса": "isa", "isa": "isa",
-        "эйваз": "eihwaz", "eihwaz": "eihwaz",
-        "совело": "sowilo", "sowilo": "sowilo",
-        "альгиз": "algiz", "algiz": "algiz",
         "stonebreaker": "stonebreaker", "ice_hammer": "ice_hammer",
         "fenrir_hunt": "fenrir_hunt", "rune_mark": "rune_mark",
         "mjoelnir": "mjoelnir", "squall": "squall",
@@ -614,18 +677,26 @@ def get_tower_sprite(tower_key, size=None, level=1):
         "nidhogg_eye": "nidhogg_eye", "ragnarok": "ragnarok",
     }
 
-    rune_file = next(
-        (filename for name, filename in RUNE_SPRITE_FILES.items()
-         if name.lower() == key_text),
-        None,
-    )
     rune_kind = next(
         (v["kind"] for name, v in RUNES_CONFIG.items() if name.lower() == key_text and "kind" in v),
         None,
     )
-    kind = rune_kind or kinds.get(key_text, "recipe")
-    cache_key = ("tower", kind, int(level), tuple(size) if size else None)
+    kind = rune_kind or kinds.get(key_text, key_text if key_text in _LEVEL_SHEETS else "recipe")
+    level = int(level)
+    if kind in _LEVEL_SHEETS:
+        level = max(1, min(5, level))
+    cache_key = ("tower", kind, level, tuple(size) if size else None)
     if cache_key not in _cache:
+        if kind in _LEVEL_SHEETS:
+            frame = _level_frame(kind, level)
+            if frame is not None:
+                w, h = frame.get_size()
+                tw, th = size or (56, 56)
+                scale = min(tw / w, th / h)
+                dims = (max(1, round(w * scale)), max(1, round(h * scale)))
+                _cache[cache_key] = pygame.transform.smoothscale(frame, dims)
+                return _cache[cache_key]
+        # Резервные ресурсы старой версии и отдельные башни рецептов.
         atlas = get_sprite("rune-towers-atlas.png")
         atlas_kinds = ("uruz", "isa", "eihwaz", "sowilo", "algiz")
         if atlas is not None and kind in atlas_kinds:

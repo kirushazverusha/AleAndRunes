@@ -33,6 +33,7 @@ from game.progression.cards_logic import show_cards, pick_card
 from game.progression.pantheon import PATRON_GODS
 from game.progression import save, meta
 from ui import ui, menu_screens
+from ui.tower_fx import start_tower_effect
 
 
 def set_volume_from_mouse(slider, mouse_x, sound, save_data):
@@ -219,6 +220,7 @@ def _handle_debug_overlays(event, mx, my, state):
                 else:
                     state.placed_runes[(gx, gy)] = {"type": "recipe_tower", "recipe": sel["rkey"], "rune": None, "level": 0}
                 state.tower_cooldowns[(gx, gy)] = 0
+                start_tower_effect(state, (gx, gy))
                 state.tower_placed = True
                 state.debug_selected = None
                 return True
@@ -544,6 +546,7 @@ def _click_playing(event, mx, my, state, app):
                 if is_client_net:
                     app["net"].send({"type": "cmd", "action": "merge_field", "cell": list(state.info_cell)})
                 elif merge_rune_towers(merge_cells, state.placed_runes, state.tower_cooldowns):
+                    start_tower_effect(state, merge_cells[0], merge_cells)
                     sound.play("coin", pygame.time.get_ticks())
                 return None
 
@@ -562,6 +565,7 @@ def _click_playing(event, mx, my, state, app):
                             if cells:
                                 create_recipe_tower(available[i], cells, state.placed_runes,
                                                     state.tower_cooldowns, selected_cell=state.info_cell)
+                                start_tower_effect(state, state.info_cell, cells)
                                 state.info_panel_open = False
                                 state.info_cell = None
                         return None
@@ -638,6 +642,7 @@ def _click_playing(event, mx, my, state, app):
                         rune = state.hand_runes.pop(state.selected_rune_index)
                         state.placed_runes[(gx, gy)] = {"type": "tower", "rune": rune["type"], "level": rune["level"]}
                         state.tower_cooldowns[(gx, gy)] = 0
+                        start_tower_effect(state, (gx, gy))
                         state.tower_placed = True
                         state.selected_rune_index = -1
                         sound.play("place", pygame.time.get_ticks())
