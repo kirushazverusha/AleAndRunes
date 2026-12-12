@@ -13,6 +13,7 @@ var damage_school: String = "physical"
 var combat_stats: Dictionary = {}
 var extra_crit_chance: float = 0.0
 var speed: float = 480.0
+var projectile_color := Color("#ffe678")
 
 @onready var sprite: Sprite2D = $Sprite2D
 
@@ -25,7 +26,15 @@ func setup(start_pos: Vector2, tgt: Enemy, dmg: float, src_type: String, src_key
 	damage_school = school
 	combat_stats = stats
 	if sprite:
-		sprite.modulate = stats.get("color", Color.WHITE)
+		projectile_color = stats.get("color", Color.WHITE)
+		sprite.visible = false
+		queue_redraw()
+
+func _draw() -> void:
+	var glow := Color(projectile_color, 0.18)
+	draw_circle(Vector2.ZERO, 9.0, glow)
+	draw_colored_polygon(PackedVector2Array([Vector2(7, 0), Vector2(0, 4), Vector2(-7, 0), Vector2(0, -4)]), projectile_color)
+	draw_line(Vector2(-9, 0), Vector2(-3, 0), Color(projectile_color, 0.65), 2.0)
 
 func _process(delta: float) -> void:
 	if not MatchState.wave_in_progress:

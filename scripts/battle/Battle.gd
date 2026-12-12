@@ -1141,6 +1141,12 @@ func _refresh_ui() -> void:
 		btn.custom_minimum_size = Vector2(116, 78)
 		btn.add_theme_font_size_override("font_size", 16)
 		btn.text = "%s\nУр.%d" % [r["type"], r["level"]]
+		var rune_cfg: Dictionary = GameData.RUNES_CONFIG.get(r["type"], {})
+		var rune_path := "res://assets/images/" + str(rune_cfg.get("sprite", ""))
+		if ResourceLoader.exists(rune_path):
+			btn.icon = load(rune_path)
+			btn.expand_icon = true
+			btn.icon_max_width = 34
 		btn.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#2a3748") if is_sel else Color("#1c2533"), UiTheme.COL_GOLD if is_sel else r_col, 2, 8, 6))
 		btn.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#324256"), UiTheme.COL_GOLD, 2, 8, 6))
 		var idx := i
