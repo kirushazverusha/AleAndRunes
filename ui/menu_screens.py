@@ -14,7 +14,7 @@ from game.core.config import (
     COLOR_CARD_BG, COLOR_CARD_BORDER, COLOR_CARD_HOVER,
     COLOR_HIGHLIGHT, ENEMY_TYPES, get_font,
 )
-from game.core.game_rules import UPGRADES, DIFFICULTY_MODES
+from game.core.game_rules import UPGRADES
 from game.progression.pantheon import PATRON_GODS, WEATHER_EVENTS, WEATHER_CHANCE
 from game.waves.waves_setup import BOSS_TYPES
 from game.enemies.enemy_abilities import get_ability_description
@@ -23,7 +23,7 @@ from game.towers.towers_setup import (
     RECIPES, SCHOOL_LABELS, MODE_LABELS, get_effect_description,
 )
 from game.media.sprites_loader import get_enemy_sprite, get_tower_sprite
-from ui.patron_fx import SIGNS, emblem
+from ui.tavern_menu import draw_prepare_screen, get_prepare_buttons
 _prepare_bg_cache = None
 _prepare_stars = None
 
@@ -55,107 +55,6 @@ def _get_prepare_bg():
 # ============================================================
 #  1. ГЛАВНОЕ МЕНЮ (ПОДГОТОВКА)
 # ============================================================
-def get_prepare_buttons():
-    btn_w, btn_h, gap = 380, 44, 7
-    start_y = HEIGHT // 2 - 220
-    start_x = WIDTH // 2 - btn_w // 2
-    return [
-        {"rect": pygame.Rect(start_x, start_y, btn_w, btn_h), "text": "Начать забег", "action": "start_run"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap), btn_w, btn_h), "text": "Мультиплеер", "action": "multiplayer"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 2, btn_w, btn_h), "text": "Достижения", "action": "achievements"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 3, btn_w, btn_h), "text": "Сложность", "action": "difficulty"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 4, btn_w, btn_h), "text": "Покровитель", "action": "patron"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 5, btn_w, btn_h), "text": "Лавка", "action": "shop"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 6, btn_w, btn_h), "text": "Бестиарий", "action": "bestiary"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 7, btn_w, btn_h), "text": "Настройки", "action": "settings"},
-        {"rect": pygame.Rect(start_x, start_y + (btn_h + gap) * 8, btn_w, btn_h), "text": "Выход", "action": "quit"},
-    ]
-
-def draw_prepare_screen(screen, silver, difficulty="normal", best_endless=0, patron_god="none"):
-    bg, stars = _get_prepare_bg()
-    screen.blit(bg, (0, 0))
-
-    t = pygame.time.get_ticks() / 1000.0
-    for sx, sy in stars:
-        brightness = max(80, min(255, int(150 + 100 * math.sin(t * 2 + sx))))
-        pygame.draw.circle(screen, (brightness, brightness, brightness), (sx, sy), 1)
-
-    font_huge = get_font(36, bold=True)
-    font_big = get_font(24)
-
-    title_shadow = font_huge.render("ALE & RUNES", True, (0, 0, 0))
-    screen.blit(title_shadow, title_shadow.get_rect(center=(WIDTH // 2 + 3, 110 + 3)))
-    title = font_huge.render("ALE & RUNES", True, COLOR_HIGHLIGHT)
-    screen.blit(title, title.get_rect(center=(WIDTH // 2, 110)))
-
-    sub = font_big.render("Защити таверну от тварей", True, (200, 200, 220))
-    screen.blit(sub, sub.get_rect(center=(WIDTH // 2, 165)))
-
-    line_w = 400
-    pygame.draw.line(screen, COLOR_BTN_BORDER,
-                     (WIDTH // 2 - line_w // 2, 195),
-                     (WIDTH // 2 + line_w // 2, 195), 2)
-
-    silver_text = font_big.render(f"Серебро: {int(silver)}", True, COLOR_HIGHLIGHT)
-    silver_rect = silver_text.get_rect(topleft=(30, 30))
-    bg_rect = silver_rect.inflate(30, 20)
-    pygame.draw.rect(screen, COLOR_UI_BG, bg_rect, border_radius=8)
-    pygame.draw.rect(screen, COLOR_BTN_BORDER, bg_rect, 2, border_radius=8)
-    screen.blit(silver_text, silver_rect)
-
-    if best_endless > 0 or difficulty == "endless_ragnarok":
-        rec_text = get_font(18, bold=True).render(f"Рекорд Рагнарёка: {best_endless} волн", True, (220, 170, 255))
-        rec_rect = rec_text.get_rect(topleft=(30, bg_rect.bottom + 14))
-        rec_bg = rec_rect.inflate(30, 16)
-        pygame.draw.rect(screen, COLOR_UI_BG, rec_bg, border_radius=8)
-        pygame.draw.rect(screen, (140, 100, 180), rec_bg, 2, border_radius=8)
-        screen.blit(rec_text, rec_rect)
-
-    mx, my = pygame.mouse.get_pos()
-    hovered = -1
-    for i, btn in enumerate(get_prepare_buttons()):
-        rect = btn["rect"]
-        is_hover = rect.collidepoint(mx, my)
-        if is_hover:
-            hovered = i
-            pygame.draw.rect(screen, COLOR_BTN_HOVER, rect, border_radius=10)
-            pygame.draw.rect(screen, COLOR_HIGHLIGHT, rect, 3, border_radius=10)
-        else:
-            pygame.draw.rect(screen, COLOR_BTN_BG, rect, border_radius=10)
-            pygame.draw.rect(screen, COLOR_BTN_BORDER, rect, 2, border_radius=10)
-        label = btn["text"]
-        text_col = COLOR_BTN_TEXT
-        if btn["action"] == "difficulty":
-            diff_name = DIFFICULTY_MODES.get(difficulty, {}).get("name", "Обычный")
-            label = f"Режим: {diff_name}"
-            text_col = COLOR_HIGHLIGHT
-        elif btn["action"] == "patron":
-            god_cfg = PATRON_GODS.get(patron_god, {})
-            label = f"Бог: {god_cfg.get('name', 'Без покровителя')}"
-            text_col = god_cfg.get("color", COLOR_HIGHLIGHT)
-            if patron_god in SIGNS:
-                seal = emblem(patron_god, 42)
-                screen.blit(seal, seal.get_rect(center=(rect.left+30, rect.centery)))
-
-        btn_font = font_big if font_big.size(label)[0] <= rect.w - 24 else get_font(19, bold=True)
-        txt_shadow = btn_font.render(label, True, (0, 0, 0))
-        screen.blit(txt_shadow, txt_shadow.get_rect(center=(rect.centerx + 2, rect.centery + 2)))
-        txt = btn_font.render(label, True, text_col)
-        screen.blit(txt, txt.get_rect(center=rect.center))
-
-    diff_desc = DIFFICULTY_MODES.get(difficulty, {}).get("desc", "")
-    if diff_desc:
-        desc_surf = get_font(15).render(diff_desc, True, (190, 200, 215))
-        screen.blit(desc_surf, desc_surf.get_rect(center=(WIDTH // 2, HEIGHT - 68)))
-
-    god_cfg = PATRON_GODS.get(patron_god, {})
-    if patron_god != "none" and god_cfg:
-        god_line = f"{god_cfg['name']}   •   {god_cfg['bonus_text']}   |   {god_cfg['malus_text']}"
-        gsurf = get_font(15, bold=True).render(god_line, True, god_cfg.get("color", COLOR_HIGHLIGHT))
-        screen.blit(gsurf, gsurf.get_rect(center=(WIDTH // 2, HEIGHT - 42)))
-
-    return hovered
-
 # ============================================================
 #  2. БЕСТИАРИЙ (СЕТКА И ПОДГОТОВКА ДАННЫХ)
 # ============================================================

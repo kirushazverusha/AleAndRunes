@@ -30,7 +30,6 @@ from game.waves.wave_manager import (
     is_path_valid, can_start_wave, create_recipe_tower, merge_rune_towers,
 )
 from game.progression.cards_logic import show_cards, pick_card
-from game.progression.pantheon import PATRON_GODS
 from game.progression import save, meta
 from ui import ui, menu_screens
 from ui.tower_fx import start_tower_effect
@@ -249,11 +248,10 @@ def _click_prepare(event, mx, my, state, app):
     elif action == "difficulty":
         keys = list(DIFFICULTY_MODES.keys())
         cur_idx = keys.index(state.difficulty) if state.difficulty in keys else 0
-        state.difficulty = keys[(cur_idx + 1) % len(keys)]
+        step = -1 if mx < button["rect"].left + 92 else 1
+        state.difficulty = keys[(cur_idx + step) % len(keys)]
     elif action == "patron":
-        keys = list(PATRON_GODS.keys())
-        cur_idx = keys.index(state.patron_god) if state.patron_god in keys else 0
-        state.patron_god = keys[(cur_idx + 1) % len(keys)]
+        state.patron_god = button["key"]
     elif action == "shop":
         state.game_mode = MODE_SHOP
     elif action == "bestiary":

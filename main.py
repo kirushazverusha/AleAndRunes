@@ -58,6 +58,7 @@ from game.media.discord_rpc import DiscordRPC
 from ui import ui, menu_screens
 from ui.field_renderer import draw_field
 from ui.boss_fx import draw_boss_bars
+from ui.tavern_menu import MenuTransition
 
 
 # ============================================================
@@ -128,9 +129,13 @@ def get_frame_rect():
     return ((w - tw) // 2, (h - th) // 2, tw, th)
 
 
+menu_transition = MenuTransition()
+
+
 def end_frame():
     if real_screen is None or logical_surface is None:
         return
+    menu_transition.draw(logical_surface, pygame.time.get_ticks())
     ox, oy, tw, th = get_frame_rect()
     frame = (logical_surface if (tw, th) == (WIDTH, HEIGHT)
              else pygame.transform.smoothscale(logical_surface, (tw, th)))
@@ -737,6 +742,15 @@ while running:
                 net.send(build_versus_snapshot(state, state.p2_state))
 
     # --- Отрисовка кадра ---
+    menu_transition.begin(screen, state.game_mode == MODE_PREPARE, pygame.time.get_ticks())
+    if state.game_mode == MODE_PREPARE:
+        best_endless = save_data.get("stats", {}).get("best_endless_wave", 0)
+        state.hovered_prepare = menu_screens.draw_prepare_screen(
+            screen, save_data["silver"], state.difficulty, best_endless, state.patron_god
+        )
+        ui.set_hand_cursor(state.hovered_prepare >= 0)
+        end_frame()
+        continue
     screen.fill(COLOR_BG)
     viewed_state = state
     if (state.mp_enabled and state.mp_mode == "versus"
@@ -826,15 +840,6 @@ while running:
                      state.error_message, state.error_message_timer)
 
     mode = state.game_mode
-    if mode == MODE_PREPARE:
-        best_endless = save_data.get("stats", {}).get("best_endless_wave", 0)
-        state.hovered_prepare = menu_screens.draw_prepare_screen(
-            screen, save_data["silver"], state.difficulty, best_endless, state.patron_god
-        )
-        ui.set_hand_cursor(state.hovered_prepare >= 0)
-        end_frame()
-        continue
-
     if mode == MODE_LOBBY:
         state.hovered_lobby = menu_screens.draw_lobby_screen(
             screen,

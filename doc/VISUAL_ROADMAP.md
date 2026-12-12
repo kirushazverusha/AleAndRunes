@@ -107,6 +107,21 @@ Edit this exact background painting. Remove only the tavern building, barrels an
 
 ## 7. Меню и завершение
 
+Главное меню реализовано в `ui/tavern_menu.py`. Выбор покровителя доступен напрямую, наведение показывает условия. Левая стрелка сложности возвращает предыдущий режим. Переход при входе и выходе занимает 240 мс. Лобби сохраняет отдельный фон.
+
+<details>
+<summary>Промпты встроенного ImageGen для главного меню</summary>
+
+**menu-hall.png**
+
+Wide 16:9 edge-to-edge premium hand-painted fantasy game main menu background illustration, no text, no UI. Interior of a cozy Norse tavern at midnight. Asymmetrical composition: left 38 percent in deep cool navy shadow, quiet timber wall for future menu overlay. On right at 76 percent across a glorious large stone hearth with burning logs golden fire, carved dragon knotwork mantel, round shield above, little candles. Tall diamond leaded window near center with luminous turquoise moonlight, snowy pine forest beyond. Massive carved oak beams, hanging herbs, atmospheric dust. Wooden table across lower right foreground with ornate tankard of foamy ale, scattered luminous cyan rune stones on a parchment map, crisp detail and lovely brass glints. Moody dark Nordic folk tale, extraordinary tactile painterly brushwork, dramatic cool shadows balanced by rich amber firelight, cinematic depth. No people, no animals, no typography, no borders.
+
+**menu-art.png**
+
+Square transparent PNG UI asset sheet for a premium hand painted Nordic dark fantasy tavern game. Exactly three separate isolated assets arranged vertically with transparent gaps. TOP HALF: large wide perfectly legible ornate custom game wordmark reading exactly "ALE & RUNES" with ALE above RUNES and a small ampersand in between, sculpted warm ivory gold metallic beveled Nordic serif capitals, carved gold knotwork dragon filigree accents, tiny turquoise glowing gemstone, strong dark outline. Fill top half only. LOWER HALF: two separate long horizontal EMPTY menu buttons equal size, each very wide 8:1 shape extending almost edge to edge, straight on. First centered at 63 percent image height, antique burnished golden brass rim with honey amber stained oak wood inset, second centered at 86 percent height, dark forged steel and bronze rim with midnight navy stitched leather inset. Both with elegant chamfered ends, restrained nordic knot ornaments at ends and ample empty middle area. Absolutely no text on buttons. No background, no drop shadows outside assets.
+
+</details>
+
 В `ui/menu_screens.py` перенести оформление по порядку от подготовки забега к магазину, бестиарию, паузе и результатам. Для каждого окна определить главное действие и один художественный акцент. Проверить русские строки, закрытие через Escape, возврат из настроек, одиночный и сетевой режимы. Обновить изображения для страницы игры только после согласования игрового кадра.
 
 ## Как принимать каждый этап
