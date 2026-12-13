@@ -13,6 +13,7 @@ script = ExtResource("1_omw3i")
 
 [node name="FieldContainer" type="Control" parent="." unique_id=1571534237]
 clip_contents = true
+anchors_preset = 0
 offset_right = 1463.0
 offset_bottom = 1001.0
 mouse_filter = 2
@@ -83,7 +84,6 @@ offset_right = 130.0
 offset_bottom = 38.0
 text = "РУНЫ"
 horizontal_alignment = 1
-
 
 [node name="StatusLabel" type="Label" parent="HandPanel" unique_id=483739947]
 layout_mode = 0

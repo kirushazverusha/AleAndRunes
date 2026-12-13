@@ -82,7 +82,15 @@ func _test_battle_ui_layout() -> void:
 	battle._update_info_panel()
 	check(battle.info_panel.visible and battle.info_label.text.contains("73 / 100"), "Empty selection keeps tavern health panel visible")
 	check(battle.get_card_rect(0, 3).position.x < battle.get_card_rect(1, 3).position.x, "Gift cards use a shared centered layout")
+	var hand_btn := battle.hand_box.get_child(0) as Button
+	check(hand_btn != null and hand_btn.icon != null and hand_btn.get_child_count() > 0, "Hand rune button uses TowerVisual icon and level badge")
+	var ft := preload("res://scenes/entities/FloatingText.tscn").instantiate() as FloatingText
+	battle.fx_layer.add_child(ft)
+	ft.setup(Vector2(200, 300), "42")
+	check(ft.position == Vector2(200, 300), "FloatingText uses local coordinates inside FxLayer")
+	ft.free()
 	battle.free()
+
 
 func _test_save_migration() -> void:
 	var normalized := SaveManager.normalize_save({"silver": 250.0, "upgrades": {"strong_tavern": 2.0}, "settings": {"fullscreen": true}})

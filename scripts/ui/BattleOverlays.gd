@@ -43,6 +43,13 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 		hbox.add_theme_constant_override("separation", 18)
 		row.add_child(hbox)
 
+		var rec_icon := TextureRect.new()
+		rec_icon.custom_minimum_size = Vector2(54, 54)
+		rec_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rec_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rec_icon.texture = TowerVisual.icon_for_recipe(rkey) if unlocked else null
+		hbox.add_child(rec_icon)
+
 		var name_lbl := Label.new()
 		name_lbl.custom_minimum_size = Vector2(260, 50)
 		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -152,9 +159,7 @@ static func open_debug_tower_picker(parent: Control, on_picked: Callable) -> Pan
 
 	for rname: String in GameData.RUNES_CONFIG.keys():
 		for lvl in range(1, 6):
-			var btn := Button.new()
-			btn.text = "%s ур.%d" % [rname, lvl]
-			btn.custom_minimum_size = Vector2(265, 34)
+			var btn := TowerVisual.create_rune_button(rname, lvl, false, true)
 			var spec := {"kind": "rune", "rune": rname, "level": lvl}
 			btn.pressed.connect(func(): on_picked.call(spec))
 			vbox.add_child(btn)
@@ -164,7 +169,11 @@ static func open_debug_tower_picker(parent: Control, on_picked: Callable) -> Pan
 		var btn := Button.new()
 		btn.text = rec.get("name", rkey)
 		btn.modulate = rec.get("color", Color.WHITE)
-		btn.custom_minimum_size = Vector2(265, 34)
+		btn.custom_minimum_size = Vector2(265, 42)
+		var r_icon := TowerVisual.icon_for_recipe(rkey)
+		if r_icon != null:
+			btn.icon = r_icon
+			btn.expand_icon = true
 		var spec := {"kind": "recipe", "rkey": rkey}
 		btn.pressed.connect(func(): on_picked.call(spec))
 		vbox.add_child(btn)
@@ -240,8 +249,13 @@ static func open_wave_builder(parent: Control, initial_wave: Array[String], on_a
 		btn.custom_minimum_size = Vector2(324, 76)
 		UiTheme.style_button(btn)
 		btn.add_theme_font_size_override("font_size", 18)
+		var m_icon := EnemyVisual.icon_for(mkey)
+		if m_icon != null:
+			btn.icon = m_icon
+			btn.expand_icon = true
 		btn.text = "%s\nHP: %s | Скор: %s" % [mdata.get("name", mkey), str(mdata.get("hp", 0)), str(mdata.get("speed", 0))]
 		var mk := mkey
+
 		btn.pressed.connect(func():
 			custom_wave.append(mk)
 			update_summary.call()

@@ -46,3 +46,11 @@ static func texture_for(kind: String, frame: int = 0, animation: String = "walk"
 			return cache[key]
 	cache[key] = null
 	return null
+
+static func icon_for(kind: String) -> Texture2D:
+	var tex := texture_for(kind, 0, "idle")
+	if tex != null:
+		return tex
+	if kind in ["small_rat", "big_rat"]:
+		return texture_for("skeleton", 0, "idle")
+	return null

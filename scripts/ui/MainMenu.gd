@@ -22,8 +22,13 @@ var _transition: Tween
 var _index: VBoxContainer
 var _entry_icon: TextureRect
 var _entry_text: Label
+var _rune_lvl_bar: HBoxContainer
+var _rune_lvl_lbl: Label
+var _bestiary_rune_key := ""
+var _bestiary_rune_lvl := 1
 var _pinned_button: Button
 var _patron_buttons := {}
+
 
 const ABILITIES := {
 	"fast": "быстрый бег", "evasive": "уклонение", "tank": "живучесть", "armor": "броня",
@@ -327,37 +332,6 @@ func _load_divine_icon(index: int) -> Texture2D:
 	tex.region = Rect2((index % 4) * side, (index / 4) * side, side, side)
 	return tex
 
-func _load_monster_icon(mkey: String) -> Texture2D:
-	var animated := EnemyVisual.texture_for(mkey, 0, "idle")
-	if animated != null:
-		return animated
-	var single := _load_icon_texture([
-		"res://assets/images/%s-v2.png" % mkey,
-		"res://assets/images/%s.png" % mkey,
-	])
-	if single != null:
-		return single
-
-	for suffix in ["-sheet-v2.png", "-sheet.png"]:
-		var sheet_path := "res://assets/images/%s%s" % [mkey, suffix]
-		if ResourceLoader.exists(sheet_path):
-			var sheet_tex := load(sheet_path) as Texture2D
-			if sheet_tex != null:
-				var atlas := AtlasTexture.new()
-				atlas.atlas = sheet_tex
-				var tsize := sheet_tex.get_size()
-				atlas.region = Rect2(0.0, 0.0, tsize.x / 4.0, tsize.y / 4.0)
-				return atlas
-	# В Pygame для крыс используется нарисованный силуэт. В Godot оставляем
-	# читаемую костяную иконку вместо пустой карточки до появления PNG крысы.
-	if mkey in ["small_rat", "big_rat"] and ResourceLoader.exists("res://assets/images/skeleton-sheet.png"):
-		var fallback := AtlasTexture.new()
-		fallback.atlas = load("res://assets/images/skeleton-sheet.png")
-		var size := fallback.atlas.get_size()
-		fallback.region = Rect2(0, 0, size.x / 4.0, size.y / 4.0)
-		return fallback
-	return null
-
 func _build_sub_screen() -> void:
 	_sub_screen = Control.new()
 	_sub_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -532,7 +506,7 @@ func _open_shop(purchased := "") -> void:
 		monster_icon.custom_minimum_size = Vector2(68, 68)
 		monster_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		monster_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		monster_icon.texture = _load_monster_icon(mkey)
+		monster_icon.texture = EnemyVisual.icon_for(mkey)
 		mrow.add_child(monster_icon)
 
 		var minfo := Label.new()
@@ -615,6 +589,35 @@ func _open_bestiary(tab: String) -> void:
 	_entry_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_entry_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	detail.add_child(_entry_icon)
+
+	_rune_lvl_bar = HBoxContainer.new()
+	_rune_lvl_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_rune_lvl_bar.add_theme_constant_override("separation", 16)
+	_rune_lvl_bar.visible = false
+	detail.add_child(_rune_lvl_bar)
+
+	var prev_lvl_btn := Button.new()
+	prev_lvl_btn.text = "◀"
+	prev_lvl_btn.custom_minimum_size = Vector2(48, 42)
+	UiTheme.style_button(prev_lvl_btn)
+	prev_lvl_btn.pressed.connect(func(): _step_bestiary_rune_level(-1))
+	_rune_lvl_bar.add_child(prev_lvl_btn)
+
+	_rune_lvl_lbl = Label.new()
+	_rune_lvl_lbl.custom_minimum_size = Vector2(140, 42)
+	_rune_lvl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rune_lvl_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_rune_lvl_lbl.add_theme_font_size_override("font_size", 22)
+	_rune_lvl_lbl.add_theme_color_override("font_color", Color("#422210"))
+	_rune_lvl_bar.add_child(_rune_lvl_lbl)
+
+	var next_lvl_btn := Button.new()
+	next_lvl_btn.text = "▶"
+	next_lvl_btn.custom_minimum_size = Vector2(48, 42)
+	UiTheme.style_button(next_lvl_btn)
+	next_lvl_btn.pressed.connect(func(): _step_bestiary_rune_level(1))
+	_rune_lvl_bar.add_child(next_lvl_btn)
+
 	_entry_text = Label.new()
 	_entry_text.add_theme_font_size_override("font_size", 26)
 	_entry_text.add_theme_color_override("font_color", Color("#422210"))
@@ -670,8 +673,34 @@ func _unpin() -> void:
 		UiTheme.style_button(_pinned_button)
 		_pinned_button.release_focus()
 	_pinned_button = null
+func _step_bestiary_rune_level(dir: int) -> void:
+	if _bestiary_rune_key.is_empty():
+		return
+	AudioManager.play_sfx("click", 80, 0.4)
+	_bestiary_rune_lvl = posmod(_bestiary_rune_lvl - 1 + dir, 5) + 1
+	_show_bestiary_rune(_bestiary_rune_key, _bestiary_rune_lvl)
+
+func _show_bestiary_rune(rune_key: String, lvl: int) -> void:
+	_bestiary_rune_key = rune_key
+	_bestiary_rune_lvl = clampi(lvl, 1, 5)
+	var cfg: Dictionary = GameData.RUNES_CONFIG.get(rune_key, {})
+	var stats: Dictionary = cfg.get("levels", {}).get(_bestiary_rune_lvl, {})
+	var tex := TowerVisual.icon_for_rune(rune_key, _bestiary_rune_lvl)
+	_entry_icon.texture = tex
+	_entry_icon.visible = tex != null
+	if is_instance_valid(_rune_lvl_bar):
+		_rune_lvl_bar.visible = true
+		_rune_lvl_lbl.text = "Уровень %d / 5" % _bestiary_rune_lvl
+	var mode_str := "аура" if str(cfg.get("attack_mode", "projectile")) == "aura" else "снаряд"
+	var spd_str := "постоянно" if mode_str == "аура" else str(stats.get("attack_speed", "—"))
+	_entry_text.text = "Руна: %s (Ур. %d)\nУрон: %s  |  Радиус: %s\nСкорость атаки: %s  |  Тип: %s\n\n%s" % [
+		rune_key, _bestiary_rune_lvl, str(stats.get("damage", "—")), str(stats.get("range", 0)), spd_str, mode_str, cfg.get("effect_desc", "")
+	]
 
 func _show_entry(tex: Texture2D, description: String) -> void:
+	_bestiary_rune_key = ""
+	if is_instance_valid(_rune_lvl_bar):
+		_rune_lvl_bar.visible = false
 	_entry_icon.texture = tex
 	_entry_icon.visible = tex != null
 	_entry_text.text = description
@@ -687,7 +716,7 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 		var tex: Texture2D
 		var description := ""
 		if kind == "monster":
-			tex = _load_monster_icon(key)
+			tex = EnemyVisual.icon_for(key)
 			var ab_arr: Array = item.get("abilities", [])
 			var names := PackedStringArray()
 			for ability in ab_arr:
@@ -696,19 +725,10 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 			description = "%s\nHP: %s | Скорость: %s | Награда: %s\nСпособности: %s" % [
 				item.get("name", key), str(item.get("hp", 0)), str(item.get("speed", 0)), str(item.get("reward", 0)), ab_str
 			]
-		elif kind == "rune":
-			tex = TowerVisual.rune_texture(str(item.get("kind", "uruz")), 1)
-			var st1: Dictionary = item["levels"][1]
-			description = "%s\nУр.1: урон %s | рад. %s\n%s" % [
-				item.get("name", key), str(st1.get("damage", "—")), str(st1.get("range", 0)), item.get("effect_desc", "")
-			]
-			for level in range(2, 6):
-				var stats: Dictionary = item["levels"][level]
-				description += "\nУр.%d: урон %s | рад. %s | атак/с %s" % [level, str(stats.get("damage", "—")), str(stats.get("range", 0)), str(stats.get("attack_speed", "—"))]
 		elif kind == "god":
 			description = "%s\n\n%s\n%s" % [item.name, item.bonus_text, item.malus_text]
-		else:
-			tex = _load_icon_texture(["res://assets/images/tower-%s.png" % key])
+		elif kind == "recipe":
+			tex = TowerVisual.icon_for_recipe(key)
 			var runes_str := ", ".join(PackedStringArray(item.get("rune_types", [])))
 			description = "%s\nУрон: %s | Рад: %s\nСборка: %s" % [
 				item.get("name", key), str(item.get("damage", 0)), str(item.get("range", 0)), runes_str
@@ -719,16 +739,21 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 		row.add_theme_font_size_override("font_size", 20)
 		UiTheme.style_button(row)
 		_index.add_child(row)
+		var show_fn := func():
+			if kind == "rune":
+				_show_bestiary_rune(key, 1)
+			else:
+				_show_entry(tex, description)
 		if _entry_text.text.is_empty():
-			_show_entry(tex, description)
+			show_fn.call()
 		row.mouse_entered.connect(func():
 			if _bestiary_pinned_key.is_empty():
-				_show_entry(tex, description)
+				show_fn.call()
 		)
 		row.pressed.connect(func():
 			var was_pinned := _bestiary_pinned_key == key
 			_unpin()
-			_show_entry(tex, description)
+			show_fn.call()
 			if not was_pinned:
 				_bestiary_pinned_key = key
 				_pinned_button = row

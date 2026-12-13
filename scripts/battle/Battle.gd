@@ -720,7 +720,7 @@ func _trigger_storm_lightning() -> void:
 		_on_lightning(PackedVector2Array([victim.global_position + Vector2(0, -140), victim.global_position]), Color("#ffe16e"))
 		var ft := FLOATING_TEXT_SCENE.instantiate() as FloatingText
 		fx_layer.add_child(ft)
-		ft.setup(victim.global_position + Vector2(0, -25), str(int(roundf(dealt))), Color("#ffe16e"))
+		ft.setup(fx_layer.to_local(victim.global_position) + Vector2(0, -25), str(int(roundf(dealt))), Color("#ffe16e"))
 
 func _on_start_wave_pressed() -> void:
 	if MatchState.wave_in_progress or not MatchState.tower_placed:
@@ -1314,22 +1314,15 @@ func _refresh_ui() -> void:
 
 	for child in hand_box.get_children():
 		child.queue_free()
+	var compact_hand := MatchState.hand_runes.size() > 7
 	for i in range(MatchState.hand_runes.size()):
 		var r: Dictionary = MatchState.hand_runes[i]
-		var r_col: Color = GameData.RUNES_CONFIG.get(r["type"], {}).get("color", UiTheme.COL_BORDER)
 		var is_sel: bool = (i == MatchState.selected_rune_index)
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(116, 78)
-		btn.add_theme_font_size_override("font_size", 16)
-		btn.text = "%s\nУр.%d" % [r["type"], r["level"]]
-		var rune_cfg: Dictionary = GameData.RUNES_CONFIG.get(r["type"], {})
-		var rune_path := "res://assets/images/" + str(rune_cfg.get("sprite", ""))
-		if ResourceLoader.exists(rune_path):
-			btn.icon = load(rune_path)
-			btn.expand_icon = true
-		btn.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#2a3748") if is_sel else Color("#1c2533"), UiTheme.COL_GOLD if is_sel else r_col, 2, 8, 6))
-		btn.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#324256"), UiTheme.COL_GOLD, 2, 8, 6))
+		var btn := TowerVisual.create_rune_button(str(r["type"]), int(r["level"]), is_sel, false)
+		if compact_hand:
+			btn.custom_minimum_size.y = 75
 		var idx := i
+
 		btn.pressed.connect(func():
 			MatchState.selected_rune_index = -1 if MatchState.selected_rune_index == idx else idx
 			_refresh_ui()

@@ -70,7 +70,11 @@ func _ready() -> void:
 		_fail("pause Escape did not resume")
 	battle._open_wave_builder()
 	await get_tree().process_frame
-	await _click(battle._wave_builder_panel.find_children("*", "Button", true, false)[0])
+	var wave_btns: Array[Node] = battle._wave_builder_panel.find_children("*", "Button", true, false)
+	var first_wave_btn := wave_btns[0] as Button
+	if first_wave_btn == null or first_wave_btn.icon == null:
+		_fail("wave builder monster button missing icon")
+	await _click(first_wave_btn)
 	await _capture("section7-wave")
 	await _escape()
 	for mode in ["victory", "defeat", "client", "legacy"]:
@@ -160,6 +164,11 @@ func _ready() -> void:
 	if not menu._sub_screen.visible or not menu._bestiary_pinned_key.is_empty():
 		_fail("first Escape must unpin")
 	menu._open_bestiary("towers")
+	if not menu._rune_lvl_bar.visible or not menu._entry_text.text.contains("Ур. 1"):
+		_fail("bestiary rune level selector missing")
+	await _click(menu._rune_lvl_bar.get_child(2))
+	if not menu._entry_text.text.contains("Ур. 2"):
+		_fail("bestiary rune level arrow did not switch stats")
 	await _capture("section7-runes")
 	menu._open_bestiary("gods")
 	await _capture("section7-gods")
