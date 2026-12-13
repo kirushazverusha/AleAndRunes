@@ -3,6 +3,7 @@ extends Node2D
 const CombatVisualsAPI = preload("res://scripts/ui/CombatVisuals.gd")
 
 signal hit_enemy(enemy: Enemy, damage: float, source_type: String, source_key: String)
+signal critical_hit(enemy: Enemy, damage: float, source_type: String, source_key: String)
 signal splash_triggered(pos: Vector2, radius_cells: float, damage: float, recipe_key: String, exclude: Enemy, school: String)
 signal lightning_triggered(points: PackedVector2Array, color: Color)
 
@@ -95,6 +96,8 @@ func _on_impact() -> void:
 		burst.setup(get_parent().to_local(target.global_position), projectile_color, confirmed_crit)
 	AudioManager.play_impact(source_type, source_key)
 	emit_signal("hit_enemy", target, dealt, source_type, source_key)
+	if confirmed_crit:
+		emit_signal("critical_hit", target, dealt, source_type, source_key)
 
 	if "splash" in effs:
 		emit_signal("splash_triggered", target.global_position, float(combat_stats.get("splash_radius", 1.5)), impact_dmg, source_key, target, damage_school)

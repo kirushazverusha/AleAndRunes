@@ -8,6 +8,8 @@ const VersusOverlay := preload("res://scripts/ui/VersusOverlay.gd")
 const BattleAtmosphere := preload("res://scripts/ui/BattleAtmosphere.gd")
 const DamageStatsPanel := preload("res://scripts/ui/DamageStatsPanel.gd")
 const TowerFxLayer := preload("res://scripts/ui/TowerFx.gd")
+const PatronFxLayer := preload("res://scripts/ui/PatronFx.gd")
+const BossFxLayer := preload("res://scripts/ui/BossFx.gd")
 
 
 const FIELD_POS := Vector2(148.0, 58.0)
@@ -63,6 +65,7 @@ var _opponent_snapshot: Dictionary = {}
 var _opponent_view: OpponentField
 var _pending_cards: Array = []
 var _atmosphere: BattleAtmosphere
+var _patron_fx
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
@@ -70,6 +73,10 @@ func _ready() -> void:
 	_tower_fx = TowerFxLayer.new()
 	_tower_fx.name = "TowerFx"
 	fx_layer.add_child(_tower_fx)
+	_patron_fx = PatronFxLayer.new()
+	_patron_fx.name = "PatronFx"
+	_patron_fx.set_patron(MatchState.patron_god)
+	fx_layer.add_child(_patron_fx)
 	start_btn.pressed.connect(_on_start_wave_pressed)
 	speed_btn.pressed.connect(_on_speed_pressed)
 	target_btn.pressed.connect(_on_cycle_target_pressed)
@@ -612,6 +619,7 @@ func _on_tower_shoot(start_pos: Vector2, tgt: Enemy, dmg: float, src_type: Strin
 	projectiles_layer.add_child(p)
 	p.setup(start_pos, tgt, dmg, src_type, src_key, school, stats)
 	p.hit_enemy.connect(_on_projectile_hit)
+	p.critical_hit.connect(_on_critical_hit)
 	p.splash_triggered.connect(_on_splash)
 	p.lightning_triggered.connect(_on_lightning)
 
@@ -643,6 +651,12 @@ func _on_lightning(points: PackedVector2Array, col: Color) -> void:
 
 func _on_projectile_hit(enemy: Enemy, dealt: float, src_type: String, src_key: String) -> void:
 	_record_damage(dealt, src_type, src_key, enemy.global_position)
+	if dealt > 0.0 and MatchState.patron_god == "thor":
+		_patron_fx.record_thor_hit(fx_layer.to_local(enemy.global_position))
+
+func _on_critical_hit(enemy: Enemy, _dealt: float, _src_type: String, _src_key: String) -> void:
+	if MatchState.patron_god == "loki":
+		_patron_fx.record_loki_crit(fx_layer.to_local(enemy.global_position))
 
 func _on_aura_damage(_enemy: Enemy, dealt: float, src_type: String, src_key: String) -> void:
 	_record_damage(dealt, src_type, src_key, Vector2.ZERO)
@@ -798,6 +812,9 @@ func _launch_wave_now() -> void:
 	_refresh_ui()
 
 func _show_boss_banner(boss_key: String) -> void:
+	BossFxLayer.show_intro(self, boss_key)
+	return
+	# Legacy inline banner retained below for compatibility with old scenes.
 	var banner := PanelContainer.new()
 	banner.name = "BossIntro"
 	banner.position = Vector2(510, 250)
@@ -864,7 +881,12 @@ func _on_wave_finished() -> void:
 	AudioManager.play_sfx("coin", 0, 0.6)
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	if MatchState.tavern_regen > 0 and not w_cfg.get("disable_regen", false):
+		var before_hp := MatchState.tavern_hp
 		MatchState.tavern_hp = mini(MatchState.max_tavern_hp, MatchState.tavern_hp + MatchState.tavern_regen)
+		var healed := MatchState.tavern_hp - before_hp
+		if healed > 0 and MatchState.patron_god == "freya":
+			_patron_fx.record_freya_heal(navigation.to_local(navigation.porch), healed)
+			_show_msg("+%d HP" % healed)
 	MatchState.active_weather = null
 
 	SaveManager.evaluate_achievements(MatchState.wave_number, MatchState.total_damage)
@@ -1429,6 +1451,10 @@ func _on_net_state_sync(payload: Dictionary) -> void:
 			MatchState.game_speed = float(snapshot["speed"])
 			MatchState.total_damage = float(snapshot["damage"])
 			MatchState.damage_by_source = snapshot["sources"]
+			var patron_view: Dictionary = snapshot.get("patron_view", {})
+			if is_instance_valid(_patron_fx):
+				_patron_fx.set_patron(str(patron_view.get("theme", "none")))
+				_patron_fx.apply_snapshot(patron_view.get("effects", []))
 			FieldSnapshot.apply_board(self, snapshot)
 			FieldSnapshot.apply_enemies(self, snapshot)
 			_refresh_ui()

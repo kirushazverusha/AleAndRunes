@@ -15,7 +15,12 @@ static func capture(battle: Control) -> Dictionary:
 		"hp": MatchState.tavern_hp, "max_hp": MatchState.max_tavern_hp,
 		"wave": MatchState.wave_number, "active": MatchState.wave_in_progress,
 		"damage": MatchState.total_damage, "sources": MatchState.damage_by_source.duplicate(),
-		"weather": MatchState.active_weather, "speed": MatchState.game_speed}
+		"weather": MatchState.active_weather, "speed": MatchState.game_speed,
+		"patron_view": {"theme": MatchState.patron_god, "effects": _patron_effects(battle)}}
+
+static func _patron_effects(battle: Control) -> Array:
+	var fx := battle.get_node_or_null("FieldContainer/FxLayer/PatronFx")
+	return fx.snapshot() if fx != null and fx.has_method("snapshot") else []
 
 static func apply_enemies(battle: Control, snapshot: Dictionary) -> void:
 	var existing: Array[Node] = battle.enemies_layer.get_children()
