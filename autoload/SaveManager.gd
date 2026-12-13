@@ -86,10 +86,17 @@ func import_pygame_save(path: String) -> bool:
 
 func apply_display_settings() -> void:
 	var settings: Dictionary = data["settings"]
-	var index := clampi(int(settings.get("resolution", 4)), 0, GameData.RESOLUTIONS.size() - 1)
-	var resolution: Array = GameData.RESOLUTIONS[index]
-	DisplayServer.window_set_size(Vector2i(int(resolution[1]), int(resolution[2])))
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.get("fullscreen", false) else DisplayServer.WINDOW_MODE_WINDOWED)
+	var is_fullscreen: bool = bool(settings.get("fullscreen", false))
+	if is_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		var index := clampi(int(settings.get("resolution", 4)), 0, GameData.RESOLUTIONS.size() - 1)
+		var resolution: Array = GameData.RESOLUTIONS[index]
+		var target_size := Vector2i(int(resolution[1]), int(resolution[2]))
+		DisplayServer.window_set_size(target_size)
+		var screen_rect := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+		DisplayServer.window_set_position(screen_rect.position + (screen_rect.size - target_size) / 2)
 
 func save_game() -> void:
 	if _test_mode:

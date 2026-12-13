@@ -12,8 +12,10 @@ const PatronFxLayer := preload("res://scripts/ui/PatronFx.gd")
 const BossFxLayer := preload("res://scripts/ui/BossFx.gd")
 
 
-const FIELD_POS := Vector2(148.0, 58.0)
-const CELL := 77
+var _map_template: MapTemplate
+var FIELD_POS := Vector2(148.0, 58.0)
+var CELL := 77
+
 const STATS_H := DamageStatsPanel.STATS_H
 # Atlas order is part of the save/network-facing card presentation.
 const GIFTS := [
@@ -77,7 +79,21 @@ var _patron_fx
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
-	field_container.position = FIELD_POS
+	_map_template = field_container.get_node_or_null("MapDefault") as MapTemplate
+	if _map_template == null and ResourceLoader.exists(GameData.DEFAULT_MAP_PATH):
+		var map_scene := load(GameData.DEFAULT_MAP_PATH) as PackedScene
+		if map_scene != null:
+			_map_template = map_scene.instantiate() as MapTemplate
+			if _map_template != null:
+				_map_template.position = Vector2.ZERO
+				_map_template.z_index = -10
+				field_container.add_child(_map_template)
+				field_container.move_child(_map_template, 0)
+	if _map_template != null:
+		GameData.apply_map_template(_map_template)
+		CELL = GameData.CELL_SIZE
+		_map_template.fit_background()
+	FIELD_POS = field_container.position
 	_tower_fx = TowerFxLayer.new()
 	_tower_fx.name = "TowerFx"
 	fx_layer.add_child(_tower_fx)
@@ -180,79 +196,29 @@ func _ready() -> void:
 	_draw_grid_markers()
 	_atmosphere = BattleAtmosphere.new()
 	_atmosphere.position = FIELD_POS
-	_atmosphere.set_illustrated(ResourceLoader.exists("res://assets/images/map-background.png"))
+	if _map_template != null:
+		_atmosphere.configure_from_map(_map_template)
+	else:
+		_atmosphere.set_illustrated(ResourceLoader.exists("res://assets/images/map-background.png"))
 	add_child(_atmosphere)
+
 	_refresh_ui()
 
-
 func _draw_grid_markers() -> void:
-	var field_w: float = GameData.GRID_COLS * CELL
-	var field_h: float = GameData.GRID_ROWS * CELL
-
-	if ResourceLoader.exists("res://assets/images/map-background.png"):
-		var map_spr := Sprite2D.new()
-		map_spr.texture = load("res://assets/images/map-background.png")
-		map_spr.centered = false
-		var tsize := map_spr.texture.get_size()
-		map_spr.scale = Vector2(field_w / maxf(1.0, tsize.x), field_h / maxf(1.0, tsize.y))
-		map_spr.z_index = -10
-		field_container.add_child(map_spr)
-	else:
-		var bg := ColorRect.new()
-		bg.size = Vector2(field_w, field_h)
-		bg.color = Color("#1b2738")
-		bg.z_index = -10
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		field_container.add_child(bg)
-
-	# Сетка каменных плит 19x13
-	for gx in range(GameData.GRID_COLS + 1):
-		var vline := Line2D.new()
-		vline.points = PackedVector2Array([Vector2(gx * CELL, 0), Vector2(gx * CELL, field_h)])
-		vline.width = 1.0
-		vline.default_color = Color(0.55, 0.65, 0.72, 0.22)
-		vline.z_index = -8
-		field_container.add_child(vline)
-	for gy in range(GameData.GRID_ROWS + 1):
-		var hline := Line2D.new()
-		hline.points = PackedVector2Array([Vector2(0, gy * CELL), Vector2(field_w, gy * CELL)])
-		hline.width = 1.0
-		hline.default_color = Color(0.55, 0.65, 0.72, 0.22)
-		hline.z_index = -8
-		field_container.add_child(hline)
-
-	# Нить маршрута врагов
 	_path_line = Line2D.new()
 	_path_line.width = 3.0
 	_path_line.default_color = Color(0.38, 0.78, 0.85, 0.42)
 	_path_line.z_index = -6
 	field_container.add_child(_path_line)
 	field_container.add_child(navigation)
+	if not field_container.resized.is_connected(navigation.sync_tavern_layout):
+		field_container.resized.connect(navigation.sync_tavern_layout)
 
-	# Круг предпросмотра радиуса при наведении мыши
-
-	# Эти объекты уже входят в map-background.png. Повторный спрайт создавал
-	# второй маленький портал и вторую таверну поверх карты.
-	if not ResourceLoader.exists("res://assets/images/map-background.png"):
-		_add_landmark_visual(GameData.SPAWN_CELL, "spawn-portal.png", Color("#2ebeff"), "ВХОД")
-		_add_landmark_visual(GameData.TAVERN_CELL, "tavern-v2.png", Color("#ffa440"), "ТАВЕРНА")
 	for i in range(GameData.CHECKPOINTS.size() - 1):
 		_add_cell_marker(GameData.CHECKPOINTS[i], Color(0.25, 0.65, 0.7, 0.45), str(i + 1))
 
 	_update_path_preview()
 
-func _add_landmark_visual(cell: Vector2i, tex_name: String, fallback_col: Color, title: String) -> void:
-	var path := "res://assets/images/" + tex_name
-	if ResourceLoader.exists(path):
-		var spr := Sprite2D.new()
-		spr.texture = load(path)
-		spr.position = Vector2(cell.x * CELL + CELL * 0.5, cell.y * CELL + CELL * 0.5)
-		var tsize := spr.texture.get_size()
-		spr.scale = Vector2(float(CELL) / maxf(1.0, tsize.x), float(CELL) / maxf(1.0, tsize.y))
-		spr.z_index = -4
-		field_container.add_child(spr)
-	else:
-		_add_cell_marker(cell, fallback_col, title)
 
 func _update_path_preview() -> void:
 	if _path_line == null:
@@ -495,11 +461,11 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
 		var local_pos: Vector2 = mb.position - FIELD_POS
-		var gx := int(floorf(local_pos.x / CELL))
-		var gy := int(floorf(local_pos.y / CELL))
-		if gx < 0 or gx >= GameData.GRID_COLS or gy < 0 or gy >= GameData.GRID_ROWS:
+		var cell := _map_template.world_to_cell(local_pos) if _map_template != null else Vector2i(int(floorf(local_pos.x / CELL)), int(floorf(local_pos.y / CELL)))
+		var min_c := GameData.GRID_ORIGIN
+		var max_c := GameData.GRID_ORIGIN + Vector2i(GameData.GRID_COLS, GameData.GRID_ROWS)
+		if cell.x < min_c.x or cell.x >= max_c.x or cell.y < min_c.y or cell.y >= max_c.y:
 			return
-		var cell := Vector2i(gx, gy)
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
 			_try_place_wall(cell)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
@@ -509,7 +475,7 @@ func _try_place_wall(cell: Vector2i) -> void:
 	if MatchState.walls_placed >= MatchState.max_walls:
 		_show_msg("Лимит стен на волну исчерпан!")
 		return
-	if MatchState.placed_runes.has(cell) or cell == GameData.SPAWN_CELL or cell in GameData.CHECKPOINTS:
+	if MatchState.placed_runes.has(cell) or cell == GameData.SPAWN_CELL or cell in GameData.CHECKPOINTS or cell in GameData.BLOCKED_CELLS:
 		return
 	if not Pathfinder.is_path_valid(MatchState.placed_runes, cell):
 		_show_msg("Путь заблокирован!")

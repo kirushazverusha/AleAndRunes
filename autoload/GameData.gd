@@ -1,12 +1,16 @@
 extends Node
 
-const GRID_COLS: int = 19
-const GRID_ROWS: int = 13
-const CELL_SIZE: int = 77
+const DEFAULT_MAP_PATH := "res://scenes/maps/MapDefault.tscn"
 
-const SPAWN_CELL := Vector2i(2, 0)
-const TAVERN_CELL := Vector2i(18, 12)
-const CHECKPOINTS: Array[Vector2i] = [
+var GRID_COLS: int = 19
+var GRID_ROWS: int = 13
+var CELL_SIZE: int = 77
+var GRID_ORIGIN := Vector2i.ZERO
+var FIELD_OFFSET := Vector2(148.0, 58.0)
+
+var SPAWN_CELL := Vector2i(2, 0)
+var TAVERN_CELL := Vector2i(18, 12)
+var CHECKPOINTS: Array[Vector2i] = [
 	Vector2i(2, 2),
 	Vector2i(2, 6),
 	Vector2i(16, 6),
@@ -15,6 +19,25 @@ const CHECKPOINTS: Array[Vector2i] = [
 	Vector2i(9, 10),
 	Vector2i(18, 12),
 ]
+
+var BLOCKED_CELLS: Array[Vector2i] = []
+
+func apply_map_template(map: MapTemplate) -> void:
+	if map == null:
+		return
+	var rect := map.get_grid_rect()
+	GRID_ORIGIN = rect.position
+	GRID_COLS = rect.size.x
+	GRID_ROWS = rect.size.y
+	CELL_SIZE = map.get_cell_size()
+	FIELD_OFFSET = map.position
+	var route := map.get_route_cells()
+	if route.size() >= 2:
+		SPAWN_CELL = route[0]
+		TAVERN_CELL = route[-1]
+		CHECKPOINTS = route.slice(1)
+	BLOCKED_CELLS = map.get_blocked_cells()
+
 
 const MAX_WAVES: int = 40
 const START_TAVERN_HP: int = 100

@@ -1,13 +1,24 @@
 extends Node2D
 
-const CELL := GameData.CELL_SIZE
-const SIZE := Vector2(GameData.GRID_COLS, GameData.GRID_ROWS) * CELL
 const GOLD := Color("#ffd978")
+var CELL: int:
+	get: return GameData.CELL_SIZE
+var SIZE: Vector2:
+	get: return Vector2(GameData.GRID_COLS, GameData.GRID_ROWS) * float(GameData.CELL_SIZE)
+
+func _cell_px() -> float:
+	return float(GameData.CELL_SIZE)
+
+func _field_size() -> Vector2:
+	return Vector2(GameData.GRID_COLS, GameData.GRID_ROWS) * _cell_px()
+
 var route := Curve2D.new()
 var clock := 0.0
 var illustrated := ResourceLoader.exists("res://assets/images/map-background.png")
-var portal := SIZE * Vector2(0.156, 0.15)
-var porch := SIZE * Vector2(0.92, 0.84)
+var portal := Vector2(228.0, 150.0)
+var porch := Vector2(1346.0, 840.0)
+var damage_pos := Vector2(1138.0, 591.0)
+var clearing_pos := Vector2(1090.0, 575.0)
 var marks := Node2D.new()
 var merging := {}
 var recipes := {}
@@ -19,30 +30,53 @@ var tavern: Sprite2D
 var hovered: Tower
 var stage := 0
 
+func apply_map(map: MapTemplate) -> void:
+	if map == null:
+		return
+	illustrated = map.illustrated_effects
+	portal = map.portal_glow_pos
+	porch = map.tavern_porch_pos
+	damage_pos = map.tavern_damage_pos
+	clearing_pos = map.tavern_clearing_pos
+
+func _bg_scale() -> Vector2:
+	var p_ctrl := get_parent() as Control
+	var actual := p_ctrl.size if (p_ctrl != null and p_ctrl.size.x > 0.0) else _field_size()
+	return actual / Vector2(1463.0, 1001.0)
+
 func setup_tavern() -> void:
 	if not illustrated:
 		return
-	clearing = Sprite2D.new()
-	tavern = Sprite2D.new()
-	clearing.texture = preload("res://assets/images/tavern-clearing.png")
-	clearing.centered = false
-	clearing.scale = SIZE / clearing.texture.get_size()
-	clearing.region_enabled = true
-	clearing.position = Vector2(1090, 575)
-	clearing.region_rect = Rect2(clearing.position / clearing.scale, Vector2(370, 340) / clearing.scale)
-	clearing.z_index = -2
-	clearing.hide()
-	add_child(clearing)
-	tavern.texture = preload("res://assets/images/tavern-damage.png")
-	tavern.hframes = 2
-	tavern.vframes = 2
-	tavern.centered = false
-	tavern.position = Vector2(1138, 591)
-	tavern.scale = Vector2(300, 294) * 2 / tavern.texture.get_size()
-	tavern.texture_filter = TEXTURE_FILTER_LINEAR
-	tavern.z_index = -2
-	tavern.hide()
-	add_child(tavern)
+	if clearing == null:
+		clearing = Sprite2D.new()
+		clearing.texture = preload("res://assets/images/tavern-clearing.png")
+		clearing.centered = false
+		clearing.region_enabled = true
+		clearing.z_index = -2
+		clearing.hide()
+		add_child(clearing)
+	if tavern == null:
+		tavern = Sprite2D.new()
+		tavern.texture = preload("res://assets/images/tavern-damage.png")
+		tavern.hframes = 2
+		tavern.vframes = 2
+		tavern.centered = false
+		tavern.texture_filter = TEXTURE_FILTER_LINEAR
+		tavern.z_index = -2
+		tavern.hide()
+		add_child(tavern)
+	sync_tavern_layout()
+
+func sync_tavern_layout() -> void:
+	if clearing == null or tavern == null:
+		return
+	var k := _bg_scale()
+	var base_scale := Vector2(1463.0, 1001.0) / clearing.texture.get_size()
+	clearing.scale = base_scale * k
+	clearing.position = clearing_pos * k
+	clearing.region_rect = Rect2(clearing_pos / base_scale, Vector2(370, 340) / base_scale)
+	tavern.position = damage_pos * k
+	tavern.scale = (Vector2(300, 294) * 2.0 * k) / tavern.texture.get_size()
 
 func update_tavern() -> void:
 	var ratio := float(MatchState.tavern_hp) / maxi(1, MatchState.max_tavern_hp)
@@ -55,7 +89,8 @@ func update_tavern() -> void:
 	tavern.frame = maxi(0, stage - 1)
 
 func center(cell: Vector2i) -> Vector2:
-	return (Vector2(cell) + Vector2(0.5, 0.5)) * CELL
+	return (Vector2(cell) + Vector2(0.5, 0.5)) * _cell_px()
+
 
 func _ready() -> void:
 	z_index = -7
@@ -116,27 +151,19 @@ func light(pos: Vector2, size: Vector2, tint: Color) -> void:
 	draw_texture_rect(glow, Rect2(pos - size * 0.5, size), false, tint)
 
 func _draw() -> void:
-	var pulse := sin(clock * 2.4)
-	light(portal, Vector2(145, 190), Color("#41ccc2", 0.34 + pulse * 0.04))
-	var warmth: float = [0.29, 0.23, 0.12, 0.34, 0.04][stage]
-	light(porch, Vector2(224, 204), Color("#ff9d39", warmth + 0.03 * pulse))
 	var length := route.get_baked_length()
 	if length <= 0:
 		return
-	if illustrated:
-		var spark := portal.lerp(center(GameData.SPAWN_CELL), fmod(clock * 0.65, 1.0))
-		light(spark, Vector2(28, 28), Color("#88f6ee", 0.65))
-		_draw_steps(portal + Vector2(0, 38), center(GameData.CHECKPOINTS[0]))
-		_draw_steps(center(GameData.TAVERN_CELL), porch)
 	if is_instance_valid(hovered):
 		var stats := hovered.get_stats()
-		var radius := float(stats.get("range", 0)) * CELL
+		var radius := float(stats.get("range", 0)) * _cell_px()
 		var tint: Color = stats.get("color", GOLD)
 		if radius > 0:
 			draw_circle(hovered.position, radius, Color(tint, 0.06))
 			draw_arc(hovered.position, radius, 0, TAU, 96, Color(tint, 0.78), 2, true)
-	var spacing := length / maxi(1, roundi(length / (4 * CELL)))
-	var distance := fmod(clock * CELL / 1.1, spacing)
+	var spacing := length / maxi(1, roundi(length / (4.0 * _cell_px())))
+	var distance := fmod(clock * _cell_px() / 1.1, spacing)
+
 	while distance < length:
 		var p := route.sample_baked(distance)
 		light(p, Vector2(26, 26), Color("#6ae0f0", 0.7))
@@ -148,8 +175,9 @@ func _draw_steps(a: Vector2, b: Vector2) -> void:
 	var placed := MatchState.placed_runes
 	for i in range(1, steps):
 		var p := a.lerp(b, float(i) / steps)
-		if placed.has(Vector2i(p / CELL)):
+		if placed.has(Vector2i(p / _cell_px())):
 			continue
+
 		draw_set_transform(p, 0.12 * sin(i * 5.0), Vector2(1.7, 0.8))
 		draw_circle(Vector2(0, 2), 5, Color("#10191f", 0.55), true, -1, true)
 		draw_circle(Vector2.ZERO, 5, Color("#67717b", 0.43), true, -1, true)

@@ -49,9 +49,12 @@ static func _menu_art_box(gold: bool) -> StyleBoxTexture:
 
 static func style_menu_button(btn: Button, accent := false) -> void:
 	var hover := _menu_art_box(true)
+	hover.modulate_color = Color(1.25, 1.18, 1.05)
+	var pressed := _menu_art_box(true)
+	pressed.modulate_color = Color(0.88, 0.85, 0.80)
 	btn.add_theme_stylebox_override("normal", _menu_art_box(accent))
 	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
 	btn.add_theme_color_override("font_color", Color("#fff1c8") if accent else COL_TEXT)
 	btn.add_theme_color_override("font_hover_color", Color("#fff0bd"))
 	btn.add_theme_color_override("font_pressed_color", COL_GOLD)
