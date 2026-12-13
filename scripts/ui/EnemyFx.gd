@@ -7,8 +7,7 @@ static func phase(enemy: Enemy, delta: float) -> void:
 	if enemy == null:
 		return
 	enemy.animation_clock += delta
-	if enemy.animation_state == "walk" and enemy.stun_timer <= 0.0:
-		enemy.animation_frame = int(enemy.animation_clock * 8.0) % 4
+	enemy.show_pose("walk", int(enemy.animation_clock * 8.0) % 4)
 
 static func draw_ground(enemy: Enemy, radius: float) -> void:
 	if enemy == null:

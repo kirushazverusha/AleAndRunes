@@ -1,38 +1,54 @@
 class_name EnemyVisual
 extends RefCounted
 
-const WALK_ROWS := {
-	"berserker": [1, 0], "aptergang": [1, 1], "haugbui": [1, 2], "einherjar": [1, 3],
-	"warg": [2, 0], "fossegrim": [2, 1], "nix": [2, 2], "lindworm": [2, 3],
-	"valkyrie": [3, 0], "fenrir_spawn": [3, 1], "aegir": [3, 2],
+# Each custom sheet has idle, hit and dead above the three walking poses.
+# Both contact poses share the passing pose between steps.
+const SHEETS := preload("res://scripts/combat/EnemyFrames.gd").REGIONS
+const WALK := [3, 4, 5, 4]
+const POSES := {"idle": 0, "hit": 1, "dead": 2, "death": 2}
+const LEGACY_SHEETS := {
+	"jotun": "jotun-sheet-v2.png", "draugr": "draugr-sheet-v2.png",
+	"skeleton": "skeleton-sheet.png", "troll": "troll-sheet-v2.png",
+	"hel": "hel-sheet-v2.png", "seer": "seer-sheet-v2.png",
+	"dragon": "dragon-sheet-v2.png", "berserker": "enemy-walk-1.png",
 }
+const ANIMATED_ENEMIES := ["small_rat", "big_rat", "wolf", "aptergang", "haugbui", "einherjar", "warg", "fossegrim", "nix", "lindworm", "valkyrie", "fenrir_spawn", "aegir", "jotun", "draugr", "skeleton", "troll", "hel", "seer", "dragon", "berserker"]
 static var cache: Dictionary = {}
 
-const RAT_FRAMES := {
-	"small_rat": [Rect2(842, 568, 372, 160), Rect2(8, 970, 360, 160)],
-	"big_rat": [Rect2(375, 902, 450, 250), Rect2(832, 902, 414, 250)],
-}
+static func has_animation_set(kind: String) -> bool:
+	return SHEETS.has(kind) or LEGACY_SHEETS.has(kind)
+
+static func _sheet_pose(kind: String, pose: int) -> Texture2D:
+	var key := "%s:%d" % [kind, pose]
+	if not cache.has(key):
+		var tile := AtlasTexture.new()
+		tile.atlas = load("res://assets/images/enemies/%s.png" % kind)
+		tile.region = SHEETS[kind][pose]
+		tile.filter_clip = true
+		cache[key] = tile
+	return cache[key]
 
 static func texture_for(kind: String, frame: int = 0, animation: String = "walk") -> Texture2D:
+	if SHEETS.has(kind):
+		var pose: int = WALK[frame % 4] if animation == "walk" else POSES.get(animation, 0)
+		return _sheet_pose(kind, pose)
+	if animation == "dead":
+		animation = "death"
 	var key := "%s:%s:%d" % [kind, animation, frame % 4]
 	if cache.has(key):
 		return cache[key]
 	var path := ""
 	var row: int = int({"idle": 0, "walk": 1, "hit": 2, "death": 3}.get(animation, 0))
 	var bounds := Rect2()
-	if RAT_FRAMES.has(kind):
-		path = "res://assets/images/recipe-towers-rats.png"
-		bounds = RAT_FRAMES[kind][frame % 2]
-	elif WALK_ROWS.has(kind):
-		var info: Array = WALK_ROWS[kind]
-		path = "res://assets/images/enemy-walk-%d.png" % int(info[0])
-		if ResourceLoader.exists(path):
-			var texture := load(path) as Texture2D
-			var edges: Array = [0, 314, 576, 931, 1254] if int(info[0]) == 3 else [0, 312, 622, 936, 1254]
-			row = 3 if kind == "aegir" and animation == "death" else int(info[1])
-			var top := float(edges[row]) / 1254.0 * texture.get_height()
-			var bottom := float(edges[row + 1]) / 1254.0 * texture.get_height()
-			bounds = Rect2((frame % 4) * texture.get_width() / 4.0, top, texture.get_width() / 4.0, bottom - top)
+	if kind == "berserker":
+		path = "res://assets/images/enemy-walk-1.png"
+		var sheet := load(path) as Texture2D
+		var berserker_frame := frame % 4
+		if animation == "hit":
+			berserker_frame = 1
+		elif animation == "dead" or animation == "death":
+			berserker_frame = 2
+		bounds = Rect2(berserker_frame * sheet.get_width() / 4.0, 0, sheet.get_width() / 4.0, sheet.get_height() * 312.0 / 1254.0)
 	else:
 		for suffix in ["-sheet-v2.png", "-sheet.png"]:
 			var candidate: String = "res://assets/images/" + kind + suffix
@@ -56,9 +72,4 @@ static func texture_for(kind: String, frame: int = 0, animation: String = "walk"
 	return null
 
 static func icon_for(kind: String) -> Texture2D:
-	var tex := texture_for(kind, 0, "idle")
-	if tex != null:
-		return tex
-	if kind in ["small_rat", "big_rat"]:
-		return texture_for("skeleton", 0, "idle")
-	return null
+	return texture_for(kind, 0, "idle")

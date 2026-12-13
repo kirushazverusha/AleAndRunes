@@ -5,12 +5,14 @@ static func capture(battle: Control) -> Dictionary:
 	var enemies: Array[Dictionary] = []
 	for node in battle.enemies_layer.get_children():
 		var enemy := node as Enemy
-		if enemy != null and enemy.alive:
+		if enemy != null and (enemy.alive or enemy.animation_state == "dead"):
 			enemies.append({"type": enemy.type_key, "position": enemy.position, "hp": enemy.hp,
 				"max_hp": enemy.max_hp, "checkpoint": enemy.checkpoint_index,
 				"poison": enemy.poison_timer, "stun": enemy.stun_timer,
 				"mark": enemy.mark_timer, "shield": enemy.shield_active,
-				"ward": enemy.nix_invulnerable, "flip": enemy.sprite.flip_h})
+				"ward": enemy.nix_invulnerable, "flip": enemy.sprite.flip_h,
+				"pose": enemy.animation_state, "frame": enemy.animation_frame,
+				"alpha": enemy.modulate.a})
 	return {"enemies": enemies, "placed": MatchState.placed_runes.duplicate(true),
 		"hp": MatchState.tavern_hp, "max_hp": MatchState.max_tavern_hp,
 		"wave": MatchState.wave_number, "active": MatchState.wave_in_progress,
@@ -43,9 +45,12 @@ static func apply_enemies(battle: Control, snapshot: Dictionary) -> void:
 		enemy.shield_active = float(entry["shield"])
 		enemy.nix_invulnerable = bool(entry["ward"])
 		enemy.sprite.flip_h = bool(entry["flip"])
-		var texture := EnemyVisual.texture_for(enemy.type_key, int(Time.get_ticks_msec() / 125), "walk")
-		if texture != null:
-			enemy.sprite.texture = texture
+		var pose := str(entry.get("pose", "idle" if enemy.stun_timer > 0 else "walk"))
+		enemy.alive = pose != "dead"
+		enemy.hp_bar.visible = enemy.alive
+		enemy.hp_label.visible = enemy.alive
+		enemy.modulate.a = float(entry.get("alpha", 1.0))
+		enemy.show_pose(pose, int(entry.get("frame", int(Time.get_ticks_msec() / 125) % 4)))
 		enemy._update_hp_ui()
 		enemy.queue_redraw()
 	for i in range(entries.size(), existing.size()):

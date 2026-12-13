@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://danjj2hm1vhbe"
-path="res://.godot/imported/enemy-walk-2.png-eee8ad7e86c6132b5326df5b38ebdd2b.ctex"
+uid="uid://c7vscalrnylbg"
+path="res://.godot/imported/fossegrim.png-b5ad9ebb982ebd0afd611544bb559372.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/images/enemy-walk-2.png"
-dest_files=["res://.godot/imported/enemy-walk-2.png-eee8ad7e86c6132b5326df5b38ebdd2b.ctex"]
+source_file="res://assets/images/enemies/fossegrim.png"
+dest_files=["res://.godot/imported/fossegrim.png-b5ad9ebb982ebd0afd611544bb559372.ctex"]
 
 [params]
 

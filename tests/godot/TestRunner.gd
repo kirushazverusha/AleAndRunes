@@ -22,6 +22,7 @@ func _ready() -> void:
 	_test_recipes_and_merges()
 	_test_waves()
 	_test_combat()
+	_test_enemy_poses()
 	_test_network_economy()
 	_test_field_navigation()
 	_test_battle_ui_layout()
@@ -30,6 +31,46 @@ func _ready() -> void:
 		print("FAIL: ", message)
 	print("Checks: %d; failures: %d" % [checks, failures.size()])
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+func _test_enemy_poses() -> void:
+	MatchState.reset_for_new_run()
+	AudioManager.enabled = false
+	MatchState.wave_in_progress = true
+	for key in EnemyVisual.ANIMATED_ENEMIES:
+		check(EnemyVisual.has_animation_set(key), key + " animation set")
+		if not EnemyVisual.has_animation_set(key):
+			continue
+		var enemy := preload("res://scenes/entities/Enemy.tscn").instantiate() as Enemy
+		add_child(enemy)
+		enemy.setup(key, 1, Vector2(300, 300))
+		enemy.path_points = PackedVector2Array([Vector2(900, 300)])
+		var idle := enemy.sprite.texture as AtlasTexture
+		var regions := []
+		for pose in [["idle", 0], ["hit", 0], ["dead", 0], ["walk", 0], ["walk", 1], ["walk", 2]]:
+			var tile := EnemyVisual.texture_for(key, pose[1], pose[0]) as AtlasTexture
+			check(tile.atlas == idle.atlas and Rect2(Vector2.ZERO, idle.atlas.get_size()).encloses(tile.region),
+					key + " pose within one atlas")
+			check(tile.region.has_area() and (key == "berserker" or tile.region not in regions), key + " separate pose")
+			regions.append(tile.region)
+		if key == "berserker" and regions.size() == 6:
+			check(regions[3] != regions[4] and regions[4] != regions[5], key + " distinct walk frames")
+		enemy._process(0.01)
+		check(enemy.sprite.texture == EnemyVisual.texture_for(key, 0), key + " first step")
+		enemy._process(0.25)
+		check(enemy.sprite.texture == EnemyVisual.texture_for(key, 2), key + " opposite step")
+		enemy.stun_timer = 0.1
+		enemy._process(0.02)
+		check(enemy.sprite.texture == idle and enemy.sprite.scale.y > enemy.sprite.scale.x, key + " idle breathing")
+		enemy.stun_timer = 0.0
+		enemy.take_damage(1.0)
+		enemy._process(0.05)
+		check(enemy.sprite.texture == EnemyVisual.texture_for(key, 0, "hit") and absf(enemy.sprite.position.x) > 0, key + " recoil")
+		enemy._process(0.14)
+		check(enemy.animation_state == "walk", key + " resume walk")
+		enemy.take_damage(enemy.max_hp * 10)
+		check(enemy.sprite.texture == EnemyVisual.texture_for(key, 0, "dead") and not enemy.alive, key + " dead")
+		enemy.free()
+	MatchState.reset_for_new_run()
 
 func _test_field_navigation() -> void:
 	MatchState.reset_for_new_run()

@@ -32,9 +32,15 @@ func _draw() -> void:
 		draw_rect(Rect2(pos - Vector2(23, 23), Vector2(46, 46)), color)
 	for enemy: Dictionary in snapshot.get("enemies", []):
 		var pos: Vector2 = origin + enemy["position"]
-		var texture := EnemyVisual.texture_for(str(enemy["type"]), int(Time.get_ticks_msec() / 125), "walk")
+		var frame := int(enemy.get("frame", int(Time.get_ticks_msec() / 125)))
+		var texture := EnemyVisual.texture_for(str(enemy["type"]), frame, str(enemy.get("pose", "walk")))
 		if texture != null:
-			draw_texture_rect(texture, Rect2(pos - Vector2(28, 28), Vector2(56, 56)), false)
+			var extent := texture.get_size()
+			extent *= 56.0 / maxf(extent.x, extent.y)
+			var rect := Rect2(pos - extent * 0.5, extent)
+			if enemy.get("flip", false):
+				rect.size.x *= -1.0
+			draw_texture_rect(texture, rect, false, Color(1, 1, 1, float(enemy.get("alpha", 1.0))))
 		else:
 			draw_circle(pos, 12.0, Color("#c76b65"))
 	draw_string(ThemeDB.fallback_font, Vector2(148, 32), "ПОЛЕ СОПЕРНИКА — TAB: вернуться   |   Волна %d   |   Таверна %d/%d" % [int(snapshot.get("wave", 0)), int(snapshot.get("hp", 0)), int(snapshot.get("max_hp", 100))], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color("#dab770"))

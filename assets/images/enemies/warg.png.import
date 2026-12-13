@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cak2js1lue3uq"
-path="res://.godot/imported/enemy-walk-3.png-fbc9055004050e26bd68440e0b8fa2f0.ctex"
+uid="uid://cvbo6m61gvu37"
+path="res://.godot/imported/warg.png-0564263d2ca10f347b4c25ae66ec2c82.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/images/enemy-walk-3.png"
-dest_files=["res://.godot/imported/enemy-walk-3.png-fbc9055004050e26bd68440e0b8fa2f0.ctex"]
+source_file="res://assets/images/enemies/warg.png"
+dest_files=["res://.godot/imported/warg.png-0564263d2ca10f347b4c25ae66ec2c82.ctex"]
 
 [params]
 

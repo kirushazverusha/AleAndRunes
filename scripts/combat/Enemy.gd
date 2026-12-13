@@ -2,6 +2,7 @@ class_name Enemy
 extends Node2D
 
 const EnemyFxAPI := preload("res://scripts/ui/EnemyFx.gd")
+const HIT_DURATION := 0.13
 
 signal died(enemy: Enemy)
 signal reached_tavern(enemy: Enemy)
@@ -43,6 +44,11 @@ var enraged: bool = false
 var animation_clock: float = 0.0
 var animation_frame: int = 0
 var animation_state: String = "idle"
+var _hit_left := 0.0
+var _hit_cooldown := 0.0
+var _foot_y := 0.0
+var _rest_scale := 1.0
+var _idle_time := 0.0
 var facing: float = 1.0
 var fallback_visual := false
 var fallback_radius := 18.0
@@ -96,23 +102,20 @@ func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int =
 	_update_hp_ui()
 
 func _load_visual(etype: String) -> void:
-	sprite.texture = EnemyVisual.texture_for(etype, 0, "idle")
-	var candidates := [
-		"res://assets/images/%s-v2.png" % etype,
-		"res://assets/images/%s.png" % etype,
-	]
-	for path in candidates:
-		if ResourceLoader.exists(path):
-			sprite.texture = load(path)
-			break
-	if sprite.texture == null:
-		var sheet_path := "res://assets/images/%s-sheet-v2.png" % etype
-		if ResourceLoader.exists(sheet_path):
-			var atlas := AtlasTexture.new()
-			atlas.atlas = load(sheet_path)
-			var tex_size := atlas.atlas.get_size()
-			atlas.region = Rect2(0, 0, tex_size.x / 4.0, tex_size.y / 4.0)
-			sprite.texture = atlas
+	animation_state = "idle"
+	animation_frame = 0
+	animation_clock = 0.0
+	_hit_left = 0.0
+	_hit_cooldown = 0.0
+	_idle_time = 0.0
+	sprite.position = Vector2.ZERO
+	sprite.modulate = Color.WHITE
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	hp_bar.position.y = -42.0
+	hp_label.position.y = -62.0
+	sprite.visible = true
+	fallback_visual = false
+	sprite.texture = EnemyVisual.icon_for(etype)
 
 	var data: Dictionary = GameData.enemy_types.get(etype, {})
 	var rad: float = float(data.get("radius", 14.0))
@@ -125,9 +128,13 @@ func _load_visual(etype: String) -> void:
 		var max_side: float = maxf(1.0, maxf(tsize.x, tsize.y))
 		var sc: float = target_px / max_side
 		sprite.scale = Vector2(sc, sc)
+		_rest_scale = sc
+		_foot_y = 0.5 * tsize.y * sc
+		if EnemyVisual.has_animation_set(etype):
+			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			hp_bar.position.y = minf(-42.0, -_foot_y - 10.0)
+			hp_label.position.y = hp_bar.position.y - 20.0
 	else:
-		# У крысы пока нет отдельного PNG. Рисуем небольшой силуэт вместо розового
-		# PlaceholderTexture2D, который выглядит как ошибка загрузки.
 		fallback_visual = true
 		sprite.visible = false
 		fallback_radius = target_px * 0.34
@@ -135,6 +142,32 @@ func _load_visual(etype: String) -> void:
 		if col_arr.size() >= 3:
 			fallback_color = Color(float(col_arr[0]) / 255.0, float(col_arr[1]) / 255.0, float(col_arr[2]) / 255.0)
 
+
+func show_pose(state: String, frame: int = 0) -> void:
+	if animation_state == state and animation_frame == frame:
+		return
+	if state == "hit":
+		_hit_left = HIT_DURATION
+	animation_state = state
+	animation_frame = frame
+	sprite.position.x = 0.0
+	sprite.scale.y = _rest_scale
+	var tex := EnemyVisual.texture_for(type_key, frame, state)
+	if tex != null:
+		sprite.texture = tex
+		if EnemyVisual.has_animation_set(type_key):
+			# Keep the feet on the same baseline even for the low fallen pose.
+			sprite.position.y = _foot_y - tex.get_height() * sprite.scale.y * 0.5
+
+func _animate_pose(delta: float) -> void:
+	if not EnemyVisual.has_animation_set(type_key):
+		return
+	if animation_state == "idle":
+		_idle_time += delta
+		sprite.scale.y = _rest_scale * (1.0 + 0.022 * sin(_idle_time * 3.5))
+		sprite.position.y = _foot_y - sprite.texture.get_height() * sprite.scale.y * 0.5
+	elif animation_state == "hit":
+		sprite.position.x = (1.0 if sprite.flip_h else -1.0) * 4.0 * sin(PI * _hit_left / HIT_DURATION)
 
 func recalculate_path() -> void:
 	var next_idx := checkpoint_index + 1
@@ -207,7 +240,10 @@ func take_damage(amount: float, school: String = "physical", delivery: String = 
 	hp -= dealt
 	_update_hp_ui()
 
-	if dealt > 0.0:
+	if dealt > 0.0 and hp > 0.0 and _hit_cooldown <= 0.0:
+		# Continuous damage must leave time for a full stride.
+		_hit_cooldown = HIT_DURATION + 0.52
+		show_pose("hit")
 		sprite.modulate = Color(1.6, 1.2, 1.2)
 		var tw := create_tween()
 		tw.tween_property(sprite, "modulate", Color.WHITE, 0.1)
@@ -245,16 +281,23 @@ func apply_mark(duration_sec: float, factor: float = 1.2) -> void:
 	mark_factor = maxf(mark_factor, factor)
 
 func _process(delta: float) -> void:
-	if NetworkManager.is_coop_client():
+	if not alive:
 		return
-	if not alive or not MatchState.wave_in_progress:
+	_hit_left = maxf(0.0, _hit_left - delta)
+	_hit_cooldown = maxf(0.0, _hit_cooldown - delta)
+	if NetworkManager.is_coop_client():
+		_animate_pose(delta)
 		return
 	var dt := delta * MatchState.game_speed
-	EnemyFxAPI.phase(self, dt)
-	animation_state = "walk"
-	var animated := EnemyVisual.texture_for(type_key, animation_frame, "walk")
-	if animated != null:
-		sprite.texture = animated
+	if _hit_left > 0.0:
+		show_pose("hit")
+	elif not MatchState.wave_in_progress or stun_timer > 0.0 or path_points.is_empty():
+		show_pose("idle")
+	else:
+		EnemyFxAPI.phase(self, dt)
+	_animate_pose(delta)
+	if not MatchState.wave_in_progress:
+		return
 	queue_redraw()
 
 	if poison_timer > 0.0:
@@ -340,7 +383,7 @@ func _process(delta: float) -> void:
 
 	if absf(to_target.x) > 0.5:
 		facing = -1.0 if to_target.x < 0.0 else 1.0
-		var faces_right := type_key == "skeleton" or EnemyVisual.RAT_FRAMES.has(type_key)
+		var faces_right := type_key == "skeleton" or EnemyVisual.has_animation_set(type_key)
 		sprite.flip_h = (to_target.x < 0.0) if faces_right else (to_target.x > 0.0)
 
 	if dist <= step:
@@ -367,10 +410,6 @@ func _update_hp_ui() -> void:
 func _die() -> void:
 	if not alive:
 		return
-	if boss_visual:
-		var pulse := 1.0 + sin(animation_clock * 3.0) * 0.06
-		draw_arc(Vector2.ZERO, 38.0 * pulse, 0.0, TAU, 48, Color("#ffb84d", 0.72), 2.5)
-		draw_arc(Vector2.ZERO, 45.0 * pulse, -0.8, 1.3, 18, Color("#e04b54", 0.60), 3.0)
 	alive = false
 	AudioManager.play_sfx("death", 200, 0.6)
 	if "split_rats" in abilities:
@@ -381,12 +420,10 @@ func _die() -> void:
 	emit_signal("died", self)
 	hp_bar.hide()
 	hp_label.hide()
-	var death_texture := EnemyVisual.texture_for(type_key, 0, "death")
-	if death_texture != null:
-		sprite.texture = death_texture
+	show_pose("dead")
+	queue_redraw()
 	var fade := create_tween().set_parallel(true)
 	fade.tween_property(self, "modulate:a", 0.0, 0.4)
-	fade.tween_property(sprite, "rotation", 0.15, 0.4)
 	fade.chain().tween_callback(queue_free)
 
 func _draw() -> void:

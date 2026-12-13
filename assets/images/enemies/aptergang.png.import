@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtwmb51cvjk3b"
-path="res://.godot/imported/wolf-sheet-v2.png-3de1efab99f640a27c3eae492d62881b.ctex"
+uid="uid://dp3an8yt73it7"
+path="res://.godot/imported/aptergang.png-3be610704c0639b7d3bdbf8cfa833921.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/images/wolf-sheet-v2.png"
-dest_files=["res://.godot/imported/wolf-sheet-v2.png-3de1efab99f640a27c3eae492d62881b.ctex"]
+source_file="res://assets/images/enemies/aptergang.png"
+dest_files=["res://.godot/imported/aptergang.png-3be610704c0639b7d3bdbf8cfa833921.ctex"]
 
 [params]
 
