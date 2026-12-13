@@ -76,8 +76,7 @@ static func icon_for_rune(rune_name: String, level: int = 1) -> Texture2D:
 	return null
 
 static func icon_for_recipe(recipe_key: String) -> Texture2D:
-	var path := "res://assets/images/tower-%s.png" % recipe_key
-	return load(path) if ResourceLoader.exists(path) else null
+	return recipe_texture(recipe_key)
 
 static func create_rune_button(rune_name: String, level: int = 1, selected: bool = false, compact: bool = false) -> Button:
 	var cfg: Dictionary = GameData.RUNES_CONFIG.get(rune_name, {})

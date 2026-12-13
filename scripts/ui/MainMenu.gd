@@ -680,6 +680,21 @@ func _open_bestiary(tab: String) -> void:
 				gods.append(god)
 		_add_entries("Покровители", gods, "god")
 
+func _style_index_row(row: Button, pinned: bool) -> void:
+	var ink := Color("#45200e")
+	var normal := UiTheme.make_box(Color("#8c49132b") if pinned else Color("#00000000"), Color("#89491288") if pinned else Color("#00000000"), 1, 4, 6)
+	var hover := UiTheme.make_box(Color("#8c491244"), Color("#89491288"), 1, 4, 6)
+	row.add_theme_stylebox_override("normal", normal)
+	row.add_theme_stylebox_override("hover", hover)
+	row.add_theme_stylebox_override("pressed", hover)
+	row.add_theme_stylebox_override("focus", hover)
+	row.add_theme_color_override("font_color", ink)
+	row.add_theme_color_override("font_hover_color", ink)
+	row.add_theme_color_override("font_pressed_color", ink)
+	row.add_theme_color_override("font_focus_color", ink)
+	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.text = ("◆   " if pinned else "     ") + str(row.get_meta("title", row.text))
+
 func _unpin() -> void:
 	_bestiary_pinned_key = ""
 	if is_instance_valid(_pinned_button):
@@ -741,11 +756,20 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 		elif kind == "god":
 			tex = _load_divine_icon(PATRON_ICONS[key])
 			description = "%s\n\n%s\n%s" % [item.name, item.bonus_text, item.malus_text]
+		elif kind == "rune":
+			tex = TowerVisual.icon_for_rune(key, 1)
+			description = "%s\n%s" % [item.name, item.effect_desc]
 		elif kind == "recipe":
 			tex = TowerVisual.icon_for_recipe(key)
-			var runes_str := ", ".join(PackedStringArray(item.get("rune_types", [])))
-			description = "%s\nУрон: %s | Рад: %s\nСборка: %s" % [
-				item.get("name", key), str(item.get("damage", 0)), str(item.get("range", 0)), runes_str
+			var ingredients := PackedStringArray()
+			for requirement in RuneManager.get_recipe_requirements(item):
+				if requirement[0] == "recipe":
+					ingredients.append(str(GameData.RECIPES[requirement[1]].name))
+				else:
+					ingredients.append("%s ур. %d" % [requirement[1], requirement[2]])
+			var damage_label := "Урон/с" if item.get("attack_mode") == "aura" else "Урон"
+			description = "%s\n%s: %s | Радиус: %s\nСборка: %s" % [
+				item.get("name", key), damage_label, str(item.get("damage", 0)), str(item.get("range", 0)), ", ".join(ingredients)
 			]
 		var row := Button.new()
 		row.set_meta("title", str(item.get("name", key)))

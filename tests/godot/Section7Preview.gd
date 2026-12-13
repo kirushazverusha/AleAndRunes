@@ -45,7 +45,8 @@ func _ready() -> void:
 	battle._refresh_ui()
 	await _capture("section7-hand10")
 	for btn in battle.hand_box.get_children():
-		if btn.get_global_rect().end.y > battle._reroll_btn.get_global_rect().position.y or btn.get_child(0).texture == null:
+		var rune := MatchState.hand_runes[btn.get_index()]
+		if btn.get_global_rect().end.y > battle._reroll_btn.get_global_rect().position.y or TowerVisual.icon_for_rune(str(rune.type), int(rune.level)) == null:
 			_fail("missing or overflowing rune art")
 	MatchState.hand_runes = original_hand
 	MatchState.selected_rune_index = -1
@@ -398,7 +399,7 @@ func _finish() -> void:
 		print("Section7Preview: PASS; FINAL_MARKER=SECTION7_PREVIEW_DONE")
 		get_tree().quit(0)
 	else:
-		print("Section7Preview: FAILURES=%s" % failures)
+		print("Section7Preview: FAILURES=%s" % str(failures))
 		get_tree().quit(1)
 
 func _escape_event() -> InputEventKey:
