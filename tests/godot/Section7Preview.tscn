@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/godot/Section7Preview.gd" id="1"]
+
+[node name="Section7Preview" type="Node"]
+script = ExtResource("1")

@@ -24,6 +24,7 @@ func _ready() -> void:
 	_test_combat()
 	_test_network_economy()
 	_test_field_navigation()
+	_test_battle_ui_layout()
 	_test_battle_atmosphere()
 	for message in failures:
 		print("FAIL: ", message)
@@ -71,6 +72,17 @@ func _test_battle_atmosphere() -> void:
 	atmosphere.trigger_lightning(Vector2(50, 60))
 	check(atmosphere.lightning_flash > 0.0 and atmosphere.lightning_target == Vector2(50, 60), "Lightning flash is event-triggered")
 	atmosphere.free()
+
+func _test_battle_ui_layout() -> void:
+	var battle := preload("res://scenes/battle/Battle.tscn").instantiate()
+	add_child(battle)
+	MatchState.tavern_hp = 73
+	MatchState.max_tavern_hp = 100
+	battle._selected_cell = Vector2i(-1, -1)
+	battle._update_info_panel()
+	check(battle.info_panel.visible and battle.info_label.text.contains("73 / 100"), "Empty selection keeps tavern health panel visible")
+	check(battle.get_card_rect(0, 3).position.x < battle.get_card_rect(1, 3).position.x, "Gift cards use a shared centered layout")
+	battle.free()
 
 func _test_save_migration() -> void:
 	var normalized := SaveManager.normalize_save({"silver": 250.0, "upgrades": {"strong_tavern": 2.0}, "settings": {"fullscreen": true}})

@@ -1,12 +1,12 @@
 class_name DamageStatsPanel
 extends Node2D
 
-const PANEL_SIZE := Vector2(300, 500)
+const STATS_H := 500
 const SOURCE_COLORS := [Color("#dc3c3c"), Color("#3c8cdc"), Color("#62cf77"), Color("#ffdc50"), Color("#c878f0"), Color("#78c8ff"), Color("#dc965a"), Color("#a573d2")]
 var elapsed := 0.0
 
 func _ready() -> void:
-	z_index = 2
+	position.y = 10
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -49,5 +49,5 @@ func _draw() -> void:
 		draw_rect(Rect2(15, y + 8, 270, 7), Color("#111b24"), true)
 		draw_rect(Rect2(15, y + 8, 270 * ratio, 7), item["color"], true)
 		y += 43.0
-	draw_line(Vector2(15, PANEL_SIZE.y - 62), Vector2(285, PANEL_SIZE.y - 62), Color("#967d59", 0.65), 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(15, PANEL_SIZE.y - 30), "Всего: %d" % int(total), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#f0e2bd"))
+	draw_line(Vector2(15, STATS_H - 62), Vector2(285, STATS_H - 62), Color("#967d59", 0.65), 1.0)
+	draw_string(ThemeDB.fallback_font, Vector2(15, STATS_H - 30), "Всего: %d" % int(total), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#f0e2bd"))

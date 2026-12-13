@@ -128,6 +128,12 @@ func handle_command(cmd: Dictionary) -> void:
 				MatchState.completed_waves = int(cmd.get("completed", 0))
 				MatchState.wave_number = int(cmd.get("wave", MatchState.wave_number))
 				MatchState.total_damage = float(cmd.get("damage", MatchState.total_damage))
+				MatchState.damage_by_source.clear()
+				var leaders = cmd.get("top_sources", [])
+				if leaders is Array:
+					for entry in leaders.slice(0, 3):
+						if entry is Dictionary and entry.has("name") and entry.has("damage"):
+							MatchState.damage_by_source[str(entry.name)] = float(entry.damage)
 				battle._on_game_over(bool(cmd.get("won", false)))
 		"wall":
 			if is_coop():

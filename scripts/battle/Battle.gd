@@ -14,6 +14,14 @@ const BossFxLayer := preload("res://scripts/ui/BossFx.gd")
 
 const FIELD_POS := Vector2(148.0, 58.0)
 const CELL := 77
+const STATS_H := DamageStatsPanel.STATS_H
+# Atlas order is part of the save/network-facing card presentation.
+const GIFTS := [
+	"damage_boost", "range_boost", "speed_boost", "tavern_heal",
+	"tavern_regen", "max_hp", "brokkr_forge", "odin_eye",
+	"mimir_wisdom", "thor_wrath", "niflheim_breath", "jormungandr_venom",
+	"loki_curse", "valhalla_echo", "berserker_rune", "thunder_hammer",
+]
 
 @onready var field_container: Control = $FieldContainer
 @onready var enemies_layer: Node2D = $FieldContainer/EnemiesLayer
@@ -92,13 +100,15 @@ func _ready() -> void:
 		var luck: int = int(bonuses.get("rune_luck", 0))
 		MatchState.hand_runes = RuneManager.generate_hand(1, extra, luck, SaveManager.get_unlocked_runes_list())
 
-	UiTheme.style_panel($HudTop, Color("#0e171f"), Color("#967d59"), 0)
-	UiTheme.style_panel($HandPanel, Color("#1b2630"), Color("#967d59"), 0)
-	UiTheme.style_panel($RightPanel, Color("#1d2a33"), Color("#967d59"), 0)
-	UiTheme.style_panel($BottomBar, Color("#0e171f"), Color("#967d59"), 0)
+	UiTheme.style_carved_panel($HudTop)
+	UiTheme.style_carved_panel($HandPanel)
+	UiTheme.style_carved_panel($RightPanel)
+	UiTheme.style_carved_panel($BottomBar)
+	info_panel.position = Vector2(4, STATS_H + 50)
+	info_panel.size = Vector2(292, 1018 - STATS_H - 50)
 	$HandPanel/HandTitle.add_theme_color_override("font_color", UiTheme.COL_GOLD)
 	$HandPanel/HandTitle.add_theme_font_size_override("font_size", 18)
-	UiTheme.style_panel(info_panel, UiTheme.COL_PANEL_DARK, UiTheme.COL_GOLD, 8)
+	UiTheme.style_carved_panel(info_panel)
 	UiTheme.style_button(start_btn, true)
 	UiTheme.style_button(speed_btn)
 	UiTheme.style_button(target_btn)
@@ -1019,6 +1029,8 @@ func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vect
 
 func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:
 	tavern_hp_label.text = "Таверна: %d / %d HP" % [new_hp, max_hp]
+	if _selected_cell == Vector2i(-1, -1):
+		_update_info_panel()
 	if NetworkManager.is_mp:
 		NetworkManager.send_state_sync({"tavern_hp": new_hp})
 
@@ -1027,8 +1039,14 @@ func _on_game_over(won: bool) -> void:
 	if _is_game_over:
 		return
 	_is_game_over = true
+	var top_sources: Array = []
+	for source in MatchState.damage_by_source.keys():
+		top_sources.append({"name": str(source), "damage": int(MatchState.damage_by_source[source])})
+	top_sources.sort_custom(func(a: Dictionary, b: Dictionary): return int(a["damage"]) > int(b["damage"]))
+
+	top_sources = top_sources.slice(0, 3)
 	if _mp.is_coop() and NetworkManager.is_host:
-		NetworkManager.send_command({"act": "coop_game_over", "won": won, "completed": MatchState.completed_waves, "damage": MatchState.total_damage, "wave": MatchState.wave_number})
+		NetworkManager.send_command({"act": "coop_game_over", "won": won, "completed": MatchState.completed_waves, "damage": MatchState.total_damage, "wave": MatchState.wave_number, "top_sources": top_sources})
 	_mp.match_ended = true
 	MatchState.wave_in_progress = false
 	_spawn_queue.clear()
@@ -1051,9 +1069,12 @@ func _on_game_over(won: bool) -> void:
 	var diff_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
 	var silver_mult: float = float(diff_cfg.get("silver_mult", 1.0))
 	var earned: int = int(roundf(float(waves_passed * GameData.SILVER_PER_WAVE + bonus) * silver_mult))
-
-	SaveManager.data["silver"] = int(SaveManager.data.get("silver", 0)) + earned
-	var stats: Dictionary = SaveManager.data.get("stats", {})
+	# The host owns the run economy.  A co-op client may show the result screen,
+	# but must not duplicate the host's silver in its local save.
+	var local_reward := not NetworkManager.is_coop_client()
+	if local_reward:
+		SaveManager.data["silver"] = int(SaveManager.data.get("silver", 0)) + earned
+	var stats: Dictionary = SaveManager.data.get("stats", {}).duplicate()
 	stats["total_waves_passed"] = int(stats.get("total_waves_passed", 0)) + waves_passed
 	stats["total_damage"] = int(stats.get("total_damage", 0)) + int(MatchState.total_damage)
 	if won:
@@ -1063,36 +1084,67 @@ func _on_game_over(won: bool) -> void:
 	stats["max_wave_reached"] = maxi(int(stats.get("max_wave_reached", 0)), MatchState.wave_number)
 	if bool(diff_cfg.get("endless", false)):
 		stats["best_endless_wave"] = maxi(int(stats.get("best_endless_wave", 0)), waves_passed)
-	SaveManager.data["stats"] = stats
-	SaveManager.evaluate_achievements()
-	SaveManager.save_game()
+	if local_reward:
+		SaveManager.data["stats"] = stats
+		SaveManager.evaluate_achievements()
+		SaveManager.save_game()
 
 	var end_panel := Panel.new()
+	end_panel.name = "Results"
+	end_panel.z_index = 90
 	end_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(end_panel)
 	var result_art := TextureRect.new()
-	result_art.texture = load("res://assets/images/run-results.png")
+	var landscape := AtlasTexture.new()
+	landscape.atlas = preload("res://assets/images/run-results.png")
+	var half := landscape.atlas.get_height() / 2.0
+	landscape.region = Rect2(0, 0 if won else half, landscape.atlas.get_width(), half)
+	result_art.texture = landscape
 	result_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	result_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	result_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	result_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	result_art.modulate = Color(0.45, 0.45, 0.45, 1.0)
 	end_panel.add_child(result_art)
 
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color("#080f1af0"), Color("#080f1ac0"), Color("#080f1a00")])
+	gradient.offsets = PackedFloat32Array([0.0, 0.30, 0.65])
+	var veil := TextureRect.new()
+	var ramp := GradientTexture2D.new()
+	ramp.gradient = gradient
+	ramp.fill_to = Vector2.RIGHT
+	veil.texture = ramp
+	veil.size = Vector2(1920, 1080)
+	end_panel.add_child(veil)
+	var title := Label.new()
+	title.text = "ПОБЕДА" if won else "ПОРАЖЕНИЕ"
+	title.position = Vector2(140, 210)
+	title.add_theme_font_size_override("font_size", 62)
+	title.modulate = UiTheme.COL_GOLD
+	end_panel.add_child(title)
 	var lbl := Label.new()
-	lbl.position = Vector2(0, 340)
-	lbl.size = Vector2(1920, 180)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 32)
-	lbl.text = "%s\nПройдено волн: %d  |  Нанесено урона: %d\nПолучено серебра: +%d" % [
-		"ПОБЕДА! ТАВЕРНА ВЫСТОЯЛА!" if won else "ПОРАЖЕНИЕ! ТАВЕРНА ПАЛА!",
-		waves_passed, int(MatchState.total_damage), earned
-	]
+	lbl.name = "Summary"
+	lbl.position = Vector2(144, 324)
+	lbl.add_theme_font_size_override("font_size", 29)
+	lbl.add_theme_constant_override("line_spacing", 9)
+	lbl.text = "Пройдено волн: %d\nНанесено урона: %d" % [waves_passed, int(MatchState.total_damage)]
+	if local_reward:
+		lbl.text += "\nПолучено серебра: +%d" % earned
+	if not top_sources.is_empty():
+		lbl.text += "\n\nЛидеры по урону"
+	for source in top_sources:
+		lbl.text += "\n%s  ·  %d" % [source["name"], source["damage"]]
 	end_panel.add_child(lbl)
 
 	var back_btn := Button.new()
 	back_btn.text = "В главное меню"
-	back_btn.position = Vector2(1920 * 0.5 - 140, 560)
+	UiTheme.style_button(back_btn, true)
+	back_btn.position = Vector2(144, 780)
+	var shortcut := Shortcut.new()
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	shortcut.events = [escape]
+	back_btn.shortcut = shortcut
 	back_btn.size = Vector2(280, 56)
 	back_btn.add_theme_font_size_override("font_size", 22)
 	back_btn.pressed.connect(func():
@@ -1147,16 +1199,6 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UiTheme.style_panel(overlay, Color(0.04, 0.07, 0.11, 0.92), Color.TRANSPARENT, 0)
 	add_child(overlay)
-	var gift_art := TextureRect.new()
-	gift_art.position = Vector2(620, 150)
-	gift_art.size = Vector2(680, 680)
-	gift_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	gift_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	gift_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gift_art.modulate = Color(1, 1, 1, 0.22)
-	gift_art.texture = load("res://assets/images/divine-gifts.png")
-	overlay.add_child(gift_art)
-
 	var title := Label.new()
 	title.text = "ВЫБЕРИ ДАР БОГОВ"
 	title.position = Vector2(0, 260)
@@ -1166,22 +1208,31 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 	title.modulate = Color("#dab770")
 	overlay.add_child(title)
 
-	var hbox := HBoxContainer.new()
-	hbox.position = Vector2(1920 * 0.5 - 390, 350)
-	hbox.size = Vector2(780, 260)
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 30)
-	overlay.add_child(hbox)
-
-	for card in chosen:
+	for card_index in chosen.size():
+		var card = chosen[card_index]
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(240, 240)
-		btn.add_theme_font_size_override("font_size", 19)
-		var is_rare: bool = bool(card[3])
-		btn.text = ("%s%s\n\n%s" % ["★ РЕДКИЙ ДАР\n" if is_rare else "", card[1], card[2]])
-		if is_rare:
-			btn.modulate = Color("#ffe16e")
+		var rect := get_card_rect(card_index, chosen.size())
+		btn.position = rect.position
+		btn.size = rect.size
+		var is_rare := bool(card[3])
 		UiTheme.style_button(btn, is_rare)
+		var icon := TextureRect.new()
+		icon.position = Vector2(rect.size.x / 2 - 68, 20)
+		icon.size = Vector2(136, 136)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.texture = _load_gift_icon(GIFTS.find(str(card[0])))
+		btn.add_child(icon)
+		var caption := Label.new()
+		caption.position = Vector2(16, 166)
+		caption.size = Vector2(rect.size.x - 32, 152)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caption.add_theme_font_size_override("font_size", 21)
+		caption.modulate = UiTheme.COL_GOLD if is_rare else UiTheme.COL_TEXT
+		caption.text = ("%s%s\n\n%s" % ["★ РЕДКИЙ ДАР\n" if is_rare else "", card[1], card[2]])
+		btn.add_child(caption)
 		var cid: String = card[0]
 		btn.pressed.connect(func():
 			if NetworkManager.is_coop_client():
@@ -1189,7 +1240,24 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 			else:
 				_apply_selected_card(cid)
 		)
-		hbox.add_child(btn)
+		overlay.add_child(btn)
+
+func get_card_rect(index: int, card_count: int = 3) -> Rect2:
+	var width := 340.0
+	var gap := 30.0
+	var total := float(card_count) * width + float(maxi(card_count - 1, 0)) * gap
+	return Rect2(Vector2(960.0 - total * 0.5 + float(index) * (width + gap), 350.0), Vector2(width, 346.0))
+
+func _load_gift_icon(index: int) -> Texture2D:
+	var path := "res://assets/images/divine-gifts.png"
+	if not ResourceLoader.exists(path) or index < 0 or index >= 16:
+		return null
+	var atlas := load(path) as Texture2D
+	var side := atlas.get_width() / 4.0
+	var tex := AtlasTexture.new()
+	tex.atlas = atlas
+	tex.region = Rect2(float(index % 4) * side, float(index / 4) * side, side, side)
+	return tex
 
 func _apply_selected_card(card_id: String) -> void:
 	var found: bool = false
@@ -1289,18 +1357,29 @@ func _update_stats_panel() -> void:
 	lines.append("\nВсего: %d" % int(MatchState.total_damage))
 	stats_label.text = "\n".join(lines)
 
+const EFFECT_NAMES := {
+	"crit": "критический удар", "poison": "яд", "slow": "замедление", "stun": "оглушение",
+	"mark": "метка", "execute": "добивание", "splash": "урон по площади",
+	"chain_lightning": "цепная молния", "armor_pierce": "пробивание брони",
+	"aura_damage": "аура урона", "aura_speed": "аура скорости", "aura_slow": "аура замедления"
+}
+
 func _update_info_panel() -> void:
+	for child in craft_box.get_children():
+		child.queue_free()
 	if not MatchState.placed_runes.has(_selected_cell):
-		info_panel.visible = false
+		info_panel.visible = true
+		target_btn.visible = false
+		delete_btn.visible = false
+		info_label.text = "ТАВЕРНА\nЗдоровье: %d / %d HP\n\nВыберите башню или стену\nдля свойств и действий." % [MatchState.tavern_hp, MatchState.max_tavern_hp]
+		info_panel.tooltip_text = "Здоровье таверны: %d / %d HP" % [MatchState.tavern_hp, MatchState.max_tavern_hp]
 		return
 	info_panel.visible = true
+	delete_btn.visible = true
 	var data: Dictionary = MatchState.placed_runes[_selected_cell]
 	var ttype: String = data["type"]
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_label.custom_minimum_size = Vector2(268, 168)
-
-	for child in craft_box.get_children():
-		child.queue_free()
+	info_label.custom_minimum_size = Vector2(250, 168)
 
 	if ttype == "wall":
 		info_label.text = "Стена\nБлокирует путь врагам"
@@ -1317,7 +1396,10 @@ func _update_info_panel() -> void:
 	var speed_label: String = "постоянно" if mode_label == "аура" else str(snappedf(effective_speed, 0.01))
 	var school_label: String = str({"physical": "физический", "magic": "магический", "hybrid": "гибридный"}.get(str(st.get("damage_school", "")), str(st.get("damage_school", ""))))
 	var effect_value: Variant = st.get("effect", st.get("effects", "—"))
-	info_label.text = "%s\nДействие: цель «%s» или рецепт\nУрон%s: %s   Радиус: %s\nСкорость: %s   Тип: %s\nШкола: %s\nЭффект: %s" % [title, t.target_mode, "/с" if mode_label == "аура" else "", str(st.get("damage", 0)), str(st.get("range", 0)), speed_label, mode_label, school_label, str(effect_value)]
+	var effects := PackedStringArray()
+	for effect in (effect_value if effect_value is Array else [effect_value]):
+		effects.append(str(EFFECT_NAMES.get(effect, effect)))
+	info_label.text = "%s\nДействие: цель «%s» или рецепт\nУрон%s: %s   Радиус: %s\nСкорость: %s   Тип: %s\nШкола: %s\nЭффект: %s" % [title, t.target_mode, "/с" if mode_label == "аура" else "", str(st.get("damage", 0)), str(st.get("range", 0)), speed_label, mode_label, school_label, ", ".join(effects)]
 	info_panel.tooltip_text = "%s\n%s" % [title, info_label.text]
 
 	if ttype == "tower":

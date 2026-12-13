@@ -184,26 +184,34 @@ static func open_wave_builder(parent: Control, initial_wave: Array[String], on_a
 	overlay.name = "WaveBuilderOverlay"
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(overlay)
+	var book := TextureRect.new()
+	book.texture = preload("res://assets/images/bestiary-book.png")
+	book.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	book.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	book.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(book)
 
 	var title := Label.new()
-	title.text = "КОНСТРУКТОР СЛЕДУЮЩЕЙ ВОЛНЫ (ДЕБАГ)"
-	title.position = Vector2(0, 30)
-	title.size = Vector2(1920, 44)
+	title.text = "КОНСТРУКТОР ВОЛНЫ"
+	title.position = Vector2(160, 105)
+	title.size = Vector2(680, 48)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 32)
-	title.modulate = Color("#dab770")
+	title.modulate = Color("#482811")
 	overlay.add_child(title)
 
 	var summary_lbl := Label.new()
-	summary_lbl.position = Vector2(100, 88)
-	summary_lbl.size = Vector2(1720, 40)
+	summary_lbl.position = Vector2(1070, 110)
+	summary_lbl.size = Vector2(640, 800)
+	summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary_lbl.modulate = Color("#482811")
 	summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	summary_lbl.add_theme_font_size_override("font_size", 19)
+	summary_lbl.add_theme_font_size_override("font_size", 25)
 	overlay.add_child(summary_lbl)
 
 	var update_summary := func():
 		if custom_wave.is_empty():
-			summary_lbl.text = "Нажмите на монстров ниже, чтобы добавить их в следующую волну"
+			summary_lbl.text = "Нажмите на противников слева, чтобы добавить их в следующую волну"
 			return
 		var counts := {}
 		for k in custom_wave:
@@ -212,16 +220,16 @@ static func open_wave_builder(parent: Control, initial_wave: Array[String], on_a
 		for k: String in counts.keys():
 			var mname: String = GameData.enemy_types.get(k, {}).get("name", k)
 			parts.append("%s ×%d" % [mname, int(counts[k])])
-		summary_lbl.text = "Состав (%d): %s" % [custom_wave.size(), ", ".join(parts)]
+		summary_lbl.text = "Состав волны (%d)\n\n%s" % [custom_wave.size(), "\n".join(parts)]
 	update_summary.call()
 
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(210, 145)
-	scroll.size = Vector2(1500, 820)
+	scroll.position = Vector2(176, 175)
+	scroll.size = Vector2(700, 734)
 	overlay.add_child(scroll)
 
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 14)
 	scroll.add_child(grid)
@@ -229,7 +237,8 @@ static func open_wave_builder(parent: Control, initial_wave: Array[String], on_a
 	for mkey: String in GameData.enemy_types.keys():
 		var mdata: Dictionary = GameData.enemy_types[mkey]
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(355, 76)
+		btn.custom_minimum_size = Vector2(324, 76)
+		UiTheme.style_button(btn)
 		btn.add_theme_font_size_override("font_size", 18)
 		btn.text = "%s\nHP: %s | Скор: %s" % [mdata.get("name", mkey), str(mdata.get("hp", 0)), str(mdata.get("speed", 0))]
 		var mk := mkey
@@ -249,7 +258,7 @@ static func open_wave_builder(parent: Control, initial_wave: Array[String], on_a
 	var apply_btn := Button.new()
 	apply_btn.text = "Применить волну"
 	apply_btn.custom_minimum_size = Vector2(200, 48)
-	apply_btn.modulate = Color("#8ce696")
+	UiTheme.style_button(apply_btn, true)
 	apply_btn.pressed.connect(func():
 		on_apply.call(custom_wave)
 		overlay.queue_free()
@@ -259,6 +268,7 @@ static func open_wave_builder(parent: Control, initial_wave: Array[String], on_a
 	var clear_btn := Button.new()
 	clear_btn.text = "Очистить"
 	clear_btn.custom_minimum_size = Vector2(180, 48)
+	UiTheme.style_button(clear_btn)
 	clear_btn.pressed.connect(func():
 		custom_wave.clear()
 		update_summary.call()
@@ -268,6 +278,7 @@ static func open_wave_builder(parent: Control, initial_wave: Array[String], on_a
 	var cancel_btn := Button.new()
 	cancel_btn.text = "Отмена [ESC]"
 	cancel_btn.custom_minimum_size = Vector2(180, 48)
+	UiTheme.style_button(cancel_btn)
 	cancel_btn.pressed.connect(overlay.queue_free)
 	hbox.add_child(cancel_btn)
 	return overlay
