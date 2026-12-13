@@ -7,6 +7,7 @@ const FLOATING_TEXT_SCENE := preload("res://scenes/entities/FloatingText.tscn")
 const VersusOverlay := preload("res://scripts/ui/VersusOverlay.gd")
 const BattleAtmosphere := preload("res://scripts/ui/BattleAtmosphere.gd")
 const DamageStatsPanel := preload("res://scripts/ui/DamageStatsPanel.gd")
+const TowerFxLayer := preload("res://scripts/ui/TowerFx.gd")
 
 
 const FIELD_POS := Vector2(148.0, 58.0)
@@ -38,6 +39,7 @@ var _spawn_interval: float = 1.0
 var _weather_timer: float = 0.0
 var _selected_cell := Vector2i(-1, -1)
 var _tower_nodes: Dictionary = {}   # Vector2i -> Tower
+var _tower_fx: Node2D
 var _wall_nodes: Dictionary = {}    # Vector2i -> Node2D
 var _path_line: Line2D
 var navigation := preload("res://scripts/ui/FieldNavigation.gd").new()
@@ -65,6 +67,9 @@ var _atmosphere: BattleAtmosphere
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
 	field_container.position = FIELD_POS
+	_tower_fx = TowerFxLayer.new()
+	_tower_fx.name = "TowerFx"
+	fx_layer.add_child(_tower_fx)
 	start_btn.pressed.connect(_on_start_wave_pressed)
 	speed_btn.pressed.connect(_on_speed_pressed)
 	target_btn.pressed.connect(_on_cycle_target_pressed)
@@ -569,6 +574,8 @@ func _spawn_tower_node(cell: Vector2i, ttype: String, key: String, lvl: int) -> 
 	t.aura_damage_dealt.connect(_on_aura_damage)
 	_tower_nodes[cell] = t
 	_recalculate_all_auras()
+	if _tower_fx != null:
+		_tower_fx.start(MatchState.placed_runes.get(cell, {}), cell)
 
 func _recalculate_all_auras() -> void:
 	for tower: Tower in _tower_nodes.values():
@@ -952,6 +959,8 @@ func _apply_rune_merge(target_c: Vector2i, second_c: Vector2i) -> void:
 	MatchState.placed_runes[second_c] = {"type": "wall", "rune": "стена", "level": 0}
 	_wall_nodes[second_c] = _spawn_wall_visual(second_c)
 	_recalculate_all_auras()
+	if _tower_fx != null:
+		_tower_fx.start(MatchState.placed_runes[target_c], target_c, [second_c])
 
 
 func _craft_recipe(rkey: String) -> void:
@@ -982,6 +991,8 @@ func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vect
 			MatchState.placed_runes[c] = {"type": "wall", "rune": "стена", "level": 0}
 			_wall_nodes[c] = _spawn_wall_visual(c)
 	_recalculate_all_auras()
+	if _tower_fx != null:
+		_tower_fx.start(MatchState.placed_runes[target_cell], target_cell, cells)
 
 
 func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:

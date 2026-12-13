@@ -1,6 +1,8 @@
 class_name Enemy
 extends Node2D
 
+const EnemyFxAPI := preload("res://scripts/ui/EnemyFx.gd")
+
 signal died(enemy: Enemy)
 signal reached_tavern(enemy: Enemy)
 signal spawn_minion_requested(type_key: String, world_pos: Vector2, checkpoint_idx: int)
@@ -39,6 +41,9 @@ var shield_active: float = 0.0
 var nix_invulnerable: bool = false
 var enraged: bool = false
 var animation_clock: float = 0.0
+var animation_frame: int = 0
+var animation_state: String = "idle"
+var facing: float = 1.0
 var fallback_visual := false
 var fallback_radius := 18.0
 var fallback_color := Color("#b45f78")
@@ -245,8 +250,9 @@ func _process(delta: float) -> void:
 	if not alive or not MatchState.wave_in_progress:
 		return
 	var dt := delta * MatchState.game_speed
-	animation_clock += dt
-	var animated := EnemyVisual.texture_for(type_key, int(animation_clock * 8.0), "walk")
+	EnemyFxAPI.phase(self, dt)
+	animation_state = "walk"
+	var animated := EnemyVisual.texture_for(type_key, animation_frame, "walk")
 	if animated != null:
 		sprite.texture = animated
 	queue_redraw()
@@ -333,6 +339,7 @@ func _process(delta: float) -> void:
 	var step := speed * dt
 
 	if absf(to_target.x) > 0.5:
+		facing = -1.0 if to_target.x < 0.0 else 1.0
 		sprite.flip_h = (to_target.x < 0.0) if type_key == "skeleton" else (to_target.x > 0.0)
 
 	if dist <= step:
@@ -382,6 +389,7 @@ func _die() -> void:
 	fade.chain().tween_callback(queue_free)
 
 func _draw() -> void:
+	EnemyFxAPI.draw_ground(self, maxf(14.0, fallback_radius * 1.8))
 	if not alive:
 		return
 	if fallback_visual:
