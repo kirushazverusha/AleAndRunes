@@ -41,6 +41,11 @@ var shield_cd: float = 6.0
 var shield_active: float = 0.0
 var nix_invulnerable: bool = false
 var enraged: bool = false
+var enrage_always_active: bool = false
+var is_shadow_clone: bool = false
+var event_resist_bonus: float = 0.0
+var event_incoming_mult: float = 1.0
+
 var animation_clock: float = 0.0
 var animation_frame: int = 0
 var animation_state: String = "idle"
@@ -77,10 +82,13 @@ func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int =
 		abilities.erase("evasive")
 
 	var diff := maxf(0.0, float(wave_number - 1))
-	var hp_scale := pow(1.1, diff)
+	var mid_steps := clampf(diff - 5.0, 0.0, 9.0)
+	var late_steps := maxf(0.0, diff - 14.0)
+	var hp_scale := pow(1.17, mid_steps) * pow(1.21, late_steps)
+
 	if NetworkManager.is_mp and NetworkManager.mp_mode == "coop":
 		hp_scale *= 2.2
-	var spd_scale := 1.0 + diff * 0.015
+	var spd_scale := 1.0 + minf(diff, 5.0) * 0.012 + maxf(0.0, diff - 5.0) * 0.018
 	max_hp = roundf(float(data.get("hp", 30)) * hp_scale)
 	hp = max_hp
 	base_speed = float(data.get("speed", 1.0)) * 60.0 * spd_scale
@@ -89,10 +97,25 @@ func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int =
 	var diff_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
 	var god_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
 	var weather_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+	max_hp = roundf(max_hp * float(weather_cfg.get("enemy_hp_mult", 1.0)))
+	if not is_shadow_clone and weather_cfg.has("split_hp_mult"):
+		max_hp = maxf(1.0, roundf(max_hp * float(weather_cfg["split_hp_mult"])))
+	hp = max_hp
+	event_resist_bonus = float(weather_cfg.get("enemy_resist_bonus", 0.0))
+
+	if weather_cfg.has("berserk_chance") and randf() < float(weather_cfg["berserk_chance"]):
+		if "enrage" in abilities:
+			enrage_always_active = true
+			enraged = true
+		else:
+			abilities.append("enrage")
+			hp = maxf(1.0, roundf(max_hp * float(weather_cfg.get("berserk_hp_ratio", 0.4))))
+
 	base_speed *= diff_cfg.get("enemy_speed_mult", 1.0) * god_cfg.get("enemy_speed_mult", 1.0) * weather_cfg.get("enemy_speed_mult", 1.0)
 	var base_res: float = diff_cfg.get("slow_resist", 0.0)
 	var slow_eff: float = god_cfg.get("slow_effectiveness", 1.0)
 	slow_resist = clampf(1.0 - (1.0 - base_res) * slow_eff, 0.0, 0.95)
+
 
 	if MatchState.spawn_mark_duration > 0:
 		apply_mark(MatchState.spawn_mark_duration / 60.0, MatchState.spawn_mark_factor)
@@ -233,6 +256,13 @@ func take_damage(amount: float, school: String = "physical", delivery: String = 
 	else:
 		amount = _defended_damage(amount, school, delivery, armor_pierce)
 
+	if event_resist_bonus > 0.0:
+		amount *= maxf(0.1, 1.0 - event_resist_bonus)
+	amount *= event_incoming_mult
+
+	if MatchState.strongest_target_bonus > 0.0 and ("boss" in abilities or (hp / maxf(1.0, max_hp)) > 0.70):
+		amount *= (1.0 + MatchState.strongest_target_bonus)
+
 	if mark_timer > 0.0:
 		amount *= mark_factor
 
@@ -358,7 +388,8 @@ func _process(delta: float) -> void:
 
 	var enrage_mult := 1.0
 	if "enrage" in abilities:
-		if not enraged and (hp / maxf(1.0, max_hp)) < float(get_ability_cfg("enrage").get("hp_threshold", 0.30)):
+		var thresh: float = 1.01 if enrage_always_active else float(get_ability_cfg("enrage").get("hp_threshold", 0.30))
+		if not enraged and (hp / maxf(1.0, max_hp)) < thresh:
 			enraged = true
 		if enraged:
 			enrage_mult = float(get_ability_cfg("enrage").get("speed_multiplier", 1.75))
@@ -414,11 +445,18 @@ func _die() -> void:
 		return
 	alive = false
 	AudioManager.play_sfx("death", 200, 0.6)
-	if "split_rats" in abilities:
+	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+	if not is_shadow_clone and w_cfg.has("split_copies"):
+		var offsets := [Vector2(-10, -8), Vector2(10, -8), Vector2(0, 10)]
+		var copies: int = int(w_cfg.get("split_copies", 3))
+		for i in range(copies):
+			emit_signal("spawn_minion_requested", type_key, position + offsets[i % offsets.size()], checkpoint_index)
+	elif not is_shadow_clone and "split_rats" in abilities:
 		var offsets := [Vector2(-8, -6), Vector2(8, -6), Vector2(0, 8)]
 		var cfg := get_ability_cfg("split_rats")
 		for i in range(int(cfg.get("count", 3))):
 			emit_signal("spawn_minion_requested", str(cfg.get("spawn_type", "small_rat")), position + offsets[i % offsets.size()], checkpoint_index)
+
 	emit_signal("died", self)
 	hp_bar.hide()
 	hp_label.hide()

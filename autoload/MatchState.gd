@@ -186,9 +186,14 @@ func apply_card_bonus(card_id: String) -> void:
 			max_tavern_hp = mini(GameData.MAX_TAVERN_HP_CAP, max_tavern_hp + delta)
 			tavern_hp = mini(max_tavern_hp, tavern_hp + delta)
 		"brokkr_forge":
-			for cell in placed_runes.keys():
-				if placed_runes[cell].get("type") == "tower":
-					placed_runes[cell]["level"] = mini(5, int(placed_runes[cell].get("level", 1)) + 1)
+			var upgradable: Array[Vector2i] = []
+			for cell: Vector2i in placed_runes.keys():
+				if placed_runes[cell].get("type") == "tower" and int(placed_runes[cell].get("level", 1)) < 5:
+					upgradable.append(cell)
+			upgradable.shuffle()
+			for cell: Vector2i in upgradable.slice(0, 3):
+				placed_runes[cell]["level"] = mini(5, int(placed_runes[cell].get("level", 1)) + 1)
+
 		"odin_eye":
 			strongest_target_bonus += 0.25
 		"mimir_wisdom":

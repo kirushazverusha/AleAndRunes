@@ -122,11 +122,11 @@ layout_mode = 2
 [node name="TargetBtn" type="Button" parent="RightPanel/InfoPanel/VBox" unique_id=302642039]
 layout_mode = 2
 
-[node name="CraftScroll" type="ScrollContainer" parent="RightPanel/InfoPanel/VBox"]
+[node name="CraftScroll" type="ScrollContainer" parent="RightPanel/InfoPanel/VBox" unique_id=2084677919]
 layout_mode = 2
 size_flags_vertical = 3
-horizontal_scroll_mode = 0
 follow_focus = true
+horizontal_scroll_mode = 0
 
 [node name="CraftBox" type="VBoxContainer" parent="RightPanel/InfoPanel/VBox/CraftScroll" unique_id=1490155277]
 layout_mode = 2

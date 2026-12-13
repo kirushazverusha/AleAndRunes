@@ -150,6 +150,9 @@ func handle_command(cmd: Dictionary) -> void:
 		"merge":
 			if is_coop():
 				battle.net_apply_merge(Vector2i(int(cmd["tx"]), int(cmd["ty"])), Vector2i(int(cmd["sx"]), int(cmd["sy"])))
+		"downgrade":
+			if is_coop():
+				battle.net_apply_downgrade(Vector2i(int(cmd["x"]), int(cmd["y"])))
 		"delete":
 			if is_coop():
 				battle.net_apply_delete(Vector2i(int(cmd["x"]), int(cmd["y"])))

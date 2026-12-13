@@ -87,7 +87,7 @@ func _ready() -> void:
 	fx_layer.add_child(_patron_fx)
 	start_btn.pressed.connect(_on_start_wave_pressed)
 	speed_btn.pressed.connect(_on_speed_pressed)
-	target_btn.pressed.connect(_on_cycle_target_pressed)
+	target_btn.pressed.connect(_on_downgrade_tower_pressed)
 	delete_btn.pressed.connect(_on_delete_obj_pressed)
 
 	MatchState.tavern_damaged.connect(_on_tavern_damaged)
@@ -311,7 +311,8 @@ func _process(delta: float) -> void:
 	if MatchState.active_weather == "storm":
 		_weather_timer -= dt
 		if _weather_timer <= 0.0:
-			_weather_timer = 4.0
+			var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get("storm", {})
+			_weather_timer = float(w_cfg.get("lightning_interval", 3.5))
 			_trigger_storm_lightning()
 
 	if not _spawn_queue.is_empty():
@@ -364,6 +365,7 @@ func _toggle_recipe_book() -> void:
 		_recipe_book_panel = BattleOverlays.open_recipe_book(self, MatchState.placed_runes, MatchState.hand_runes)
 
 func _toggle_debug_towers() -> void:
+	_debug_menu_box.visible = false
 	if is_instance_valid(_debug_tower_panel):
 		_debug_tower_panel.queue_free()
 		_debug_tower_panel = null
@@ -371,8 +373,12 @@ func _toggle_debug_towers() -> void:
 	else:
 		_debug_tower_panel = BattleOverlays.open_debug_tower_picker(self, func(spec: Dictionary):
 			_debug_picked_tower = spec
+			if is_instance_valid(_debug_tower_panel):
+				_debug_tower_panel.queue_free()
+				_debug_tower_panel = null
 			_show_msg("Кликните по стене для установки башни")
 		)
+
 
 func _toggle_debug_cards() -> void:
 	var existing := get_node_or_null("GodCardsOverlay")
@@ -705,22 +711,43 @@ func _record_damage(amount: float, src_type: String, src_key: String, popup_pos:
 		ft.setup(fx_layer.to_local(popup_pos) + Vector2(0, -20), str(int(roundf(amount))), Color("#ffdc64"))
 	_update_stats_panel()
 func _trigger_storm_lightning() -> void:
+	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get("storm", {})
 	var alive_enemies: Array[Enemy] = []
 	for node in enemies_layer.get_children():
 		var e := node as Enemy
 		if e and e.alive:
 			alive_enemies.append(e)
-	if alive_enemies.is_empty():
+	var active_towers: Array[Tower] = []
+	for t: Tower in _tower_nodes.values():
+		if is_instance_valid(t):
+			active_towers.append(t)
+
+	var candidates: Array = []
+	candidates.append_array(alive_enemies)
+	candidates.append_array(active_towers)
+	if candidates.is_empty():
 		return
-	var victim: Enemy = alive_enemies.pick_random()
+
+	var target_node = candidates.pick_random()
 	if is_instance_valid(_atmosphere):
-		_atmosphere.trigger_lightning(_atmosphere.to_local(victim.global_position))
-	var dealt := victim.take_damage(45.0, "magic", "direct")
-	if dealt > 0.0:
-		_on_lightning(PackedVector2Array([victim.global_position + Vector2(0, -140), victim.global_position]), Color("#ffe16e"))
+		_atmosphere.trigger_lightning(_atmosphere.to_local(target_node.global_position))
+	_on_lightning(PackedVector2Array([target_node.global_position + Vector2(0, -140), target_node.global_position]), Color("#ffe16e"))
+
+	if target_node is Enemy:
+		var victim := target_node as Enemy
+		var dmg := victim.max_hp * float(w_cfg.get("lightning_hp_pct", 0.10))
+		var dealt := victim.take_damage(dmg, "magic", "direct")
+		if dealt > 0.0:
+			var ft := FLOATING_TEXT_SCENE.instantiate() as FloatingText
+			fx_layer.add_child(ft)
+			ft.setup(fx_layer.to_local(victim.global_position) + Vector2(0, -25), str(int(roundf(dealt))), Color("#ffe16e"))
+	elif target_node is Tower:
+		var tower := target_node as Tower
+		var block_sec := float(w_cfg.get("tower_disable_sec", 2.0))
+		tower.disable_for(block_sec)
 		var ft := FLOATING_TEXT_SCENE.instantiate() as FloatingText
 		fx_layer.add_child(ft)
-		ft.setup(fx_layer.to_local(victim.global_position) + Vector2(0, -25), str(int(roundf(dealt))), Color("#ffe16e"))
+		ft.setup(fx_layer.to_local(tower.global_position) + Vector2(0, -25), "БЛОК %sс" % String.num(block_sec, 1), Color("#ffe16e"))
 
 func _on_start_wave_pressed() -> void:
 	if MatchState.wave_in_progress or not MatchState.tower_placed:
@@ -791,7 +818,9 @@ func _launch_wave_now() -> void:
 	if randf() < GameData.WEATHER_CHANCE:
 		var wkeys: Array = GameData.WEATHER_EVENTS.keys()
 		MatchState.active_weather = str(wkeys.pick_random())
-		_weather_timer = 4.0
+		var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+		_weather_timer = float(w_cfg.get("lightning_interval", 3.5))
+		_show_msg("Событие: %s!" % str(w_cfg.get("name", "")))
 
 	var allowed_m := SaveManager.get_unlocked_monsters_list()
 	var incoming := _mp.consume_incoming_wave()
@@ -862,13 +891,25 @@ func _show_boss_banner(boss_key: String) -> void:
 	tw.tween_property(banner, "modulate:a", 0.0, 0.45)
 	tw.tween_callback(banner.queue_free)
 
-func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int) -> void:
+func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int, as_shadow_clone: bool = false) -> void:
 	var e := ENEMY_SCENE.instantiate() as Enemy
+	e.is_shadow_clone = as_shadow_clone
+	if as_shadow_clone:
+		var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+		e.event_incoming_mult = float(w_cfg.get("split_incoming_mult", 0.75))
 	enemies_layer.add_child(e)
 	e.setup(etype, MatchState.wave_number, pos, cp_idx)
+	if as_shadow_clone:
+		e.abilities.erase("split_rats")
+		e.scale = Vector2(0.82, 0.82)
+		e.modulate = Color(0.85, 0.72, 1.0, 0.95)
 	e.reached_tavern.connect(_on_enemy_reached_tavern)
 	e.poison_damage_dealt.connect(_on_aura_damage)
-	e.spawn_minion_requested.connect(func(mk, mpos, mcp): _spawn_enemy(mk, mpos, mcp))
+	e.spawn_minion_requested.connect(func(mk, mpos, mcp):
+		var clone_mode := (str(MatchState.active_weather) == "shadow_split")
+		_spawn_enemy(mk, mpos, mcp, clone_mode)
+	)
+
 
 func _on_enemy_reached_tavern(_e: Enemy) -> void:
 	AudioManager.play_sfx("tavern_hit", 100, 0.9)
@@ -897,6 +938,7 @@ func _on_wave_finished() -> void:
 		if healed > 0 and MatchState.patron_god == "freya":
 			_patron_fx.record_freya_heal(navigation.to_local(navigation.porch), healed)
 			_show_msg("+%d HP" % healed)
+	var bonus_walls: int = int(w_cfg.get("bonus_walls_after", 0))
 	MatchState.active_weather = null
 
 	SaveManager.evaluate_achievements(MatchState.wave_number, MatchState.total_damage)
@@ -912,9 +954,11 @@ func _on_wave_finished() -> void:
 	_mp.on_wave_completed(MatchState.wave_number)
 	_recalculate_all_auras()
 	MatchState.selected_rune_index = -1
-	MatchState.walls_placed = 0
+	MatchState.walls_placed = -bonus_walls
 	MatchState.tower_placed = false
 	MatchState.reroll_used = false
+	if bonus_walls > 0:
+		_show_msg("Награда за набег: +%d стена на эту волну!" % bonus_walls)
 	_refresh_ui()
 
 
@@ -927,13 +971,35 @@ func _on_speed_pressed() -> void:
 	MatchState.game_speed = GameData.SPEED_LEVELS[MatchState.speed_level_index]
 	speed_btn.text = "x%d" % int(MatchState.game_speed)
 
-func _on_cycle_target_pressed() -> void:
-	if not _tower_nodes.has(_selected_cell):
+func _on_downgrade_tower_pressed() -> void:
+	if MatchState.wave_in_progress:
 		return
-	var t: Tower = _tower_nodes[_selected_cell]
-	var idx := GameData.TARGET_MODES.find(t.target_mode)
-	t.target_mode = GameData.TARGET_MODES[(idx + 1) % GameData.TARGET_MODES.size()]
+	if not MatchState.placed_runes.has(_selected_cell):
+		return
+	var data: Dictionary = MatchState.placed_runes[_selected_cell]
+	if data.get("type") != "tower" or int(data.get("level", 1)) <= 1:
+		return
+	_apply_rune_downgrade(_selected_cell)
+	if NetworkManager.is_mp and NetworkManager.mp_mode == "coop":
+		NetworkManager.send_command({"act": "downgrade", "x": _selected_cell.x, "y": _selected_cell.y})
+	AudioManager.play_sfx("click", 80, 0.5)
 	_refresh_ui()
+
+func _apply_rune_downgrade(c: Vector2i) -> void:
+	if not MatchState.placed_runes.has(c):
+		return
+	var data: Dictionary = MatchState.placed_runes[c]
+	if data.get("type") != "tower":
+		return
+	var cur_lvl := int(data.get("level", 1))
+	if cur_lvl <= 1:
+		return
+	var prev_lvl := cur_lvl - 1
+	data["level"] = prev_lvl
+	if _tower_nodes.has(c):
+		_tower_nodes[c].setup_rune(c, str(data["rune"]), prev_lvl)
+	_recalculate_all_auras()
+
 
 func _on_delete_obj_pressed() -> void:
 	if MatchState.wave_in_progress:
@@ -1166,8 +1232,8 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 		["max_hp", "Щит Валгаллы", "+15 к макс. HP таверны", false],
 	]
 	var rare_pool := [
-		["brokkr_forge", "Кузница Брока", "Уровень всех рун на поле +1", true],
-		["odin_eye", "Око Одина", "Режим «Сильнейший» даёт +25% урона", true],
+		["brokkr_forge", "Кузница Брока", "Уровень до 3 случайных рун на поле +1", true],
+		["odin_eye", "Око Одина", "+25% урона по боссам и врагам с >70% HP", true],
 		["mimir_wisdom", "Мудрость Мимира", "+30% к шансу рун выше уровнем", true],
 		["thor_wrath", "Гнев Тора", "+25% урона башням, собранным по рецептам", true],
 		["niflheim_breath", "Дыхание Нифльхейма", "Замедления сильнее на 15%", true],
@@ -1385,11 +1451,16 @@ func _update_info_panel() -> void:
 		return
 
 	var t: Tower = _tower_nodes[_selected_cell]
-	target_btn.text = "Цель: %s" % t.target_mode
+	var cur_lvl := int(data.get("level", 1))
+	target_btn.visible = (ttype == "tower" and cur_lvl > 1)
+	if target_btn.visible:
+		target_btn.text = "▼ Понизить до ур. %d" % (cur_lvl - 1)
+		target_btn.disabled = MatchState.wave_in_progress
+		target_btn.tooltip_text = "Понижение доступно между волнами" if target_btn.disabled else "Уменьшает уровень руны на 1 (удобно для рецептов)"
 	var st := t.get_stats()
 	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else st.name
 	var is_aura: bool = st.attack_mode == "aura"
-	target_btn.visible = not is_aura or (st.has("damage") and MatchState.strongest_target_bonus > 0.0)
+
 	var lines := PackedStringArray([title, "Радиус: %s" % str(st.range)])
 	if st.has("damage"):
 		var school: String = {"physical": "Физический", "magic": "Магический", "hybrid": "Гибридный"}.get(st.damage_school, "")
@@ -1495,6 +1566,11 @@ func net_apply_merge(target_c: Vector2i, second_c: Vector2i) -> void:
 	_apply_rune_merge(target_c, second_c)
 	_recalculate_all_auras()
 	_refresh_ui()
+
+func net_apply_downgrade(c: Vector2i) -> void:
+	_apply_rune_downgrade(c)
+	_refresh_ui()
+
 
 func net_apply_delete(c: Vector2i) -> void:
 	if _wall_nodes.has(c):

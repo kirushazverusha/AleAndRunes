@@ -126,6 +126,25 @@ const DIFFICULTY_MODES := {
 	}
 }
 
+const GOD_CARDS := [
+	{"id": "damage_boost", "name": "Ярость Уруза", "desc": "+5% урона всем башням", "rare": false, "atlas_idx": 0},
+	{"id": "range_boost", "name": "Взор Хеймдалля", "desc": "+0.25 к радиусу башен", "rare": false, "atlas_idx": 1},
+	{"id": "speed_boost", "name": "Скорость Совело", "desc": "+6% к скорости атаки", "rare": false, "atlas_idx": 2},
+	{"id": "tavern_heal", "name": "Милость Фрейи", "desc": "+25 HP таверны", "rare": false, "atlas_idx": 3},
+	{"id": "tavern_regen", "name": "Стойкость Асов", "desc": "+3 HP регена после волны", "rare": false, "atlas_idx": 4},
+	{"id": "max_hp", "name": "Щит Валгаллы", "desc": "+15 к макс. HP таверны", "rare": false, "atlas_idx": 5},
+	{"id": "brokkr_forge", "name": "Кузница Брока", "desc": "Уровень до 3 случайных рун на поле +1", "rare": true, "atlas_idx": 6},
+	{"id": "odin_eye", "name": "Око Одина", "desc": "+25% урона по боссам и врагам с >70% HP", "rare": true, "atlas_idx": 7},
+	{"id": "mimir_wisdom", "name": "Мудрость Мимира", "desc": "+30% к шансу рун выше уровнем", "rare": true, "atlas_idx": 8},
+	{"id": "thor_wrath", "name": "Гнев Тора", "desc": "+25% урона всем рецептным башням", "rare": true, "atlas_idx": 9},
+	{"id": "niflheim_breath", "name": "Дыхание Нифльхейма", "desc": "Замедления сильнее на 15%", "rare": true, "atlas_idx": 10},
+	{"id": "jormungandr_venom", "name": "Яд Мирового Змея", "desc": "+50% к урону и длительности яда", "rare": true, "atlas_idx": 11},
+	{"id": "loki_curse", "name": "Проклятие Локи", "desc": "Враги выходят с Меткой (+20% урона)", "rare": true, "atlas_idx": 12},
+	{"id": "valhalla_echo", "name": "Эхо Вальгаллы", "desc": "Ауры Альгиз сильнее в 2 раза", "rare": true, "atlas_idx": 13},
+	{"id": "berserker_rune", "name": "Руна Берсерка", "desc": "До +40% урона при потере HP таверны", "rare": true, "atlas_idx": 14},
+	{"id": "thunder_hammer", "name": "Молот Громовержца", "desc": "+0.5 рад. сплэша и +0.5с стана", "rare": true, "atlas_idx": 15},
+]
+
 const PATRON_GODS := {
 	"none": {
 		"name": "Без покровителя",
@@ -170,36 +189,54 @@ const PATRON_GODS := {
 
 const WEATHER_CHANCE: float = 0.10
 const WEATHER_EVENTS := {
-	"blizzard": {
-		"name": "Буран",
-		"desc": "Враги -15% скорости, но радиус башен -15%",
-		"color": Color("#a0dcff"),
-		"enemy_speed_mult": 0.85,
-		"tower_range_mult": 0.85
+	"berserker_raid": {
+		"name": "Набег берсерков",
+		"desc": "50% врагов выходят с 40% HP и Яростью (у берсерков ярость сразу); награда +1 стена",
+		"color": Color("#ff7e47"),
+		"berserk_chance": 0.5,
+		"berserk_hp_ratio": 0.4,
+		"bonus_walls_after": 1
 	},
 	"storm": {
 		"name": "Грозовой фронт",
-		"desc": "Молния бьёт врагов каждые 4с, но враги +12% ск.",
+		"desc": "Каждые 3.5с молния бьёт врага (10% макс. HP) или отключает башню на 2с",
 		"color": Color("#ffe16e"),
-		"enemy_speed_mult": 1.12,
-		"lightning_interval": 4.0,
-		"lightning_damage": 45
+		"lightning_interval": 3.5,
+		"lightning_hp_pct": 0.10,
+		"tower_disable_sec": 2.0
 	},
 	"blood_moon": {
 		"name": "Кровавая луна",
-		"desc": "+20% шанс крита башен, но нет регена после волны",
+		"desc": "+20% шанс крита, но враги +15% ск. и +15% HP, нет регена после волны",
 		"color": Color("#f55f5f"),
 		"global_crit_bonus": 0.2,
+		"enemy_speed_mult": 1.15,
+		"enemy_hp_mult": 1.15,
 		"disable_regen": true
 	},
 	"dense_fog": {
-		"name": "Густой туман",
-		"desc": "+30% урона от аур и яда, но радиус башен -20%",
+		"name": "Туман Хельхейма",
+		"desc": "+40% урона от аур и яда, но радиус башен -20%",
 		"color": Color("#96d2af"),
-		"dot_aura_mult": 1.3,
+		"dot_aura_mult": 1.4,
 		"tower_range_mult": 0.8
+	},
+	"svartalf_gift": {
+		"name": "Дар кузнецов Свартальфахейма",
+		"desc": "Враги получают +25% к сопротивлению урону",
+		"color": Color("#d4a259"),
+		"enemy_resist_bonus": 0.25
+	},
+	"shadow_split": {
+		"name": "Теневой раскол",
+		"desc": "Враги имеют 50% макс. HP, но после смерти распадаются на 3 копии (входящий урон по копиям 75%)",
+		"color": Color("#b478ff"),
+		"split_hp_mult": 0.5,
+		"split_copies": 3,
+		"split_incoming_mult": 0.75
 	}
 }
+
 
 const UNLOCKABLE_MONSTERS := {
 	"valkyrie": {"price": 200, "hint": "Небесная воительница (Полёт + Сопр. магии 25%)"},
@@ -374,38 +411,19 @@ const RUNES_CONFIG := {
 		}
 	},
 	"Совело": {
-		"color": Color("#dcc83c"),
-		"sprite": "sovelo.png",
 		"kind": "sowilo",
+		"sprite": "rune-sowilo.png",
+		"color": Color("#ffbe46"),
 		"attack_mode": "projectile",
 		"damage_school": "magic",
-		"effect_desc": "Быстрые магические снаряды",
+		"effect": "multishot",
+		"effect_desc": "Выпускает 2 снаряда (3 снаряда на 4–5 ур.) по разным целям",
 		"levels": {
-			1: {
-				"damage": 5,
-				"range": 1.5,
-				"attack_speed": 2.5
-			},
-			2: {
-				"damage": 10,
-				"range": 1.8,
-				"attack_speed": 2.8
-			},
-			3: {
-				"damage": 18,
-				"range": 2.1,
-				"attack_speed": 3.1
-			},
-			4: {
-				"damage": 30,
-				"range": 2.4,
-				"attack_speed": 3.4
-			},
-			5: {
-				"damage": 48,
-				"range": 2.7,
-				"attack_speed": 3.8
-			}
+			1: {"damage": 7, "range": 1.6, "attack_speed": 1.0, "projectile_count": 2},
+			2: {"damage": 13, "range": 1.7, "attack_speed": 1.05, "projectile_count": 2},
+			3: {"damage": 22, "range": 1.8, "attack_speed": 1.1, "projectile_count": 2},
+			4: {"damage": 30, "range": 2.0, "attack_speed": 1.15, "projectile_count": 3},
+			5: {"damage": 46, "range": 2.2, "attack_speed": 1.25, "projectile_count": 3},
 		}
 	},
 	"Альгиз": {
@@ -444,55 +462,21 @@ const RUNES_CONFIG := {
 		}
 	},
 	"Турисаз": {
-		"color": Color("#d27d41"),
-		"sprite": "tower-thurisaz.png",
 		"kind": "thurisaz",
+		"sprite": "rune-thurisaz.png",
+		"color": Color("#e65a5a"),
 		"attack_mode": "projectile",
 		"damage_school": "physical",
-		"effect_desc": "Шипастый снаряд с шансом оглушения 25%.",
+		"effect": "execute",
+		"effect_desc": "Добивание врагов <35% HP (x2.0 урона)",
 		"levels": {
-			1: {
-				"damage": 14,
-				"range": 1.7,
-				"attack_speed": 0.85,
-				"effect": "stun",
-				"stun_chance": 0.25,
-				"stun_duration": 30
-			},
-			2: {
-				"damage": 24,
-				"range": 2.0,
-				"attack_speed": 0.95,
-				"effect": "stun",
-				"stun_chance": 0.25,
-				"stun_duration": 35
-			},
-			3: {
-				"damage": 42,
-				"range": 2.3,
-				"attack_speed": 1.05,
-				"effect": "stun",
-				"stun_chance": 0.25,
-				"stun_duration": 40
-			},
-			4: {
-				"damage": 70,
-				"range": 2.6,
-				"attack_speed": 1.15,
-				"effect": "stun",
-				"stun_chance": 0.25,
-				"stun_duration": 45
-			},
-			5: {
-				"damage": 110,
-				"range": 2.9,
-				"attack_speed": 1.25,
-				"effect": "stun",
-				"stun_chance": 0.25,
-				"stun_duration": 50
-			}
+			1: {"damage": 16, "range": 1.4, "attack_speed": 0.7, "execute_threshold": 0.35, "execute_multiplier": 2.0},
+			2: {"damage": 29, "range": 1.5, "attack_speed": 0.75, "execute_threshold": 0.35, "execute_multiplier": 2.0},
+			3: {"damage": 49, "range": 1.6, "attack_speed": 0.8, "execute_threshold": 0.35, "execute_multiplier": 2.0},
+			4: {"damage": 80, "range": 1.7, "attack_speed": 0.85, "execute_threshold": 0.35, "execute_multiplier": 2.0},
+			5: {"damage": 125, "range": 1.9, "attack_speed": 0.9, "execute_threshold": 0.35, "execute_multiplier": 2.0},
 		}
-	}
+	},
 }
 
 const WAVE_LEVEL_CHANCES := [
@@ -743,7 +727,8 @@ const RECIPES := {
 
 const WAVE_CONFIG := {
 	1: {
-		"small_rat": 6
+		"small_rat": 3,
+		"big_rat": 1
 	},
 	2: {
 		"draugr": 4,
@@ -762,30 +747,6 @@ const WAVE_CONFIG := {
 		"nix": 2,
 		"fossegrim": 6
 	},
-	6: {
-		"einherjar": 6,
-		"skeleton": 2
-	},
-	7: {
-		"wolf": 8,
-		"lindworm": 6
-	},
-	8: {
-		"warg": 6,
-		"seer": 2,
-		"troll": 2
-	},
-	9: {
-		"haugbui": 4,
-		"berserker": 5,
-		"aptergang": 2,
-		"skeleton": 2
-	},
-	10: {
-		"jotun": 6,
-		"dragon": 1,
-		"hel": 1
-	}
 }
 
 const VERSUS_MONSTER_COSTS := {
@@ -813,8 +774,8 @@ static func get_versus_wave_income(wave_num: int) -> int:
 const WAVE_STAGE_TEMPLATES := [{
 	"min": 11,
 	"max": 19,
-	"base_count": 11,
-	"count_per_wave": 1,
+	"base_count": 14,
+	"count_per_wave": 2,
 	"themes": [{
 		"small_rat": 5,
 		"big_rat": 3,
@@ -838,13 +799,16 @@ const WAVE_STAGE_TEMPLATES := [{
 		"berserker": 3
 	}],
 	"milestone_bosses": {
-
+		15: {
+			"jotun": 2,
+			"dragon": 1
+		}
 	}
 }, {
 	"min": 21,
 	"max": 30,
-	"base_count": 17,
-	"count_per_wave": 1,
+	"base_count": 26,
+	"count_per_wave": 2,
 	"themes": [{
 		"warg": 5,
 		"wolf": 4,
@@ -868,16 +832,21 @@ const WAVE_STAGE_TEMPLATES := [{
 		"valkyrie": 2
 	}],
 	"milestone_bosses": {
+		25: {
+			"dragon": 2,
+			"hel": 1
+		},
 		30: {
 			"hel": 2,
-			"dragon": 1
+			"dragon": 2,
+			"aegir": 1
 		}
 	}
 }, {
 	"min": 31,
 	"max": 40,
-	"base_count": 24,
-	"count_per_wave": 1,
+	"base_count": 38,
+	"count_per_wave": 2,
 	"themes": [{
 		"warg": 5,
 		"einherjar": 5,

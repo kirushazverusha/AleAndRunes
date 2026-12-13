@@ -568,7 +568,7 @@ func _open_bestiary(tab: String) -> void:
 	tabs_bar.add_theme_constant_override("separation", 16)
 	_modal_content.add_child(tabs_bar)
 
-	for pair in [["Монстры", "monsters"], ["Башни и рецепты", "towers"], ["Боги", "gods"]]:
+	for pair in [["Монстры", "monsters"], ["Башни и рецепты", "towers"], ["Карты", "cards"], ["События и боги", "gods"]]:
 		var tbtn := Button.new()
 		tbtn.text = pair[0]
 		tbtn.custom_minimum_size = Vector2(230, 46)
@@ -671,6 +671,19 @@ func _open_bestiary(tab: String) -> void:
 			rec_list.append(d)
 		_add_entries("Рецепты башен", rec_list, "recipe")
 
+	elif tab == "cards":
+		var common_cards: Array[Dictionary] = []
+		var rare_cards: Array[Dictionary] = []
+		for c: Dictionary in GameData.GOD_CARDS:
+			var d := c.duplicate()
+			d["key"] = c["id"]
+			if bool(c.get("rare", false)):
+				rare_cards.append(d)
+			else:
+				common_cards.append(d)
+		_add_entries("Обычные дары", common_cards, "card")
+		_add_entries("Редкие дары", rare_cards, "card")
+
 	elif tab == "gods":
 		var gods: Array[Dictionary] = []
 		for key in GameData.PATRON_GODS:
@@ -679,6 +692,14 @@ func _open_bestiary(tab: String) -> void:
 				god["key"] = key
 				gods.append(god)
 		_add_entries("Покровители", gods, "god")
+
+		var events_list: Array[Dictionary] = []
+		for ekey: String in GameData.WEATHER_EVENTS.keys():
+			var ev: Dictionary = GameData.WEATHER_EVENTS[ekey].duplicate()
+			ev["key"] = ekey
+			events_list.append(ev)
+		_add_entries("События волн (шанс 10%)", events_list, "event")
+
 
 func _style_index_row(row: Button, pinned: bool) -> void:
 	var ink := Color("#45200e")
@@ -725,6 +746,38 @@ func _show_bestiary_rune(rune_key: String, lvl: int) -> void:
 		rune_key, _bestiary_rune_lvl, str(stats.get("damage", "—")), str(stats.get("range", 0)), spd_str, mode_str, cfg.get("effect_desc", "")
 	]
 
+func _format_recipe_effects(rec: Dictionary) -> String:
+	var eff_val: Variant = rec.get("effect", "")
+	var effs: Array = eff_val if eff_val is Array else [eff_val]
+	var parts := PackedStringArray()
+	for eff in effs:
+		match str(eff):
+			"splash":
+				parts.append("Урон по площади (рад. %s)" % str(rec.get("splash_radius", 1.5)))
+			"stun":
+				parts.append("Оглушение на %sс (шанс %d%%)" % [str(snappedf(float(rec.get("stun_duration", 60)) / 60.0, 0.05)), int(roundf(float(rec.get("stun_chance", 1.0)) * 100.0))])
+			"slow":
+				parts.append("Замедление на %d%% (%sс)" % [int(roundf((1.0 - float(rec.get("slow_factor", 0.5))) * 100.0)), str(snappedf(float(rec.get("slow_duration", 120)) / 60.0, 0.1))])
+			"aura_slow":
+				parts.append("Аура замедления на %d%%" % int(roundf((1.0 - float(rec.get("aura_slow_factor", 0.55))) * 100.0)))
+			"aura_speed":
+				parts.append("Аура скорости атаки союзникам +%d%%" % int(roundf(float(rec.get("aura_attack_speed", 0.3)) * 100.0)))
+			"aura_damage":
+				parts.append("Постоянная аура урона по области")
+			"poison":
+				parts.append("Яд %s урона/с на %sс" % [str(rec.get("poison_dps", 10)), str(snappedf(float(rec.get("poison_duration", 180)) / 60.0, 0.1))])
+			"crit":
+				parts.append("Крит %d%% (×%s)" % [int(roundf(float(rec.get("crit_chance", 0.2)) * 100.0)), str(rec.get("crit_mult", 2.0))])
+			"execute":
+				parts.append("Добивание врагов <%d%% HP (×%s)" % [int(roundf(float(rec.get("execute_threshold", 0.35)) * 100.0)), str(rec.get("execute_multiplier", 2.0))])
+			"mark":
+				parts.append("Метка +%d%% входящего урона (%sс)" % [int(roundf((float(rec.get("mark_damage_factor", 1.2)) - 1.0) * 100.0)), str(snappedf(float(rec.get("mark_duration", 180)) / 60.0, 0.1))])
+			"armor_pierce":
+				parts.append("Пробивание %d%% брони и щитов" % int(roundf(float(rec.get("armor_pierce", 1.0)) * 100.0)))
+			"chain_lightning":
+				parts.append("Цепная молния до %d целей (рад. %s)" % [int(rec.get("chain_count", 3)), str(rec.get("chain_range", 2.0))])
+	return "\n".join(parts) if not parts.is_empty() else "Базовая атака"
+
 func _show_entry(tex: Texture2D, description: String) -> void:
 	_bestiary_rune_key = ""
 	if is_instance_valid(_rune_lvl_bar):
@@ -753,6 +806,12 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 			description = "%s\nЗдоровье: %s  ·  Скорость: %s\nНаграда: %s\nСпособности: %s" % [
 				item.name, String.num(item.hp, 2), String.num(item.speed, 2), String.num(item.reward, 2), ab_str
 			]
+		elif kind == "card":
+			tex = _load_divine_icon(int(item.get("atlas_idx", 0)))
+			var rarity := "★ Редкий дар богов" if bool(item.get("rare", false)) else "Обычный дар богов"
+			description = "%s\n%s\n\nЭффект:\n%s" % [item.get("name", key), rarity, item.get("desc", "")]
+		elif kind == "event":
+			description = "Событие: %s\n\n%s" % [item.get("name", key), item.get("desc", "")]
 		elif kind == "god":
 			tex = _load_divine_icon(PATRON_ICONS[key])
 			description = "%s\n\n%s\n%s" % [item.name, item.bonus_text, item.malus_text]
@@ -768,8 +827,10 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 				else:
 					ingredients.append("%s ур. %d" % [requirement[1], requirement[2]])
 			var damage_label := "Урон/с" if item.get("attack_mode") == "aura" else "Урон"
-			description = "%s\n%s: %s | Радиус: %s\nСборка: %s" % [
-				item.get("name", key), damage_label, str(item.get("damage", 0)), str(item.get("range", 0)), ", ".join(ingredients)
+			var spd_str := "постоянно" if item.get("attack_mode") == "aura" else str(item.get("attack_speed", "—"))
+			var abilities_str := _format_recipe_effects(item)
+			description = "%s\n%s: %s  ·  Радиус: %s  ·  Скор.: %s\nСборка: %s\n\nСпособности:\n%s" % [
+				item.get("name", key), damage_label, str(item.get("damage", 0)), str(item.get("range", 0)), spd_str, ", ".join(ingredients), abilities_str
 			]
 		var row := Button.new()
 		row.set_meta("title", str(item.get("name", key)))

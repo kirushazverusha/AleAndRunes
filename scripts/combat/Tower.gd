@@ -11,6 +11,7 @@ var recipe_key: String = ""
 var level: int = 1
 var target_mode: String = "Авто"
 var cooldown: float = 0.0
+var disabled_timer: float = 0.0
 var cached_aura_bonus: float = 0.0
 var fallback_visual := false
 var fallback_color := Color("#dab770")
@@ -83,9 +84,12 @@ func _draw() -> void:
 		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), fallback_color, 3.0)
 		draw_line(Vector2(-11, 0), Vector2(11, 0), fallback_color, 2.0)
 		draw_line(Vector2(0, -11), Vector2(0, 11), fallback_color, 2.0)
+	if disabled_timer > 0.0:
+		draw_arc(Vector2.ZERO, 30.0, 0.0, TAU, 24, Color("#ffe16e", 0.85), 3.0)
 	var stats := get_stats()
 	if stats.get("attack_mode", "projectile") != "aura":
 		return
+
 	var r_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
 	var col: Color = stats.get("color", Color("#78c8ff"))
 	draw_circle(Vector2.ZERO, r_px, Color(col.r, col.g, col.b, 0.10))
@@ -118,8 +122,6 @@ func get_stats() -> Dictionary:
 	if MatchState.desperation_damage_bonus > 0.0 and MatchState.max_tavern_hp > 0:
 		var missing_ratio := clampf(1.0 - float(MatchState.tavern_hp) / float(MatchState.max_tavern_hp), 0.0, 1.0)
 		dmg_mult += MatchState.desperation_damage_bonus * missing_ratio
-	if target_mode == "Сильнейший" and MatchState.strongest_target_bonus > 0.0:
-		dmg_mult += MatchState.strongest_target_bonus
 
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	var rng_mult: float = float(w_cfg.get("tower_range_mult", 1.0))
@@ -160,12 +162,22 @@ func _get_hex_debuff() -> float:
 				factor = minf(factor, float(e.get_ability_cfg("hex").get("default_attack_factor", 0.70)))
 	return factor
 
+func disable_for(sec: float) -> void:
+	disabled_timer = maxf(disabled_timer, sec)
+	queue_redraw()
+
 func _process(delta: float) -> void:
 	if NetworkManager.is_coop_client():
 		return
 	if not MatchState.wave_in_progress:
 		return
 	var dt := delta * MatchState.game_speed
+	if disabled_timer > 0.0:
+		disabled_timer = maxf(0.0, disabled_timer - dt)
+		if disabled_timer <= 0.0:
+			queue_redraw()
+		return
+
 	var stats := get_stats()
 	var mode: String = stats.get("attack_mode", "projectile")
 	var src_type := "rune" if tower_type == "tower" else "recipe"
@@ -184,11 +196,14 @@ func _process(delta: float) -> void:
 		return
 
 	var rng_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
-	var tgt := _find_target(rng_px)
-	if tgt != null:
+	var shot_count: int = maxi(1, int(stats.get("projectile_count", 1)))
+	var targets := _find_targets(rng_px, shot_count)
+	if not targets.is_empty():
 		AudioManager.play_attack(src_type, src_key)
-		emit_signal("shoot_requested", global_position, tgt, float(stats.get("damage", 0)), src_type, src_key, stats.get("damage_school", "physical"), stats)
+		for tgt in targets:
+			emit_signal("shoot_requested", global_position, tgt, float(stats.get("damage", 0)), src_type, src_key, stats.get("damage_school", "physical"), stats)
 		cooldown = 1.0 / atk_spd
+
 
 func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: String) -> void:
 	var effs: Array = stats.get("effects", [stats.get("effect", "")])
@@ -226,24 +241,20 @@ func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: Stri
 					emit_signal("aura_damage_dealt", e, dealt, src_type, src_key)
 
 
-func _find_target(rng_px: float) -> Enemy:
+func _find_targets(rng_px: float, count: int = 1) -> Array[Enemy]:
 	var candidates: Array[Enemy] = []
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e := node as Enemy
 		if e and e.alive and e.global_position.distance_to(global_position) <= rng_px:
 			candidates.append(e)
 	if candidates.is_empty():
-		return null
+		return []
 
-	var best: Enemy = candidates[0]
-	for e in candidates:
+	candidates.sort_custom(func(a: Enemy, b: Enemy) -> bool:
 		if target_mode == "Ближайший":
-			if e.global_position.distance_to(global_position) < best.global_position.distance_to(global_position):
-				best = e
+			return a.global_position.distance_to(global_position) < b.global_position.distance_to(global_position)
 		elif target_mode == "Сильнейший":
-			if e.hp > best.hp:
-				best = e
-		else:
-			if e.checkpoint_index > best.checkpoint_index:
-				best = e
-	return best
+			return a.hp > b.hp
+		return a.checkpoint_index > b.checkpoint_index
+	)
+	return candidates.slice(0, mini(count, candidates.size()))
