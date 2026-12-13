@@ -158,6 +158,7 @@ func _ready() -> void:
 	_draw_grid_markers()
 	_atmosphere = BattleAtmosphere.new()
 	_atmosphere.position = FIELD_POS
+	_atmosphere.set_illustrated(ResourceLoader.exists("res://assets/images/map-background.png"))
 	add_child(_atmosphere)
 	_refresh_ui()
 
@@ -681,6 +682,8 @@ func _trigger_storm_lightning() -> void:
 	if alive_enemies.is_empty():
 		return
 	var victim: Enemy = alive_enemies.pick_random()
+	if is_instance_valid(_atmosphere):
+		_atmosphere.trigger_lightning(_atmosphere.to_local(victim.global_position))
 	var dealt := victim.take_damage(45.0, "magic", "direct")
 	if dealt > 0.0:
 		_on_lightning(PackedVector2Array([victim.global_position + Vector2(0, -140), victim.global_position]), Color("#ffe16e"))

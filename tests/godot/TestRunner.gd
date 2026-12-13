@@ -24,6 +24,7 @@ func _ready() -> void:
 	_test_combat()
 	_test_network_economy()
 	_test_field_navigation()
+	_test_battle_atmosphere()
 	for message in failures:
 		print("FAIL: ", message)
 	print("Checks: %d; failures: %d" % [checks, failures.size()])
@@ -58,6 +59,18 @@ func _test_field_navigation() -> void:
 		nav.update_tavern()
 		check(nav.stage == pair[1] and nav.clearing.visible == (pair[1] > 0), "tavern at %d HP" % pair[0])
 	battle.free()
+
+func _test_battle_atmosphere() -> void:
+	var atmosphere := preload("res://scripts/ui/BattleAtmosphere.gd").new()
+	add_child(atmosphere)
+	atmosphere.set_illustrated(false)
+	atmosphere.set_weather("dense_fog")
+	check(atmosphere.weather == "dense_fog" and not atmosphere.illustrated, "Fallback map disables illustrated atmosphere anchors")
+	atmosphere.set_weather("blizzard")
+	check(atmosphere.weather == "blizzard", "Blizzard weather is forwarded to atmosphere")
+	atmosphere.trigger_lightning(Vector2(50, 60))
+	check(atmosphere.lightning_flash > 0.0 and atmosphere.lightning_target == Vector2(50, 60), "Lightning flash is event-triggered")
+	atmosphere.free()
 
 func _test_save_migration() -> void:
 	var normalized := SaveManager.normalize_save({"silver": 250.0, "upgrades": {"strong_tavern": 2.0}, "settings": {"fullscreen": true}})
