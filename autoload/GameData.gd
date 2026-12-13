@@ -45,7 +45,7 @@ const UPGRADES := {
 	},
 	"ases_endurance": {
 		"name": "Стойкость Асов",
-		"desc": "+4 HP регена после волны",
+		"desc": "+4 к здоровью таверны после каждой волны",
 		"effect": "tavern_regen",
 		"amount": 4,
 		"base_price": 100,
@@ -63,7 +63,7 @@ const UPGRADES := {
 	},
 	"rune_wisdom": {
 		"name": "Мудрость рун",
-		"desc": "+10% шанс рун выше уровнем",
+		"desc": "+10% к шансу получить руну более высокого уровня",
 		"effect": "rune_luck",
 		"amount": 10,
 		"base_price": 180,
@@ -110,7 +110,7 @@ const DIFFICULTY_MODES := {
 	},
 	"harsh_winter": {
 		"name": "Суровая зима",
-		"desc": "Враги +15% ск., -75% эффект замедления, +30% серебра",
+		"desc": "Враги на 15% быстрее. Замедление слабее на 75%. Награда за забег выше на 30%.",
 		"enemy_speed_mult": 1.15,
 		"slow_resist": 0.75,
 		"silver_mult": 1.3,
@@ -151,7 +151,7 @@ const PATRON_GODS := {
 	},
 	"freya": {
 		"name": "Фрейя",
-		"bonus_text": "+5 регена таверны и +15% редких карт",
+		"bonus_text": "+5 к лечению таверны и +15% к шансу редкого дара",
 		"malus_text": "-20% к макс. HP таверны",
 		"color": Color("#f591d2"),
 		"regen_bonus": 5,
@@ -229,7 +229,7 @@ const RUNES_CONFIG := {
 		"kind": "uruz",
 		"attack_mode": "projectile",
 		"damage_school": "physical",
-		"effect_desc": "Физ. снаряд (10% шанс крита ×2)",
+		"effect_desc": "Физический урон. Шанс двойного урона — 10%.",
 		"levels": {
 			1: {
 				"damage": 10,
@@ -279,7 +279,7 @@ const RUNES_CONFIG := {
 		"kind": "isa",
 		"attack_mode": "aura",
 		"damage_school": "magic",
-		"effect_desc": "Аура холода (маг. урон + замедление)",
+		"effect_desc": "Аура холода наносит магический урон и замедляет врагов.",
 		"levels": {
 			1: {
 				"damage": 2,
@@ -329,7 +329,7 @@ const RUNES_CONFIG := {
 		"kind": "eihwaz",
 		"attack_mode": "projectile",
 		"damage_school": "hybrid",
-		"effect_desc": "Гибрид-снаряд (50% физ / 50% маг) + яд",
+		"effect_desc": "Ядовитый снаряд. Половина урона физическая, половина — магическая.",
 		"levels": {
 			1: {
 				"damage": 3,
@@ -379,7 +379,7 @@ const RUNES_CONFIG := {
 		"kind": "sowilo",
 		"attack_mode": "projectile",
 		"damage_school": "magic",
-		"effect_desc": "Быстрый маг. снаряд",
+		"effect_desc": "Быстрые магические снаряды",
 		"levels": {
 			1: {
 				"damage": 5,
@@ -445,11 +445,11 @@ const RUNES_CONFIG := {
 	},
 	"Турисаз": {
 		"color": Color("#d27d41"),
-		"sprite": "thurisaz.png",
+		"sprite": "tower-thurisaz.png",
 		"kind": "thurisaz",
 		"attack_mode": "projectile",
 		"damage_school": "physical",
-		"effect_desc": "Шипастый снаряд (25% шанс оглушения)",
+		"effect_desc": "Шипастый снаряд с шансом оглушения 25%.",
 		"levels": {
 			1: {
 				"damage": 14,

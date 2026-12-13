@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/godot/Section7Suite.gd" id="1"]
+
+[node name="Section7Suite" type="Node" unique_id=1280190539]
+script = ExtResource("1")

@@ -340,7 +340,8 @@ func _process(delta: float) -> void:
 
 	if absf(to_target.x) > 0.5:
 		facing = -1.0 if to_target.x < 0.0 else 1.0
-		sprite.flip_h = (to_target.x < 0.0) if type_key == "skeleton" else (to_target.x > 0.0)
+		var faces_right := type_key == "skeleton" or EnemyVisual.RAT_FRAMES.has(type_key)
+		sprite.flip_h = (to_target.x < 0.0) if faces_right else (to_target.x > 0.0)
 
 	if dist <= step:
 		position = target_pos

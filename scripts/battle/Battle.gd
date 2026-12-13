@@ -39,7 +39,7 @@ const GIFTS := [
 @onready var info_panel: PanelContainer = $RightPanel/InfoPanel
 @onready var info_label: Label = $RightPanel/InfoPanel/VBox/InfoLabel
 @onready var target_btn: Button = $RightPanel/InfoPanel/VBox/TargetBtn
-@onready var craft_box: VBoxContainer = $RightPanel/InfoPanel/VBox/CraftBox
+@onready var craft_box: VBoxContainer = $RightPanel/InfoPanel/VBox/CraftScroll/CraftBox
 @onready var delete_btn: Button = $RightPanel/InfoPanel/VBox/DeleteBtn
 @onready var message_label: Label = $MessageLabel
 
@@ -159,7 +159,7 @@ func _ready() -> void:
 		if _mp.is_versus():
 			_versus_btn = Button.new()
 			_versus_btn.text = "Орда [V] (%d)" % _mp.versus_budget
-			_versus_btn.position = Vector2(380, 8)
+			_versus_btn.position = Vector2(275, 8)
 			_versus_btn.size = Vector2(150, 34)
 			UiTheme.style_button(_versus_btn, true)
 			_versus_btn.pressed.connect(_toggle_versus_builder)
@@ -171,7 +171,7 @@ func _ready() -> void:
 			$HudTop.add_child(_enemy_hp_label)
 
 			_versus_timer_label = Label.new()
-			_versus_timer_label.position = Vector2(905, 12)
+			_versus_timer_label.position = Vector2(1610, 12)
 			_versus_timer_label.modulate = Color("#ffe16e")
 			_versus_timer_label.visible = false
 			$HudTop.add_child(_versus_timer_label)
@@ -1162,20 +1162,20 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 		["range_boost", "Взор Хеймдалля", "+0.25 к радиусу башен", false],
 		["speed_boost", "Скорость Совело", "+6% к скорости атаки", false],
 		["tavern_heal", "Милость Фрейи", "+25 HP таверны", false],
-		["tavern_regen", "Стойкость Асов", "+3 HP регена после волны", false],
+		["tavern_regen", "Стойкость Асов", "+3 к здоровью таверны после каждой волны", false],
 		["max_hp", "Щит Валгаллы", "+15 к макс. HP таверны", false],
 	]
 	var rare_pool := [
 		["brokkr_forge", "Кузница Брока", "Уровень всех рун на поле +1", true],
 		["odin_eye", "Око Одина", "Режим «Сильнейший» даёт +25% урона", true],
 		["mimir_wisdom", "Мудрость Мимира", "+30% к шансу рун выше уровнем", true],
-		["thor_wrath", "Гнев Тора", "+25% урона всем рецептным башням", true],
+		["thor_wrath", "Гнев Тора", "+25% урона башням, собранным по рецептам", true],
 		["niflheim_breath", "Дыхание Нифльхейма", "Замедления сильнее на 15%", true],
 		["jormungandr_venom", "Яд Мирового Змея", "+50% к урону и длительности яда", true],
 		["loki_curse", "Проклятие Локи", "Враги выходят с Меткой (+20% урона)", true],
 		["valhalla_echo", "Эхо Вальгаллы", "Ауры Альгиз сильнее в 2 раза", true],
 		["berserker_rune", "Руна Берсерка", "До +40% урона при потере HP таверны", true],
-		["thunder_hammer", "Молот Громовержца", "+0.5 рад. сплэша и +0.5с стана", true],
+		["thunder_hammer", "Молот Громовержца", "+0,5 к радиусу взрыва и +0,5 с оглушения", true],
 	]
 	var god_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
 	var rare_chance: float = 0.22 + float(god_cfg.get("rare_card_bonus", 0.0))
@@ -1313,6 +1313,7 @@ func _refresh_ui() -> void:
 
 
 	for child in hand_box.get_children():
+		hand_box.remove_child(child)
 		child.queue_free()
 	var compact_hand := MatchState.hand_runes.size() > 7
 	for i in range(MatchState.hand_runes.size()):
@@ -1359,7 +1360,10 @@ const EFFECT_NAMES := {
 
 func _update_info_panel() -> void:
 	for child in craft_box.get_children():
+		craft_box.remove_child(child)
 		child.queue_free()
+	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_panel.tooltip_text = ""
 	if not MatchState.placed_runes.has(_selected_cell):
 		info_panel.visible = true
 		target_btn.visible = false
@@ -1369,31 +1373,38 @@ func _update_info_panel() -> void:
 		return
 	info_panel.visible = true
 	delete_btn.visible = true
+	delete_btn.disabled = MatchState.wave_in_progress
+	delete_btn.tooltip_text = "Удаление доступно между волнами" if delete_btn.disabled else ""
 	var data: Dictionary = MatchState.placed_runes[_selected_cell]
 	var ttype: String = data["type"]
-	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_label.custom_minimum_size = Vector2(250, 168)
+	info_label.custom_minimum_size = Vector2(248, 0)
 
 	if ttype == "wall":
 		info_label.text = "Стена\nБлокирует путь врагам"
 		target_btn.visible = false
 		return
 
-	target_btn.visible = true
 	var t: Tower = _tower_nodes[_selected_cell]
 	target_btn.text = "Цель: %s" % t.target_mode
 	var st := t.get_stats()
-	var title: String = "%s (ур.%d)" % [data["rune"], data["level"]] if ttype == "tower" else "%s (ур.1)" % st.get("name", "")
-	var mode_label: String = "аура" if str(st.get("attack_mode", "projectile")) == "aura" else "снаряд"
-	var effective_speed: float = float(st.get("attack_speed", 0.0)) * (1.0 + float(t.cached_aura_bonus)) * float(t._get_hex_debuff())
-	var speed_label: String = "постоянно" if mode_label == "аура" else str(snappedf(effective_speed, 0.01))
-	var school_label: String = str({"physical": "физический", "magic": "магический", "hybrid": "гибридный"}.get(str(st.get("damage_school", "")), str(st.get("damage_school", ""))))
-	var effect_value: Variant = st.get("effect", st.get("effects", "—"))
-	var effects := PackedStringArray()
-	for effect in (effect_value if effect_value is Array else [effect_value]):
-		effects.append(str(EFFECT_NAMES.get(effect, effect)))
-	info_label.text = "%s\nДействие: цель «%s» или рецепт\nУрон%s: %s   Радиус: %s\nСкорость: %s   Тип: %s\nШкола: %s\nЭффект: %s" % [title, t.target_mode, "/с" if mode_label == "аура" else "", str(st.get("damage", 0)), str(st.get("range", 0)), speed_label, mode_label, school_label, ", ".join(effects)]
-	info_panel.tooltip_text = "%s\n%s" % [title, info_label.text]
+	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else st.name
+	var is_aura: bool = st.attack_mode == "aura"
+	target_btn.visible = not is_aura or (st.has("damage") and MatchState.strongest_target_bonus > 0.0)
+	var lines := PackedStringArray([title, "Радиус: %s" % str(st.range)])
+	if st.has("damage"):
+		var school: String = {"physical": "Физический", "magic": "Магический", "hybrid": "Гибридный"}.get(st.damage_school, "")
+		lines.append("%s урон%s: %s" % [school, "/с" if is_aura else "", String.num(st.damage, 2)])
+	if not is_aura:
+		var speed := float(st.attack_speed) * (1.0 + t.cached_aura_bonus) * t._get_hex_debuff()
+		lines.append("Атак в секунду: %s" % String.num(speed, 2))
+	if st.has("aura_attack_speed"):
+		lines.append("Аура: +%d%% к скорости атак" % roundi(st.aura_attack_speed * MatchState.aura_speed_multiplier * 100))
+	elif st.has("effect"):
+		var effects := PackedStringArray()
+		for effect in (st.effect if st.effect is Array else [st.effect]):
+			effects.append(str(EFFECT_NAMES.get(effect, effect)))
+		lines.append("Эффект: " + ", ".join(effects))
+	info_label.text = "\n".join(lines)
 
 	if ttype == "tower":
 		var merge_cells := RuneManager.get_merge_cells(MatchState.placed_runes, _selected_cell)
@@ -1410,29 +1421,31 @@ func _update_info_panel() -> void:
 		if not RuneManager.get_recipe_cells(rkey, MatchState.placed_runes, _selected_cell).is_empty():
 			var cbtn := Button.new()
 			var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
-			var rec_damage := str(rec.get("damage", 0))
-			var rec_range := str(rec.get("range", 0))
+			var rec_damage := String.num(rec.damage, 2)
+			var rec_range := String.num(rec.range, 2)
+			var damage_label := "Урон/с" if rec.attack_mode == "aura" else "Урон"
 			cbtn.text = "Собрать: %s" % rec.get("name", rkey)
-			cbtn.tooltip_text = "%s\nУрон: %s\nРадиус: %s\nДействие: заменить руны" % [rec.get("name", rkey), rec_damage, rec_range]
+			cbtn.tooltip_text = "%s\n%s: %s\nРадиус: %s\nЗаменяет руны на поле" % [rec.name, damage_label, rec_damage, rec_range]
 			UiTheme.style_button(cbtn)
 			cbtn.add_theme_color_override("font_color", rec.get("color", UiTheme.COL_TEXT))
 			var rk := rkey
 			var recipe_short := cbtn.text
-			var recipe_detail := "%s\nУрон: %s   Радиус: %s" % [rec.get("name", rkey), rec_damage, rec_range]
+			var recipe_detail := "%s\n%s: %s   Радиус: %s" % [rec.name, damage_label, rec_damage, rec_range]
 			cbtn.mouse_entered.connect(func(): cbtn.text = recipe_detail)
 			cbtn.mouse_exited.connect(func(): cbtn.text = recipe_short)
 			cbtn.focus_entered.connect(func(): cbtn.text = recipe_detail)
 			cbtn.focus_exited.connect(func(): cbtn.text = recipe_short)
-			cbtn.custom_minimum_size = Vector2(268, 44)
+			cbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cbtn.custom_minimum_size = Vector2(0, 64)
 			cbtn.pressed.connect(func(): _craft_recipe(rk))
 			cbtn.mouse_entered.connect(navigation.show_recipe.bind(rk))
 			cbtn.mouse_exited.connect(navigation.show_recipe.bind(""))
 			cbtn.focus_entered.connect(navigation.show_recipe.bind(rk))
 			cbtn.focus_exited.connect(navigation.show_recipe.bind(""))
 			craft_box.add_child(cbtn)
-	if craft_box.get_child_count() == 0:
+	if craft_box.get_child_count() == 0 and ttype == "tower":
 		var unavailable := Label.new()
-		unavailable.text = "Рецепты недоступны: нужны руны\nподходящего уровня на поле."
+		unavailable.text = "Для сборки нужны подходящие руны на поле."
 		unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		unavailable.add_theme_color_override("font_color", UiTheme.COL_DIM)
 		craft_box.add_child(unavailable)

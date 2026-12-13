@@ -36,6 +36,54 @@ func _ready() -> void:
 	if not battle.info_panel.visible or not battle.delete_btn.visible:
 		_fail("selected-object properties missing")
 	await _capture("section7-selected-object")
+	var original_hand := MatchState.hand_runes.duplicate()
+	MatchState.hand_runes.clear()
+	for i in 10:
+		MatchState.hand_runes.append({"type": GameData.RUNES_CONFIG.keys()[i % 6], "level": i % 5 + 1})
+	MatchState.selected_rune_index = 5
+	MatchState.damage_by_source = {"Сумерки Свартальфа": 12345678, "Ледяной молот": 987654, "Уруз": 56789}
+	battle._refresh_ui()
+	await _capture("section7-hand10")
+	for btn in battle.hand_box.get_children():
+		if btn.get_global_rect().end.y > battle._reroll_btn.get_global_rect().position.y or btn.get_child(0).texture == null:
+			_fail("missing or overflowing rune art")
+	MatchState.hand_runes = original_hand
+	MatchState.selected_rune_index = -1
+	MatchState.damage_by_source.clear()
+	for x in [6, 7, 8]:
+		battle.net_apply_tower(Vector2i(x, 5), "Уруз", 1)
+	battle.net_apply_tower(Vector2i(9, 5), "Иса", 1)
+	battle.net_apply_tower(Vector2i(10, 5), "Совело", 1)
+	battle.net_apply_tower(Vector2i(11, 5), "Эйваз", 1)
+	battle._refresh_ui()
+	await _capture("section7-crafting")
+	if not battle.info_panel.get_global_rect().encloses(battle.delete_btn.get_global_rect()) or battle.info_panel.get_global_rect().end.y > 1080:
+		_fail("craft controls outside panel")
+	battle._toggle_recipe_book()
+	await _capture("section7-recipes")
+	var scroll: ScrollContainer = battle._recipe_book_panel.find_children("*", "ScrollContainer", true, false)[0]
+	scroll.scroll_vertical = 9999
+	await _capture("section7-recipes-end")
+	await _escape()
+	var col := 4
+	for key in TowerVisual.RECIPE_REGIONS:
+		var cell := Vector2i(col, 8)
+		MatchState.placed_runes[cell] = {"type": "recipe_tower", "recipe": key, "level": 0}
+		battle._spawn_tower_node(cell, "recipe_tower", key, 0)
+		if battle._tower_nodes[cell].fallback_visual:
+			_fail("missing recipe art: " + key)
+		col += 2
+	battle._spawn_enemy("small_rat", Vector2(400, 270), 0)
+	battle._spawn_enemy("big_rat", Vector2(570, 270), 0)
+	battle._selected_cell = Vector2i(12, 8)
+	battle._refresh_ui()
+	await _capture("section7-new-art")
+	battle.net_apply_tower(Vector2i(13, 5), "Альгиз", 5)
+	battle._selected_cell = Vector2i(13, 5)
+	battle._refresh_ui()
+	await _capture("section7-aura")
+	if not battle.info_label.text.contains("+30%") or battle.info_label.text.contains("Атак в секунду"):
+		_fail("incorrect aura statistics")
 	battle._show_god_cards_popup([
 		["damage_boost", "Ярость Уруза", "+5% урона всем башням", false],
 		["odin_eye", "Око Одина", "Режим «Сильнейший» даёт +25% урона", true],
@@ -117,10 +165,19 @@ func _ready() -> void:
 	add_child(menu)
 	await _capture("section7-main")
 	var old_mode := MatchState.difficulty
+	await _click(menu._diff_lbl.get_parent().get_child(0))
+	await _capture("section7-endless")
+	if menu._menu_card.size.x > 440:
+		_fail("difficulty label expands menu")
+	await _click(menu._diff_lbl.get_parent().get_child(2))
 	await _click(menu._diff_lbl.get_parent().get_child(2))
 	await _click(menu._diff_lbl.get_parent().get_child(0))
 	if MatchState.difficulty != old_mode:
 		_fail("difficulty arrows")
+	var original_patron := MatchState.patron_god
+	await _hover(menu._patron_buttons["thor"])
+	if not menu._patron_preview.text.contains("Тор") or MatchState.patron_god != original_patron:
+		_fail("hover must preview without selecting")
 	await _click(menu._patron_buttons["thor"])
 	if MatchState.patron_god != "thor" or not menu._patron_buttons["thor"].tooltip_text.contains("Штраф"):
 		_fail("patron selection")
@@ -155,6 +212,7 @@ func _ready() -> void:
 	await _click(_button(menu, "Бестиарий"))
 	await _capture("section7-book")
 	await _click(menu._index.get_child(2))
+	await _capture("section7-rat")
 	var pinned: String = menu._entry_text.text
 	menu._index.get_parent().scroll_vertical = 160
 	await _hover(menu._index.get_child(6))
@@ -170,12 +228,38 @@ func _ready() -> void:
 	if not menu._entry_text.text.contains("Ур. 2"):
 		_fail("bestiary rune level arrow did not switch stats")
 	await _capture("section7-runes")
+	for row in menu._index.get_children():
+		if row is Button:
+			row.mouse_entered.emit()
+			if menu._entry_icon.texture == null:
+				_fail("missing illustration: " + row.text)
+			if row.text.contains("Альгиз"):
+				await _capture("section7-algiz")
+			if row.text.contains("Рагнарёк"):
+				await _capture("section7-ragnarok")
+				if not menu._entry_text.text.contains("Уруз ур. 5"):
+					_fail("missing recipe level")
 	menu._open_bestiary("gods")
 	await _capture("section7-gods")
+	if not menu._entry_icon.visible or menu._entry_icon.texture == null:
+		_fail("missing patron illustration")
+	await _escape()
+	await _click(_button(menu, "Достижения"))
+	await _capture("section7-achievements")
+	if menu._modal_content.find_children("*", "ProgressBar", true, false).size() != GameData.ACHIEVEMENTS.size():
+		_fail("missing achievement progress")
 	await _escape()
 	await _click(_button(menu, "Мультиплеер (2 игрока)"))
 	await _capture("section7-lobby")
+	await _click(_button(menu, "Список лобби (LAN/VPN)"))
+	await _click(_button(menu, "Подключиться по IP"))
+	if NetworkManager._udp_server.is_listening():
+		_fail("discovery still active outside list")
+	await _capture("section7-direct")
+	await _click(_button(menu, "Список лобби (LAN/VPN)"))
 	await _escape()
+	if NetworkManager._udp_server.is_listening():
+		_fail("discovery still active after Escape")
 	if menu._sub_screen.visible:
 		_fail("menu Escape did not return to main screen")
 	menu.queue_free()

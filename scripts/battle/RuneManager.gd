@@ -80,7 +80,7 @@ static func reroll_hand_rune(hand: Array[Dictionary], index: int, allowed_runes:
 	hand[index] = {"type": candidates.pick_random(), "level": old_lvl}
 	return true
 
-static func _get_recipe_requirements(recipe: Dictionary) -> Array:
+static func get_recipe_requirements(recipe: Dictionary) -> Array:
 	var reqs := []
 	if recipe.has("ingredients"):
 		for item in recipe["ingredients"]:
@@ -105,7 +105,7 @@ static func get_recipe_cells(recipe_key: String, placed_runes: Dictionary, selec
 	if not GameData.RECIPES.has(recipe_key):
 		return []
 	var recipe: Dictionary = GameData.RECIPES[recipe_key]
-	var needed := _get_recipe_requirements(recipe)
+	var needed := get_recipe_requirements(recipe)
 
 	var field_items := []
 	for cell: Vector2i in placed_runes.keys():
@@ -167,7 +167,7 @@ static func get_merge_cells(placed_runes: Dictionary, selected_cell: Vector2i) -
 static func can_craft_cells(recipe_key: String, cells: Array[Vector2i], placed: Dictionary, target: Vector2i) -> bool:
 	if not GameData.RECIPES.has(recipe_key) or target not in cells:
 		return false
-	var requirements := _get_recipe_requirements(GameData.RECIPES[recipe_key])
+	var requirements := get_recipe_requirements(GameData.RECIPES[recipe_key])
 	if cells.size() != requirements.size():
 		return false
 	var seen: Array[Vector2i] = []

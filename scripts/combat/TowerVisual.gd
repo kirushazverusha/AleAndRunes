@@ -8,6 +8,26 @@ const LEVEL_SHEETS := {
 }
 static var cache: Dictionary = {}
 
+const RECIPE_REGIONS := {
+	"gungnir": Rect2(70, 0, 306, 413),
+	"svartalf_twilight": Rect2(489, 0, 282, 418),
+	"nidhogg_eye": Rect2(888, 0, 284, 418),
+	"skadi_bow": Rect2(53, 414, 332, 425),
+	"ragnarok": Rect2(451, 418, 350, 423),
+}
+
+static func recipe_texture(key: String) -> Texture2D:
+	if not RECIPE_REGIONS.has(key):
+		var path := "res://assets/images/tower-%s.png" % key
+		return load(path) if ResourceLoader.exists(path) else null
+	if not cache.has(key):
+		var tile := AtlasTexture.new()
+		tile.atlas = preload("res://assets/images/recipe-towers-rats.png")
+		tile.region = RECIPE_REGIONS[key]
+		tile.filter_clip = true
+		cache[key] = tile
+	return cache[key]
+
 static func rune_texture(kind: String, level: int) -> Texture2D:
 	var key := "%s:%d" % [kind, level]
 	if cache.has(key):

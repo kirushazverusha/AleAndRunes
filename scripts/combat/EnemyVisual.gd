@@ -8,6 +8,11 @@ const WALK_ROWS := {
 }
 static var cache: Dictionary = {}
 
+const RAT_FRAMES := {
+	"small_rat": [Rect2(842, 568, 372, 160), Rect2(8, 970, 360, 160)],
+	"big_rat": [Rect2(375, 902, 450, 250), Rect2(832, 902, 414, 250)],
+}
+
 static func texture_for(kind: String, frame: int = 0, animation: String = "walk") -> Texture2D:
 	var key := "%s:%s:%d" % [kind, animation, frame % 4]
 	if cache.has(key):
@@ -15,7 +20,10 @@ static func texture_for(kind: String, frame: int = 0, animation: String = "walk"
 	var path := ""
 	var row: int = int({"idle": 0, "walk": 1, "hit": 2, "death": 3}.get(animation, 0))
 	var bounds := Rect2()
-	if WALK_ROWS.has(kind):
+	if RAT_FRAMES.has(kind):
+		path = "res://assets/images/recipe-towers-rats.png"
+		bounds = RAT_FRAMES[kind][frame % 2]
+	elif WALK_ROWS.has(kind):
 		var info: Array = WALK_ROWS[kind]
 		path = "res://assets/images/enemy-walk-%d.png" % int(info[0])
 		if ResourceLoader.exists(path):

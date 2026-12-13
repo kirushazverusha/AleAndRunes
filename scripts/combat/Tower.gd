@@ -63,9 +63,7 @@ func setup_recipe(grid_cell: Vector2i, rkey: String) -> void:
 	if level_label:
 		level_label.visible = false
 	var rec: Dictionary = GameData.RECIPES.get(rkey, {})
-	var path := "res://assets/images/tower-%s.png" % rkey
-	if ResourceLoader.exists(path):
-		sprite.texture = load(path)
+	sprite.texture = TowerVisual.recipe_texture(rkey)
 	_fit_tower_sprite(rec.get("color", Color("#ffdc50")))
 	queue_redraw()
 

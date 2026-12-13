@@ -3,9 +3,10 @@ extends Node
 const SAVE_PATH := "user://save.json"
 
 var data: Dictionary = {}
+var _test_mode := "--test" in OS.get_cmdline_user_args() or "res://tests/godot/Section7Suite.tscn" in OS.get_cmdline_args()
 
 func _ready() -> void:
-	if "--test" in OS.get_cmdline_user_args():
+	if _test_mode:
 		data = make_empty_save()
 		return
 	load_save()
@@ -91,7 +92,7 @@ func apply_display_settings() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.get("fullscreen", false) else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func save_game() -> void:
-	if "--test" in OS.get_cmdline_user_args():
+	if _test_mode:
 		return
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:

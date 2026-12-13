@@ -21,6 +21,7 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(260, 95)
 	scroll.size = Vector2(1400, 880)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	overlay.add_child(scroll)
 
 	var vbox := VBoxContainer.new()
@@ -36,7 +37,9 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 		var can_build: bool = unlocked and not RuneManager.get_recipe_cells(rkey, placed_runes).is_empty()
 
 		var row := PanelContainer.new()
-		row.custom_minimum_size = Vector2(1360, 74)
+		# Ten rows and nine gaps fit the viewport at either end of the list.
+		row.custom_minimum_size = Vector2(1360, 79)
+		row.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#142432"), UiTheme.COL_GOLD if can_build else Color("#314458"), 1, 6, 8))
 		vbox.add_child(row)
 
 		var hbox := HBoxContainer.new()
@@ -54,12 +57,13 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 		name_lbl.custom_minimum_size = Vector2(260, 50)
 		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_lbl.add_theme_font_size_override("font_size", 20)
-		name_lbl.text = rec.get("name", rkey) if unlocked else "🔒 ЗАБЛОКИРОВАНО"
+		name_lbl.text = rec.get("name", rkey) if unlocked else "ЗАБЛОКИРОВАНО"
 		name_lbl.modulate = rec.get("color", Color.WHITE) if unlocked else Color("#c86464")
 		hbox.add_child(name_lbl)
 
 		var info_lbl := Label.new()
 		info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		info_lbl.add_theme_font_size_override("font_size", 17)
 		if not unlocked:
@@ -67,11 +71,11 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 		else:
 			var ing_str: String = _format_ingredients(rec, placed_runes, hand_runes)
 			var dmg_txt: String = "Урон/с: %s" % str(rec.get("damage", 0)) if rec.get("attack_mode") == "aura" else "Урон: %s" % str(rec.get("damage", 0))
-			info_lbl.text = "%s | Рад: %s   •   %s" % [dmg_txt, str(rec.get("range", 0)), ing_str]
+			info_lbl.text = "%s   ·   Радиус: %s\n%s" % [dmg_txt, str(rec.get("range", 0)), ing_str]
 		hbox.add_child(info_lbl)
 
 		var status_lbl := Label.new()
-		status_lbl.custom_minimum_size = Vector2(160, 50)
+		status_lbl.custom_minimum_size = Vector2(120, 50)
 		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		status_lbl.add_theme_font_size_override("font_size", 18)
