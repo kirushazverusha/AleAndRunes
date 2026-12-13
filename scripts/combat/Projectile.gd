@@ -1,5 +1,6 @@
 class_name Projectile
 extends Node2D
+const CombatVisualsAPI = preload("res://scripts/ui/CombatVisuals.gd")
 
 signal hit_enemy(enemy: Enemy, damage: float, source_type: String, source_key: String)
 signal splash_triggered(pos: Vector2, radius_cells: float, damage: float, recipe_key: String, exclude: Enemy, school: String)
@@ -53,6 +54,10 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 
+	if source_key == "Уруз" and CombatVisualsAPI.effects_enabled:
+		var parent_at: Vector2 = get_parent().to_local(global_position)
+		var parent_end: Vector2 = get_parent().to_local(global_position + to_target.normalized() * step)
+		CombatVisualsAPI.spawn_projectile_trail(get_parent(), parent_at, parent_end, projectile_color)
 	global_position += to_target.normalized() * step
 	rotation = to_target.angle()
 
@@ -73,7 +78,9 @@ func _on_impact() -> void:
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	var global_crit: float = float(god_cfg.get("global_crit_bonus", 0.0)) + float(w_cfg.get("global_crit_bonus", 0.0))
 	var crit_chance := extra_crit_chance + global_crit + (float(combat_stats.get("crit_chance", 0.10)) if "crit" in effs else 0.0)
+	var confirmed_crit := false
 	if crit_chance > 0.0 and randf() < crit_chance:
+		confirmed_crit = true
 		impact_dmg *= float(combat_stats.get("crit_mult", 2.0))
 
 
@@ -82,6 +89,10 @@ func _on_impact() -> void:
 	if dealt <= 0.0:
 		return
 
+	if source_key == "Уруз" and CombatVisualsAPI.effects_enabled:
+		var burst := ImpactBurst.new()
+		get_parent().add_child(burst)
+		burst.setup(get_parent().to_local(target.global_position), projectile_color, confirmed_crit)
 	AudioManager.play_impact(source_type, source_key)
 	emit_signal("hit_enemy", target, dealt, source_type, source_key)
 
@@ -124,9 +135,9 @@ func _apply_chain_lightning(base_dmg: float) -> void:
 		if nxt == null:
 			break
 		hit_list.append(nxt)
-		points.append(nxt.global_position)
 		var dealt := nxt.take_damage(chain_dmg, damage_school, "splash")
 		if dealt > 0.0:
+			points.append(nxt.global_position)
 			emit_signal("hit_enemy", nxt, dealt, source_type, source_key)
 		prev = nxt
 		chain_dmg *= decay

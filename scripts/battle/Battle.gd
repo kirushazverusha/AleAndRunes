@@ -608,23 +608,28 @@ func _on_tower_shoot(start_pos: Vector2, tgt: Enemy, dmg: float, src_type: Strin
 	p.lightning_triggered.connect(_on_lightning)
 
 func _on_lightning(points: PackedVector2Array, col: Color) -> void:
+	if not preload("res://scripts/ui/CombatVisuals.gd").effects_enabled:
+		return
+	var fx_rng := RandomNumberGenerator.new()
+	fx_rng.seed = absi(points.size() * 7919 + int(points[0].x) * 97 + int(points[0].y) * 53)
 	var jagged := PackedVector2Array()
 	for i in range(points.size()):
-		var local_p := points[i] - FIELD_POS
+		var local_p := fx_layer.to_local(points[i])
 		if i > 0:
-			var prev_p := points[i - 1] - FIELD_POS
-			var mid := (prev_p + local_p) * 0.5 + Vector2(randf_range(-14.0, 14.0), randf_range(-14.0, 14.0))
+			var prev_p := fx_layer.to_local(points[i - 1])
+			var mid := (prev_p + local_p) * 0.5 + Vector2(fx_rng.randf_range(-14.0, 14.0), fx_rng.randf_range(-14.0, 14.0))
 			jagged.append(mid)
 		jagged.append(local_p)
 
 	var line := Line2D.new()
+	line.add_to_group("combat_fx_lightning")
 	line.points = jagged
 	line.width = 3.5
 	line.default_color = col
 	fx_layer.add_child(line)
 
 	var tw := create_tween()
-	tw.tween_property(line, "modulate:a", 0.0, 0.22)
+	tw.tween_property(line, "modulate:a", 0.0, 0.22 / maxf(MatchState.game_speed, 0.01))
 	tw.tween_callback(line.queue_free)
 
 

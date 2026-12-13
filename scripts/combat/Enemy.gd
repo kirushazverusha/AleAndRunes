@@ -392,6 +392,8 @@ func _draw() -> void:
 		draw_circle(Vector2(-fallback_radius * 0.32, -fallback_radius * 0.12), fallback_radius * 0.12, Color("#211b25"))
 		draw_circle(Vector2(fallback_radius * 0.32, -fallback_radius * 0.12), fallback_radius * 0.12, Color("#211b25"))
 		draw_line(Vector2(fallback_radius * 0.72, fallback_radius * 0.2), Vector2(fallback_radius * 1.35, fallback_radius * 0.05), body, 2.0)
+	if preload("res://scripts/ui/CombatVisuals.gd").effects_enabled and (slow_timer > 0.0 or aura_slow_timer > 0.0):
+		draw_arc(Vector2.ZERO, 27.0, 0.0, TAU, 32, Color(0.45, 0.75, 1.0, 0.65), 2.0)
 	if shield_active > 0.0 or nix_invulnerable:
 		draw_arc(Vector2.ZERO, 29.0, 0.0, TAU, 32, Color(0.35, 0.75, 1.0, 0.7), 2.0)
 	if poison_timer > 0.0:

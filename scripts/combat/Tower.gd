@@ -198,6 +198,15 @@ func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: Stri
 		return
 	var rng_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
 	var tick_dmg: float = float(stats.get("damage", 0.0)) * dt
+	if src_key == "Иса":
+		var frost := get_node_or_null("CombatAuraFrost")
+		if frost == null and preload("res://scripts/ui/CombatVisuals.gd").effects_enabled:
+			frost = preload("res://scripts/ui/CombatVisuals.gd").spawn_aura_frost(self, Vector2.ZERO, rng_px)
+			if frost != null:
+				frost.name = "CombatAuraFrost"
+				frost.add_to_group("combat_fx_frost")
+		if frost != null:
+			frost.visible = preload("res://scripts/ui/CombatVisuals.gd").effects_enabled and MatchState.wave_in_progress
 	var school: String = stats.get("damage_school", "magic")
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	var dot_mult: float = float(w_cfg.get("dot_aura_mult", 1.0))
