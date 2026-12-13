@@ -45,6 +45,8 @@ func _test_enemy_poses() -> void:
 		enemy.setup(key, 1, Vector2(300, 300))
 		enemy.path_points = PackedVector2Array([Vector2(900, 300)])
 		var idle := enemy.sprite.texture as AtlasTexture
+		enemy._process(0.01)
+		check(enemy.sprite.flip_h == (not EnemyVisual.SHEETS.has(key)), key + " faces path direction")
 		var regions := []
 		for pose in [["idle", 0], ["hit", 0], ["dead", 0], ["walk", 0], ["walk", 1], ["walk", 2]]:
 			var tile := EnemyVisual.texture_for(key, pose[1], pose[0]) as AtlasTexture
@@ -54,7 +56,6 @@ func _test_enemy_poses() -> void:
 			regions.append(tile.region)
 		if key == "berserker" and regions.size() == 6:
 			check(regions[3] != regions[4] and regions[4] != regions[5], key + " distinct walk frames")
-		enemy._process(0.01)
 		check(enemy.sprite.texture == EnemyVisual.texture_for(key, 0), key + " first step")
 		enemy._process(0.25)
 		check(enemy.sprite.texture == EnemyVisual.texture_for(key, 2), key + " opposite step")

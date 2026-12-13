@@ -383,7 +383,9 @@ func _process(delta: float) -> void:
 
 	if absf(to_target.x) > 0.5:
 		facing = -1.0 if to_target.x < 0.0 else 1.0
-		var faces_right := type_key == "skeleton" or EnemyVisual.has_animation_set(type_key)
+		# The regenerated sheets face right. Legacy sheets face left and need mirroring
+		# while advancing along the path.
+		var faces_right := EnemyVisual.SHEETS.has(type_key)
 		sprite.flip_h = (to_target.x < 0.0) if faces_right else (to_target.x > 0.0)
 
 	if dist <= step:
