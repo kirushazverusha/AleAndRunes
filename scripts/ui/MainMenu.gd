@@ -2,6 +2,7 @@ extends Control
 
 const BATTLE_SCENE_PATH := "res://scenes/battle/Battle.tscn"
 const MENU_TRANSITION_MS := 240
+const PATRON_ICONS := {"odin": 7, "thor": 15, "freya": 3, "loki": 12}
 
 var _bg_rect: ColorRect
 var _menu_card: PanelContainer
@@ -119,12 +120,15 @@ func _build_main_layout() -> void:
 	var patron_panel := PanelContainer.new()
 	patron_panel.position = Vector2(1202, 802)
 	patron_panel.size = Vector2(580, 220)
-	UiTheme.style_panel(patron_panel, Color(0.07, 0.10, 0.13, 0.90), UiTheme.COL_GOLD, 10)
+	UiTheme.style_carved_panel(patron_panel)
 	_main_view.add_child(patron_panel)
 	var patron_box := VBoxContainer.new()
+	patron_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	patron_box.add_theme_constant_override("separation", 8)
 	patron_panel.add_child(patron_box)
 	_patron_preview = Label.new()
+	_patron_preview.custom_minimum_size.y = 90
+	_patron_preview.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_patron_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_patron_preview.add_theme_font_size_override("font_size", 19)
 	patron_box.add_child(_patron_preview)
@@ -132,7 +136,6 @@ func _build_main_layout() -> void:
 	patron_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	patron_row.add_theme_constant_override("separation", 8)
 	patron_box.add_child(patron_row)
-	var patron_icons := {"odin": 7, "thor": 15, "freya": 3, "loki": 12}
 	for god_key: String in GameData.PATRON_GODS.keys():
 		var god: Dictionary = GameData.PATRON_GODS[god_key]
 		var god_btn := Button.new()
@@ -140,22 +143,24 @@ func _build_main_layout() -> void:
 		god_btn.tooltip_text = str(god.get("name", god_key))
 		if god_key != "none":
 			god_btn.tooltip_text = "%s\nУсловие: %s\nШтраф: %s" % [god.get("name", god_key), god.get("bonus_text", ""), god.get("malus_text", "")]
-		god_btn.custom_minimum_size = Vector2(58, 52)
+		god_btn.custom_minimum_size = Vector2(78, 68)
 		god_btn.add_theme_font_size_override("font_size", 24)
 		god_btn.add_theme_color_override("font_color", god.get("color", UiTheme.COL_TEXT))
 		god_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 		UiTheme.style_button(god_btn, god_key == MatchState.patron_god)
 		if god_key != "none":
 			var god_icon := TextureRect.new()
-			god_icon.position = Vector2(8, 5)
-			god_icon.size = Vector2(42, 42)
+			god_icon.position = Vector2(9, 4)
+			god_icon.size = Vector2(60, 60)
 			god_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			god_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			god_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			god_icon.texture = _load_divine_icon(patron_icons.get(god_key, 0))
+			god_icon.texture = _load_divine_icon(PATRON_ICONS[god_key])
 			god_btn.add_child(god_icon)
 		_patron_buttons[god_key] = god_btn
 		var selected_key := god_key
+		god_btn.mouse_entered.connect(func(): _preview_patron(selected_key))
+		god_btn.mouse_exited.connect(func(): _preview_patron(MatchState.patron_god))
 		god_btn.pressed.connect(func():
 			MatchState.patron_god = selected_key
 			AudioManager.play_sfx("click", 80, 0.4)
@@ -244,22 +249,22 @@ func _add_selector_row(parent: Control, on_step: Callable) -> Label:
 func _refresh_header() -> void:
 	_silver_label.text = "Серебро: %d" % int(SaveManager.data.get("silver", 0))
 	var d_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
-	_diff_lbl.text = "Режим: %s" % d_cfg.get("name", "Обычный")
+	_diff_lbl.text = d_cfg.get("name", "Обычный")
 	_diff_lbl.tooltip_text = str(d_cfg.get("desc", ""))
 	for key in _patron_buttons:
 		UiTheme.style_button(_patron_buttons[key], key == MatchState.patron_god)
 	var g_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
-	_god_lbl.text = "Бог: %s" % g_cfg.get("name", "Без покровителя")
+	_god_lbl.text = "Без покровителя" if MatchState.patron_god == "none" else "Покровитель: %s" % g_cfg.name
 	_god_lbl.modulate = g_cfg.get("color", UiTheme.COL_TEXT)
-	if is_instance_valid(_patron_preview):
-		_patron_preview.text = "ПОКРОВИТЕЛЬ  ·  %s\n%s" % [g_cfg.get("name", "Без покровителя"), g_cfg.get("bonus_text", "")]
-		_patron_preview.modulate = g_cfg.get("color", UiTheme.COL_TEXT)
-
-		if MatchState.patron_god != "none":
-			_patron_preview.text += "\n" + str(g_cfg.get("malus_text", ""))
+	_preview_patron(MatchState.patron_god)
 	_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desc_label.text = str(d_cfg.get("desc", ""))
 	MenuVisualDirector.apply_theme(_bg_rect, _menu_card, _title_lbl, MatchState.difficulty, MatchState.patron_god)
+
+func _preview_patron(key: String) -> void:
+	var god: Dictionary = GameData.PATRON_GODS.get(key, GameData.PATRON_GODS.none)
+	_patron_preview.text = "%s\n%s\n%s" % [god.name, god.bonus_text, god.malus_text]
+	_patron_preview.modulate = god.color
 
 func _on_start_run() -> void:
 	NetworkManager.disconnect_net()
@@ -294,11 +299,7 @@ func _make_card_style(bg_col: Color, border_col: Color, border_w: int = 2) -> St
 	sb.set_content_margin_all(12)
 	return sb
 
-func _load_icon_texture(candidates: Array[String]) -> Texture2D:
-	for path in candidates:
-		if ResourceLoader.exists(path):
-			return load(path)
-	return null
+
 
 func _load_shop_icon(key: String) -> Texture2D:
 	var keys := ["strong_tavern", "ases_endurance", "ancestors_wrath", "rune_wisdom", "stone_masonry", "rune_bastion", "rich_hand", "coin", "purse"]
@@ -328,35 +329,7 @@ func _load_divine_icon(index: int) -> Texture2D:
 	return tex
 
 func _load_monster_icon(mkey: String) -> Texture2D:
-	var animated := EnemyVisual.texture_for(mkey, 0, "idle")
-	if animated != null:
-		return animated
-	var single := _load_icon_texture([
-		"res://assets/images/%s-v2.png" % mkey,
-		"res://assets/images/%s.png" % mkey,
-	])
-	if single != null:
-		return single
-
-	for suffix in ["-sheet-v2.png", "-sheet.png"]:
-		var sheet_path := "res://assets/images/%s%s" % [mkey, suffix]
-		if ResourceLoader.exists(sheet_path):
-			var sheet_tex := load(sheet_path) as Texture2D
-			if sheet_tex != null:
-				var atlas := AtlasTexture.new()
-				atlas.atlas = sheet_tex
-				var tsize := sheet_tex.get_size()
-				atlas.region = Rect2(0.0, 0.0, tsize.x / 4.0, tsize.y / 4.0)
-				return atlas
-	# В Pygame для крыс используется нарисованный силуэт. В Godot оставляем
-	# читаемую костяную иконку вместо пустой карточки до появления PNG крысы.
-	if mkey in ["small_rat", "big_rat"] and ResourceLoader.exists("res://assets/images/skeleton-sheet.png"):
-		var fallback := AtlasTexture.new()
-		fallback.atlas = load("res://assets/images/skeleton-sheet.png")
-		var size := fallback.atlas.get_size()
-		fallback.region = Rect2(0, 0, size.x / 4.0, size.y / 4.0)
-		return fallback
-	return null
+	return EnemyVisual.texture_for(mkey, 0, "idle")
 
 func _build_sub_screen() -> void:
 	_sub_screen = Control.new()
@@ -404,6 +377,7 @@ func _close_sub_screen() -> void:
 	AudioManager.play_sfx("click", 80, 0.4)
 	if NetworkManager.is_mp:
 		NetworkManager.disconnect_net()
+	NetworkManager.stop_discovery()
 	_bestiary_pinned_key = ""
 	_main_view.visible = true
 	_transition_to(_main_view, _sub_screen)
@@ -428,11 +402,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _clear_modal(title: String) -> void:
 	_modal_title.text = title
+	_modal_content.add_theme_constant_override("separation", 12)
+	_modal_title.add_theme_color_override("font_outline_color", Color("#160f0b"))
+	_modal_title.add_theme_constant_override("outline_size", 7)
+	_modal_frame.position = Vector2(180, 100)
+	_modal_frame.size = Vector2(1560, 870)
 	for ch in _modal_content.get_children():
 		ch.queue_free()
 	_bestiary_pinned_key = ""
 	_modal_frame.get_child(0).scroll_vertical = 0
-	UiTheme.style_panel(_modal_frame, Color(0.03, 0.05, 0.08, 0.76), Color("#a97d46"), 4)
+	UiTheme.style_carved_panel(_modal_frame)
 	_screen_art.modulate.a = 0.85
 	if not _sub_screen.visible:
 		_transition_to(_sub_screen, _main_view)
@@ -440,6 +419,8 @@ func _clear_modal(title: String) -> void:
 func _open_shop(purchased := "") -> void:
 	_clear_modal("ЛАВКА   |   Серебро: %d" % int(SaveManager.data.get("silver", 0)))
 	_screen_art.texture = load("res://assets/images/shop-hall.png")
+	_screen_art.modulate.a = 1.0
+	_modal_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var upgrades: Dictionary = SaveManager.data.get("upgrades", {})
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 24)
@@ -449,6 +430,7 @@ func _open_shop(purchased := "") -> void:
 	grid.add_theme_constant_override("separation", 12)
 	columns.add_child(grid)
 	var m_grid := VBoxContainer.new()
+	m_grid.alignment = BoxContainer.ALIGNMENT_END
 	m_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	m_grid.add_theme_constant_override("separation", 16)
 	columns.add_child(m_grid)
@@ -456,6 +438,8 @@ func _open_shop(purchased := "") -> void:
 		var heading := Label.new()
 		heading.text = "Постоянные улучшения" if column == grid else "Новые противники"
 		heading.modulate = UiTheme.COL_GOLD
+		heading.add_theme_color_override("font_outline_color", Color.BLACK)
+		heading.add_theme_constant_override("outline_size", 6)
 		heading.add_theme_font_size_override("font_size", 25)
 		column.add_child(heading)
 
@@ -494,7 +478,7 @@ func _open_shop(purchased := "") -> void:
 		buy_btn.custom_minimum_size = Vector2(180, 50)
 		buy_btn.add_theme_font_size_override("font_size", 18)
 		if price < 0:
-			buy_btn.text = "MAX"
+			buy_btn.text = "Максимум"
 			buy_btn.disabled = true
 		else:
 			buy_btn.text = "Купить (%d)" % price
@@ -582,7 +566,7 @@ func _open_bestiary(tab: String) -> void:
 	tabs_bar.add_theme_constant_override("separation", 16)
 	_modal_content.add_child(tabs_bar)
 
-	for pair in [["Монстры", "monsters"], ["Башни и Рецепты", "towers"], ["Боги", "gods"]]:
+	for pair in [["Монстры", "monsters"], ["Башни и рецепты", "towers"], ["Боги", "gods"]]:
 		var tbtn := Button.new()
 		tbtn.text = pair[0]
 		tbtn.custom_minimum_size = Vector2(230, 46)
@@ -598,15 +582,16 @@ func _open_bestiary(tab: String) -> void:
 	var pages := HBoxContainer.new()
 	pages.add_theme_constant_override("separation", 180)
 	_modal_content.add_child(pages)
+	pages.alignment = BoxContainer.ALIGNMENT_CENTER
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(690, 710)
+	scroll.custom_minimum_size = Vector2(630, 710)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	pages.add_child(scroll)
 	_index = VBoxContainer.new()
 	_index.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_index)
 	var detail := VBoxContainer.new()
-	detail.custom_minimum_size.x = 660
+	detail.custom_minimum_size.x = 630
 	detail.add_theme_constant_override("separation", 30)
 	detail.alignment = BoxContainer.ALIGNMENT_CENTER
 	pages.add_child(detail)
@@ -616,7 +601,7 @@ func _open_bestiary(tab: String) -> void:
 	_entry_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	detail.add_child(_entry_icon)
 	_entry_text = Label.new()
-	_entry_text.add_theme_font_size_override("font_size", 26)
+	_entry_text.add_theme_font_size_override("font_size", 24)
 	_entry_text.add_theme_color_override("font_color", Color("#422210"))
 	_entry_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_entry_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -667,9 +652,21 @@ func _open_bestiary(tab: String) -> void:
 func _unpin() -> void:
 	_bestiary_pinned_key = ""
 	if is_instance_valid(_pinned_button):
-		UiTheme.style_button(_pinned_button)
+		_style_index_row(_pinned_button, false)
 		_pinned_button.release_focus()
 	_pinned_button = null
+
+func _style_index_row(row: Button, pinned: bool) -> void:
+	var ink := Color("#45200e")
+	var highlight := UiTheme.make_box(Color("#8c49132b"), Color("#89491288"), 1, 4, 6)
+	row.add_theme_stylebox_override("normal", highlight if pinned else StyleBoxEmpty.new())
+	row.add_theme_stylebox_override("hover", highlight)
+	row.add_theme_stylebox_override("pressed", highlight)
+	row.add_theme_stylebox_override("focus", highlight)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		row.add_theme_color_override(state, ink)
+	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.text = ("◆   " if pinned else "     ") + str(row.get_meta("title"))
 
 func _show_entry(tex: Texture2D, description: String) -> void:
 	_entry_icon.texture = tex
@@ -693,31 +690,43 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 			for ability in ab_arr:
 				names.append(ABILITIES.get(ability, ability))
 			var ab_str := ", ".join(names) if not names.is_empty() else "нет"
-			description = "%s\nHP: %s | Скорость: %s | Награда: %s\nСпособности: %s" % [
-				item.get("name", key), str(item.get("hp", 0)), str(item.get("speed", 0)), str(item.get("reward", 0)), ab_str
+			description = "%s\nЗдоровье: %s  ·  Скорость: %s\nНаграда: %s\nСпособности: %s" % [
+				item.name, String.num(item.hp, 2), String.num(item.speed, 2), String.num(item.reward, 2), ab_str
 			]
 		elif kind == "rune":
-			tex = TowerVisual.rune_texture(str(item.get("kind", "uruz")), 1)
-			var st1: Dictionary = item["levels"][1]
-			description = "%s\nУр.1: урон %s | рад. %s\n%s" % [
-				item.get("name", key), str(st1.get("damage", "—")), str(st1.get("range", 0)), item.get("effect_desc", "")
-			]
-			for level in range(2, 6):
-				var stats: Dictionary = item["levels"][level]
-				description += "\nУр.%d: урон %s | рад. %s | атак/с %s" % [level, str(stats.get("damage", "—")), str(stats.get("range", 0)), str(stats.get("attack_speed", "—"))]
+			tex = TowerVisual.rune_texture(item.kind, 1)
+			var lines := PackedStringArray([item.name, item.effect_desc, ""])
+			for level in range(1, 6):
+				var stats: Dictionary = item.levels[level]
+				var values: String
+				if stats.has("aura_attack_speed"):
+					values = "скорость атак +%d%%" % roundi(stats.aura_attack_speed * 100)
+				elif item.attack_mode == "aura":
+					values = "урон/с %s  ·  замедление %d%%" % [stats.damage, roundi((1.0 - stats.aura_slow_factor) * 100)]
+				else:
+					values = "урон %s  ·  атак/с %s" % [stats.damage, stats.attack_speed]
+				lines.append("Ур. %d  ·  %s  ·  радиус %s" % [level, values, stats.range])
+			description = "\n".join(lines)
 		elif kind == "god":
+			tex = _load_divine_icon(PATRON_ICONS[key])
 			description = "%s\n\n%s\n%s" % [item.name, item.bonus_text, item.malus_text]
 		else:
-			tex = _load_icon_texture(["res://assets/images/tower-%s.png" % key])
-			var runes_str := ", ".join(PackedStringArray(item.get("rune_types", [])))
-			description = "%s\nУрон: %s | Рад: %s\nСборка: %s" % [
-				item.get("name", key), str(item.get("damage", 0)), str(item.get("range", 0)), runes_str
+			tex = TowerVisual.recipe_texture(key)
+			var ingredients := PackedStringArray()
+			for part in RuneManager.get_recipe_requirements(item):
+				if part[0] == "recipe":
+					ingredients.append(GameData.RECIPES[part[1]].name)
+				else:
+					ingredients.append("%s ур. %d" % [part[1], part[2]])
+			var damage := "Урон/с" if item.attack_mode == "aura" else "Урон"
+			description = "%s\n%s: %s  ·  Радиус: %s\n\nДля сборки\n%s" % [
+				item.name, damage, item.damage, item.range, " + ".join(ingredients)
 			]
 		var row := Button.new()
-		row.text = str(item.get("name", key))
+		row.set_meta("title", str(item.get("name", key)))
 		row.custom_minimum_size.y = 48
-		row.add_theme_font_size_override("font_size", 20)
-		UiTheme.style_button(row)
+		row.add_theme_font_size_override("font_size", 23)
+		_style_index_row(row, false)
 		_index.add_child(row)
 		if _entry_text.text.is_empty():
 			_show_entry(tex, description)
@@ -732,14 +741,18 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 			if not was_pinned:
 				_bestiary_pinned_key = key
 				_pinned_button = row
-				UiTheme.style_button(row, true)
+				_style_index_row(row, true)
 		)
 
 func _open_achievements() -> void:
-	_screen_art.texture = load("res://assets/images/run-results.png")
+	var dawn := AtlasTexture.new()
+	dawn.atlas = preload("res://assets/images/run-results.png")
+	dawn.region = Rect2(0, 0, dawn.atlas.get_width(), dawn.atlas.get_height() / 2.0)
+	_screen_art.texture = dawn
 	SaveManager.evaluate_achievements()
-	_clear_modal("ДОСТИЖЕНИЯ")
 	var done_list: Array = SaveManager.data.get("unlocked_achievements", [])
+	_clear_modal("ДОСТИЖЕНИЯ   ·   %d из %d" % [done_list.size(), GameData.ACHIEVEMENTS.size()])
+	_modal_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -753,18 +766,30 @@ func _open_achievements() -> void:
 		var cur: int = mini(int(cfg["target"]), SaveManager.get_achievement_progress(ach_id))
 
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(720, 92)
-		card.add_theme_stylebox_override("panel", _make_card_style(Color("#1c2b26") if is_done else Color("#182230"), Color("#78e68c") if is_done else Color("#566d82"), 2))
+		card.custom_minimum_size = Vector2(740, 152)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _make_card_style(Color("#162b25f5") if is_done else Color("#101b29f5"), UiTheme.COL_GOLD if is_done else UiTheme.COL_BORDER))
 		grid.add_child(card)
-
+		var details := VBoxContainer.new()
+		details.alignment = BoxContainer.ALIGNMENT_CENTER
+		card.add_child(details)
+		var title := Label.new()
+		title.text = "%s%s    ·    %d / %d" % ["✓ " if is_done else "", cfg.name, cur, cfg.target]
+		title.add_theme_font_size_override("font_size", 23)
+		title.modulate = UiTheme.COL_GOLD if is_done else UiTheme.COL_TEXT
+		details.add_child(title)
 		var lbl := Label.new()
-		lbl.add_theme_font_size_override("font_size", 17)
-		lbl.modulate = Color("#aaffb9") if is_done else Color("#d2dce6")
-		lbl.text = "%s%s — %s\nНаграда: %s   |   Прогресс: %d / %d" % [
-			"✓ " if is_done else "",
-			cfg["name"], cfg["desc"], cfg["reward_text"], cur, int(cfg["target"])
-		]
-		card.add_child(lbl)
+		lbl.add_theme_font_size_override("font_size", 19)
+		lbl.text = "%s\nНаграда: %s" % [cfg.desc, cfg.reward_text]
+		details.add_child(lbl)
+		var progress := ProgressBar.new()
+		progress.show_percentage = false
+		progress.max_value = cfg.target
+		progress.value = cur
+		progress.custom_minimum_size.y = 7
+		progress.add_theme_stylebox_override("background", UiTheme.make_box(Color("#354250"), Color.TRANSPARENT, 0, 3, 0))
+		progress.add_theme_stylebox_override("fill", UiTheme.make_box(UiTheme.COL_GOLD if is_done else Color("#66c4be"), Color.TRANSPARENT, 0, 3, 0))
+		details.add_child(progress)
 
 func _open_settings() -> void:
 	var settings := preload("res://scripts/ui/SettingsPanel.gd").new()
@@ -779,8 +804,20 @@ var _mp_start_btn: Button
 var _mp_lobbies_box: VBoxContainer
 
 func _open_multiplayer(tab: String) -> void:
+	if tab != "list":
+		NetworkManager.stop_discovery()
 	_screen_art.texture = preload("res://assets/images/tavern-clearing.png")
-	_clear_modal("МУЛЬТИПЛЕЕР (Ваш IP: %s)" % NetworkManager.get_local_ip())
+	_clear_modal("СЕТЕВАЯ ИГРА")
+	var height := 360 if tab == "direct" else 510
+	_modal_frame.position = Vector2(420, 540 - height / 2)
+	_modal_frame.size = Vector2(1080, height)
+	_modal_content.add_theme_constant_override("separation", 26)
+	var address := Label.new()
+	address.text = "Ваш IP   ·   %s" % NetworkManager.get_local_ip()
+	address.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	address.add_theme_font_size_override("font_size", 23)
+	address.modulate = UiTheme.COL_GOLD
+	_modal_content.add_child(address)
 	if not NetworkManager.lobby_updated.is_connected(_on_mp_lobby_updated):
 		NetworkManager.lobby_updated.connect(_on_mp_lobby_updated)
 	if not NetworkManager.lobbies_discovered.is_connected(_on_mp_lobbies_discovered):
@@ -793,7 +830,7 @@ func _open_multiplayer(tab: String) -> void:
 	tabs.add_theme_constant_override("separation", 16)
 	_modal_content.add_child(tabs)
 
-	for pair in [["1. Создать лобби", "create"], ["2. Список лобби (LAN/VPN)", "list"], ["3. Подключиться по IP", "direct"]]:
+	for pair in [["Создать лобби", "create"], ["Список лобби (LAN/VPN)", "list"], ["Подключиться по IP", "direct"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.custom_minimum_size = Vector2(280, 48)
@@ -823,14 +860,16 @@ func _open_multiplayer(tab: String) -> void:
 			mode_row.add_child(mb)
 
 		var host_btn := Button.new()
-		host_btn.text = "Открыть лобби (Хост)"
+		host_btn.text = "Открыть лобби"
+		host_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		host_btn.custom_minimum_size = Vector2(460, 56)
 		host_btn.add_theme_font_size_override("font_size", 21)
-		UiTheme.style_button(host_btn)
+		UiTheme.style_menu_button(host_btn, true)
 		host_btn.pressed.connect(func(): NetworkManager.start_host(NetworkManager.mp_mode))
 		_modal_content.add_child(host_btn)
 
 		_mp_start_btn = Button.new()
+		_mp_start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_mp_start_btn.text = "Начать сетевую игру"
 		_mp_start_btn.custom_minimum_size = Vector2(460, 58)
 		_mp_start_btn.add_theme_font_size_override("font_size", 22)

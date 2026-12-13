@@ -88,6 +88,10 @@ func start_discovery() -> void:
 	_udp_server.stop()
 	_udp_server.listen(DISCOVERY_PORT)
 
+func stop_discovery() -> void:
+	_udp_server.stop()
+	_discovered.clear()
+
 func _process(delta: float) -> void:
 	if is_mp and is_host and not peer_connected:
 		_broadcast_timer -= delta

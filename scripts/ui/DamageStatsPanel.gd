@@ -39,13 +39,14 @@ func _draw() -> void:
 		var ratio := clampf(amount / maxf(total, 1.0), 0.0, 1.0)
 		var source_name := str(item["key"])
 		var value_text := str(int(amount))
-		var source_width := 185 - value_text.length() * 8
+		var value_width := ceili(ThemeDB.fallback_font.get_string_size(value_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x) + 2
+		var source_width := 270 - value_width - 12
 		while source_name.length() > 2 and ThemeDB.fallback_font.get_string_size(source_name + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > source_width:
 			source_name = source_name.left(source_name.length() - 1)
 		if source_name != str(item["key"]):
 			source_name += "…"
 		draw_string(ThemeDB.fallback_font, Vector2(15, y), source_name, HORIZONTAL_ALIGNMENT_LEFT, source_width, 15, Color("#d9e1e6"))
-		draw_string(ThemeDB.fallback_font, Vector2(245, y), str(int(amount)), HORIZONTAL_ALIGNMENT_RIGHT, 40, 15, Color("#dab770"))
+		draw_string(ThemeDB.fallback_font, Vector2(285 - value_width, y), value_text, HORIZONTAL_ALIGNMENT_RIGHT, value_width, 16, Color("#dab770"))
 		draw_rect(Rect2(15, y + 8, 270, 7), Color("#111b24"), true)
 		draw_rect(Rect2(15, y + 8, 270 * ratio, 7), item["color"], true)
 		y += 43.0
