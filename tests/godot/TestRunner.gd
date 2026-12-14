@@ -176,7 +176,7 @@ func _test_recipe_book_unlock_display() -> void:
 	SaveManager.data = SaveManager.make_empty_save()
 	var battle := preload("res://scenes/battle/Battle.tscn").instantiate()
 	add_child(battle)
-	var locked_panel := BattleOverlays.open_recipe_book(battle, {}, [])
+	var locked_panel := BattleOverlays.open_recipe_book(battle, {})
 	var locked_labels := locked_panel.find_children("*", "Label", true, false)
 	var locked_skadi := false
 	for node in locked_labels:
@@ -185,7 +185,7 @@ func _test_recipe_book_unlock_display() -> void:
 	check(locked_skadi, "Recipe book hides locked recipe details")
 	locked_panel.queue_free()
 	SaveManager.data["unlocked_recipes"] = ["skadi_bow"]
-	var open_panel := BattleOverlays.open_recipe_book(battle, {}, [])
+	var open_panel := BattleOverlays.open_recipe_book(battle, {})
 	var open_labels := open_panel.find_children("*", "Label", true, false)
 	var skadi_name_visible := false
 	for node in open_labels:
