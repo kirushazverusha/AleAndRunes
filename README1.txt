@@ -87,8 +87,8 @@ res://
 │   ├── FieldPreview.tscn / .gd        # Скриншот-тесты UI боя
 │   └── Section5..7Preview.tscn / .gd  # Интеграционные и e2e-тесты таймингов FX, UI, бенчмарка и loopback-мультиплеера
 └── tools/                             # Python-утилиты сверки и миграции данных из ветки Pygame (main)
-    ├── port_pygame_data.py
-    └── check_port.py
+	├── port_pygame_data.py
+	└── check_port.py
 ```
 
 ---

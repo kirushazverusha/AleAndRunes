@@ -4,10 +4,24 @@ signal imported
 
 const ROW_H := 44
 const VISIBLE_ROWS := 6
+const CONTROL_BINDINGS: Array[Array] = [
+	["ПКМ по клетке", "Поставить стену"],
+	["ЛКМ по клетке / руне", "Поставить башню на стену или выбрать объект"],
+	["Alt (удерживать)", "Показать ауры всех башен и рецептов"],
+	["Пробел (Space)", "Запустить следующую волну"],
+	["F", "Переключить скорость боя (x1 / x2 / x3 / x5)"],
+	["1 — 9", "Выбрать руну из руки"],
+	["R", "Открыть / закрыть книгу рун и рецептов"],
+	["V", "Собрать орду для соперника (режим Versus)"],
+	["Tab", "Посмотреть поле соперника во время волны (Versus)"],
+	["Esc", "Пауза / закрыть открытое окно"],
+]
+
 var picker := Button.new()
 var choices := ScrollContainer.new()
 var rows := VBoxContainer.new()
 var allow_import := false
+var _controls_open := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -24,20 +38,42 @@ func _ready() -> void:
 	add_child(frame)
 
 	var content := VBoxContainer.new()
-	content.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_theme_constant_override("separation", 20)
+	content.add_theme_constant_override("separation", 18)
 	frame.add_child(content)
+
 	var title := Label.new()
 	title.text = "НАСТРОЙКИ"
 	title.modulate = UiTheme.COL_GOLD
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 32)
 	content.add_child(title)
+
+	var controls_toggle_btn := Button.new()
+	controls_toggle_btn.text = "Управление"
+	controls_toggle_btn.custom_minimum_size = Vector2(280, 46)
+	controls_toggle_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	controls_toggle_btn.add_theme_font_size_override("font_size", 20)
+	UiTheme.style_button(controls_toggle_btn)
+	content.add_child(controls_toggle_btn)
+
+	var settings_scroll := ScrollContainer.new()
+	settings_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(settings_scroll)
+
+	var settings_box := VBoxContainer.new()
+	settings_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	settings_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	settings_box.add_theme_constant_override("separation", 20)
+	settings_scroll.add_child(settings_box)
+
 	picker.name = "Resolution"
 	picker.custom_minimum_size.y = 48
 	UiTheme.style_button(picker)
 	picker.pressed.connect(_toggle_choices)
-	content.add_child(picker)
+	settings_box.add_child(picker)
+
 	choices.visible = false
 	choices.size = Vector2(648, ROW_H * VISIBLE_ROWS)
 	choices.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -58,60 +94,26 @@ func _ready() -> void:
 		)
 		rows.add_child(row)
 	_refresh()
-	var music_lbl := Label.new()
-	music_lbl.text = "Громкость музыки: %d%%" % int(AudioManager.music_volume * 100)
-	music_lbl.add_theme_font_size_override("font_size", 20)
-	content.add_child(music_lbl)
 
-	var music_slider := HSlider.new()
-	music_slider.min_value = 0.0
-	music_slider.max_value = 1.0
-	music_slider.step = 0.05
-	music_slider.value = AudioManager.music_volume
-	music_slider.custom_minimum_size = Vector2(450, 32)
-	music_slider.value_changed.connect(func(val: float):
+	_add_slider_setting(settings_box, "Громкость музыки", AudioManager.music_volume, func(val: float) -> void:
 		AudioManager.set_music_volume(val)
 		SaveManager.data["settings"]["music_volume"] = val
 		SaveManager.save_game()
-		music_lbl.text = "Громкость музыки: %d%%" % int(val * 100)
 	)
-	content.add_child(music_slider)
-
-	var sfx_lbl := Label.new()
-	sfx_lbl.text = "Громкость звуков: %d%%" % int(AudioManager.sfx_volume * 100)
-	sfx_lbl.add_theme_font_size_override("font_size", 20)
-	content.add_child(sfx_lbl)
-
-	var sfx_slider := HSlider.new()
-	sfx_slider.min_value = 0.0
-	sfx_slider.max_value = 1.0
-	sfx_slider.step = 0.05
-	sfx_slider.value = AudioManager.sfx_volume
-	sfx_slider.custom_minimum_size = Vector2(450, 32)
-	sfx_slider.value_changed.connect(func(val: float):
+	_add_slider_setting(settings_box, "Громкость звуков", AudioManager.sfx_volume, func(val: float) -> void:
 		AudioManager.sfx_volume = val
 		SaveManager.data["settings"]["sfx_volume"] = val
 		SaveManager.save_game()
-		sfx_lbl.text = "Громкость звуков: %d%%" % int(val * 100)
 	)
-	content.add_child(sfx_slider)
-
-	var fs_btn := Button.new()
-	fs_btn.text = "Переключить полный экран"
-	fs_btn.custom_minimum_size = Vector2(320, 48)
-	fs_btn.add_theme_font_size_override("font_size", 20)
-	fs_btn.pressed.connect(func():
+	_add_action_button(settings_box, "Переключить полный экран", func(_btn: Button) -> void:
 		var is_fs := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		SaveManager.data["settings"]["fullscreen"] = not is_fs
 		SaveManager.apply_display_settings()
 		SaveManager.save_game()
 	)
-	content.add_child(fs_btn)
 
 	if allow_import:
-		var import_btn := Button.new()
-		import_btn.text = "Импортировать прогресс Pygame (save.json)"
-		import_btn.pressed.connect(func():
+		_add_action_button(settings_box, "Импортировать прогресс Pygame (save.json)", func(btn: Button) -> void:
 			var dialog := FileDialog.new()
 			dialog.access = FileDialog.ACCESS_FILESYSTEM
 			dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -119,7 +121,7 @@ func _ready() -> void:
 			add_child(dialog)
 			dialog.file_selected.connect(func(path: String):
 				var success := SaveManager.import_pygame_save(path)
-				import_btn.text = "Прогресс импортирован" if success else "Не удалось прочитать сохранение"
+				btn.text = "Прогресс импортирован" if success else "Не удалось прочитать сохранение"
 				if success:
 					imported.emit()
 				dialog.queue_free()
@@ -127,71 +129,96 @@ func _ready() -> void:
 			dialog.canceled.connect(dialog.queue_free)
 			dialog.popup_centered(Vector2i(850, 600))
 		)
-		content.add_child(import_btn)
-	var controls_title := Label.new()
-	controls_title.text = "УПРАВЛЕНИЕ"
-	controls_title.modulate = UiTheme.COL_GOLD
-	controls_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(controls_title)
 
-	var controls_panel := PanelContainer.new()
-	controls_panel.custom_minimum_size = Vector2(720, 230)
-	UiTheme.style_panel(controls_panel, Color(0.06, 0.09, 0.14, 0.85), UiTheme.COL_BORDER, 8)
+	var controls_panel := _build_controls_view()
+	controls_panel.visible = false
 	content.add_child(controls_panel)
 
-	var controls_scroll := ScrollContainer.new()
-	controls_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	controls_panel.add_child(controls_scroll)
+	controls_toggle_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click", 80, 0.4)
+		choices.hide()
+		_controls_open = not _controls_open
+		settings_scroll.visible = not _controls_open
+		controls_panel.visible = _controls_open
+		title.text = "УПРАВЛЕНИЕ" if _controls_open else "НАСТРОЙКИ"
+		controls_toggle_btn.text = "◀ К настройкам" if _controls_open else "Управление"
+		UiTheme.style_button(controls_toggle_btn, _controls_open)
+	)
 
-	var controls_list := VBoxContainer.new()
-	controls_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	controls_list.add_theme_constant_override("separation", 6)
-	controls_scroll.add_child(controls_list)
+	var back := Button.new()
+	back.text = "Назад [Esc]"
+	back.custom_minimum_size.y = 52
+	back.add_theme_font_size_override("font_size", 21)
+	UiTheme.style_button(back, true)
+	back.pressed.connect(queue_free)
+	content.add_child(back)
 
-	var bindings: Array[Array] = [
-		["ПКМ по клетке", "Поставить стену"],
-		["ЛКМ по клетке / руне", "Поставить башню на стену или выбрать объект"],
-		["Alt (удерживать)", "Показать ауры всех башен и рецептов"],
-		["Пробел (Space)", "Запустить следующую волну"],
-		["F", "Переключить скорость боя (x1 / x2 / x3 / x5)"],
-		["1 — 9", "Выбрать руну из руки"],
-		["R", "Открыть / закрыть книгу рун и рецептов"],
-		["V", "Собрать орду для соперника (режим Versus)"],
-		["Tab", "Посмотреть поле соперника во время волны (Versus)"],
-		["Esc", "Пауза / закрыть открытое окно"],
-	]
-	for pair: Array in bindings:
+func _add_slider_setting(parent: Control, label_prefix: String, initial_val: float, on_changed: Callable) -> void:
+	var lbl := Label.new()
+	lbl.text = "%s: %d%%" % [label_prefix, int(initial_val * 100)]
+	lbl.add_theme_font_size_override("font_size", 21)
+	parent.add_child(lbl)
+
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = initial_val
+	slider.custom_minimum_size = Vector2(450, 32)
+	slider.value_changed.connect(func(val: float) -> void:
+		lbl.text = "%s: %d%%" % [label_prefix, int(val * 100)]
+		on_changed.call(val)
+	)
+	parent.add_child(slider)
+
+func _add_action_button(parent: Control, caption: String, on_pressed: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = caption
+	btn.custom_minimum_size = Vector2(360, 48)
+	btn.add_theme_font_size_override("font_size", 21)
+	UiTheme.style_button(btn)
+	btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("click", 80, 0.4)
+		on_pressed.call(btn)
+	)
+	parent.add_child(btn)
+	return btn
+
+func _build_controls_view() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UiTheme.style_panel(panel, Color(0.06, 0.09, 0.14, 0.85), UiTheme.COL_BORDER, 8)
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 12)
+	scroll.add_child(list)
+
+	for pair: Array in CONTROL_BINDINGS:
 		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 12)
-		controls_list.add_child(line)
+		line.add_theme_constant_override("separation", 14)
+		list.add_child(line)
 
 		var key_lbl := Label.new()
 		key_lbl.text = str(pair[0])
 		key_lbl.custom_minimum_size.x = 240
-		key_lbl.add_theme_font_size_override("font_size", 18)
+		key_lbl.add_theme_font_size_override("font_size", 19)
 		key_lbl.modulate = UiTheme.COL_GOLD
 		line.add_child(key_lbl)
 
 		var desc_lbl := Label.new()
 		desc_lbl.text = str(pair[1])
 		desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		desc_lbl.add_theme_font_size_override("font_size", 18)
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_font_size_override("font_size", 19)
 		desc_lbl.modulate = UiTheme.COL_TEXT
 		line.add_child(desc_lbl)
 
-	var back := Button.new()
-	back.text = "Назад [Esc]"
-	back.custom_minimum_size.y = 52
-	UiTheme.style_button(back, true)
-	back.pressed.connect(queue_free)
-	content.add_child(back)
-	for control in content.get_children():
-		if control == title:
-			control.add_theme_font_size_override("font_size", 32)
-		elif control == controls_title:
-			control.add_theme_font_size_override("font_size", 24)
-		elif control != controls_panel:
-			control.add_theme_font_size_override("font_size", 21)
+	return panel
 
 func _selected() -> int:
 	return clampi(int(SaveManager.data["settings"].get("resolution", 4)), 0, rows.get_child_count() - 1)
