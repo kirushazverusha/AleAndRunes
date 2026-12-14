@@ -1,8 +1,78 @@
 class_name BattleOverlays
 extends RefCounted
 
+static func open_wave_preview(parent: Control, plan: Dictionary) -> Control:
+	var existing := parent.get_node_or_null("WavePreviewOverlay")
+	if existing != null:
+		return existing
+	var overlay := ColorRect.new()
+	overlay.name = "WavePreviewOverlay"
+	overlay.color = Color(0.02, 0.04, 0.07, 0.88)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.z_index = 80
+	parent.add_child(overlay)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(510, 150)
+	panel.size = Vector2(900, 780)
+	UiTheme.style_carved_panel(panel)
+	overlay.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 18)
+	panel.add_child(content)
+	var title := Label.new()
+	title.text = "СЛЕДУЮЩАЯ ВОЛНА · %d" % int(plan.wave)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	title.modulate = UiTheme.COL_GOLD
+	content.add_child(title)
+	var weather: Dictionary = GameData.WEATHER_EVENTS.get(str(plan.weather), {})
+	var event := Label.new()
+	event.text = "%s\n%s" % [str(weather.get("name", "Без события")), str(weather.get("desc", ""))]
+	event.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	event.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	event.modulate = Color("#9bcad2")
+	content.add_child(event)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	var counts := {}
+	for key: String in plan.queue:
+		counts[key] = int(counts.get(key, 0)) + 1
+	for key: String in counts:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		list.add_child(row)
+		var icon := TextureRect.new()
+		icon.custom_minimum_size = Vector2(64, 64)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture = EnemyVisual.icon_for(key)
+		row.add_child(icon)
+		var caption := Label.new()
+		caption.text = "%s   × %d" % [str(GameData.enemy_types.get(key, {}).get("name", key)), int(counts[key])]
+		caption.add_theme_font_size_override("font_size", 23)
+		caption.modulate = UiTheme.COL_GOLD if key in GameData.boss_types else UiTheme.COL_TEXT
+		row.add_child(caption)
+	var close := Button.new()
+	close.text = "К подготовке [ESC]"
+	close.custom_minimum_size.y = 56
+	UiTheme.style_menu_button(close, true)
+	var shortcut := Shortcut.new()
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	shortcut.events = [escape]
+	close.shortcut = shortcut
+	close.pressed.connect(overlay.queue_free)
+	content.add_child(close)
+	return overlay
 
-static func open_recipe_book(parent: Control, placed_runes: Dictionary) -> Panel:
+
+static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_runes: Array = [], pinned := "", on_pin := Callable()) -> Panel:
 	var overlay := Panel.new()
 	overlay.name = "RecipeBookOverlay"
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -29,7 +99,13 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary) -> Panel
 	vbox.add_theme_constant_override("separation", 10)
 	scroll.add_child(vbox)
 
-	for rkey: String in GameData.RECIPES.keys():
+	var pins := ButtonGroup.new()
+	pins.allow_unpress = true
+	var keys := GameData.RECIPES.keys()
+	if pinned in keys:
+		keys.erase(pinned)
+		keys.push_front(pinned)
+	for rkey: String in keys:
 		# Карточка показывает текущие значения забега (карты и покровитель
 		# уже применены к MatchState.recipe_stats), а не исходный справочник.
 		var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
@@ -37,7 +113,6 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary) -> Panel
 		var can_build: bool = unlocked and not RuneManager.get_recipe_cells(rkey, placed_runes).is_empty()
 
 		var row := PanelContainer.new()
-		# Ten rows and nine gaps fit the viewport at either end of the list.
 		row.custom_minimum_size = Vector2(1360, 79)
 		row.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#142432"), UiTheme.COL_GOLD if can_build else Color("#314458"), 1, 6, 8))
 		vbox.add_child(row)
@@ -72,15 +147,20 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary) -> Panel
 		info_lbl.add_theme_font_size_override("normal_font_size", 17)
 		info_lbl.add_theme_color_override("default_color", UiTheme.COL_TEXT)
 		if not unlocked:
-			info_lbl.text = "Откройте соответствующее достижение, чтобы изучить этот рецепт"
+			var achievement: Dictionary = GameData.ACHIEVEMENTS[GameData.UNLOCKABLE_RECIPES[rkey]]
+			info_lbl.text = "Достижение «%s» · %s" % [achievement.name, achievement.desc]
 		else:
 			var ing_str: String = GameData.format_recipe_ingredients_bbcode(rkey, placed_runes, true)
 			var dmg_txt: String = "Урон/с: %s" % str(rec.get("damage", 0)) if rec.get("attack_mode") == "aura" else "Урон: %s" % str(rec.get("damage", 0))
-			info_lbl.text = "%s   ·   Радиус: %s\nСборка: %s" % [dmg_txt, str(rec.get("range", 0)), ing_str]
+			var hint := GameData.get_recipe_hint(rkey, placed_runes, hand_runes, MatchState.max_towers)
+			info_lbl.text = "%s   ·   Радиус: %s\nСборка: %s\n%s" % [dmg_txt, str(rec.get("range", 0)), ing_str, hint]
+			if "fracture" in GameData.get_effects(rec):
+				info_lbl.text += "\nВзрыв %d%% · радиус %s · пробивание брони %d%%" % [roundi(rec.splash_factor * 100), rec.splash_radius, roundi(rec.armor_pierce * 100)]
+				info_lbl.text += "\n[color=#ffbf79]%s[/color]" % GameData.fracture_description(rec)
 		hbox.add_child(info_lbl)
 
 		var status_lbl := Label.new()
-		status_lbl.custom_minimum_size = Vector2(120, 50)
+		status_lbl.custom_minimum_size = Vector2(58, 50)
 		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		status_lbl.add_theme_font_size_override("font_size", 20)
@@ -91,6 +171,23 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary) -> Panel
 		else:
 			status_lbl.text = ""
 		hbox.add_child(status_lbl)
+		if unlocked and on_pin.is_valid():
+			var pin := Button.new()
+			pin.name = "Pin_" + rkey
+			pin.custom_minimum_size = Vector2(150, 44)
+			pin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			pin.toggle_mode = true
+			pin.button_group = pins
+			pin.text = "Закрепить"
+			pin.tooltip_text = "Показывать прогресс и следующий шаг внизу поля"
+			UiTheme.style_button(pin)
+			pin.toggled.connect(func(active: bool):
+				pin.text = "Открепить" if active else "Закрепить"
+				UiTheme.style_button(pin, active)
+			)
+			pin.button_pressed = rkey == pinned
+			pin.pressed.connect(func(): on_pin.call(rkey if pin.button_pressed else ""))
+			hbox.add_child(pin)
 
 	var close_btn := Button.new()
 	close_btn.text = "Закрыть [ESC / R]"

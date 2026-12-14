@@ -306,7 +306,7 @@ func _load_shop_icon(key: String) -> Texture2D:
 		return null
 	var atlas := load("res://assets/images/shop-icons.png") as Texture2D
 	var col := index % 3
-	var row := index / 3
+	var row := floori(index / 3.0)
 	var y_starts := [0, 398, 829]
 	var y_ends := [395, 823, 1254]
 	var tile_w := atlas.get_width() / 3.0
@@ -323,7 +323,7 @@ func _load_divine_icon(index: int) -> Texture2D:
 	var side := atlas.get_width() / 4.0
 	var tex := AtlasTexture.new()
 	tex.atlas = atlas
-	tex.region = Rect2((index % 4) * side, (index / 4) * side, side, side)
+	tex.region = Rect2((index % 4) * side, floori(index / 4.0) * side, side, side)
 	return tex
 
 func _build_sub_screen() -> void:
@@ -759,7 +759,9 @@ func _format_recipe_effects(rec: Dictionary) -> String:
 	for eff in effs:
 		match str(eff):
 			"splash":
-				parts.append("Урон по площади (рад. %s)" % str(rec.get("splash_radius", 1.5)))
+				parts.append("Взрыв: %d%% урона в радиусе %s" % [roundi(float(rec.get("splash_factor", 0.5)) * 100), rec.get("splash_radius", 1.5)])
+			"fracture":
+				parts.append(GameData.fracture_description(rec))
 			"stun":
 				parts.append("Оглушение на %sс (шанс %d%%)" % [str(snappedf(float(rec.get("stun_duration", 60)) / 60.0, 0.05)), int(roundf(float(rec.get("stun_chance", 1.0)) * 100.0))])
 			"slow":
@@ -929,7 +931,7 @@ func _open_multiplayer(tab: String) -> void:
 	_screen_art.texture = preload("res://assets/images/tavern-clearing.png")
 	_clear_modal("СЕТЕВАЯ ИГРА")
 	var height := 360 if tab == "direct" else 510
-	_modal_frame.position = Vector2(420, 540 - height / 2)
+	_modal_frame.position = Vector2(420, 540 - height / 2.0)
 	_modal_frame.size = Vector2(1080, height)
 	_modal_content.add_theme_constant_override("separation", 26)
 	var address := Label.new()

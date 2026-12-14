@@ -31,6 +31,19 @@ static func run(suite: Node) -> void:
 				for frame in range(frames):
 					tower._process(1.0 / fps)
 				suite.check(absf(float(shots[0]) - (60.0 * rate + 1.0)) <= 1.0, "%s fires at configured rate, %d FPS x%s (%d shots)" % [recipe, fps, speed, shots[0]])
+		var one_x: int = 0
+		var five_x: int = 0
+		for speed_case in [1.0, 5.0]:
+			MatchState.game_speed = speed_case
+			tower.cooldown = 0.0
+			shots[0] = 0
+			for frame in range(int(round(60.0 * 60.0 / speed_case))):
+				tower._process(1.0 / 60.0)
+			if speed_case == 1.0:
+				one_x = shots[0]
+			else:
+				five_x = shots[0]
+		suite.check(absf(float(five_x - one_x)) / maxi(1.0, float(one_x)) <= 0.05, "%s keeps attack count within 5%% at 1x/5x (%d vs %d)" % [recipe, one_x, five_x])
 	tower.setup_recipe(Vector2i.ZERO, "squall")
 	MatchState.game_speed = 1.0
 	shots[0] = 0

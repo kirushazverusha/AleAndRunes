@@ -36,6 +36,9 @@ var poison_source_key: String = ""
 var stun_timer: float = 0.0
 var mark_timer: float = 0.0
 var mark_factor: float = 1.0
+var fracture_stacks := 0
+var fracture_timer := 0.0
+var fracture_bonus := 0.0
 
 var shield_cd: float = 6.0
 var shield_active: float = 0.0
@@ -210,7 +213,42 @@ func get_ability_cfg(key: String) -> Dictionary:
 	var cfg: Dictionary = GameData.ABILITY_SETTINGS.get(key, {}).duplicate(true)
 	cfg.merge(ability_params.get(key, {}), true)
 	return cfg
-	
+func _defended_damage(amount: float, school: String, delivery: String, armor_pierce: float) -> float:
+	if not alive or amount <= 0.0:
+		return 0.0
+	if "periodic_shield" in abilities and shield_active > 0.0:
+		return 0.0
+	if ("nix_bond" in abilities or "aegir_tide" in abilities) and nix_invulnerable:
+		return 0.0
+
+	if delivery == "projectile":
+		if "evasive" in abilities and randf() < float(get_ability_cfg("evasive").get("dodge_chance", 0.20)):
+			return 0.0
+		if "projectile_dodge_25" in abilities and randf() < float(get_ability_cfg("projectile_dodge_25").get("dodge_chance", 0.25)):
+			return 0.0
+	if "wooden_shield" in abilities and school == "physical" and delivery == "projectile":
+		var shield_mult: float = float(get_ability_cfg("wooden_shield").get("damage_multiplier", 0.60))
+		amount *= 1.0 - (1.0 - shield_mult) * (1.0 - clampf(armor_pierce, 0.0, 1.0))
+
+	if "armor" in abilities and delivery != "poison":
+		var reduction := (1.0 - float(get_ability_cfg("armor").get("damage_multiplier", 0.70))) * maxf(0.0, 1.0 - armor_pierce)
+		amount *= (1.0 - reduction)
+	if "flying" in abilities and delivery == "aura":
+		amount *= float(get_ability_cfg("flying").get("aura_damage_multiplier", 0.50))
+	if "phys_resist_25" in abilities and school == "physical":
+		amount *= float(get_ability_cfg("phys_resist_25").get("damage_multiplier", 0.75))
+	if "magic_resist_25" in abilities and school == "magic":
+		amount *= float(get_ability_cfg("magic_resist_25").get("damage_multiplier", 0.75))
+	if "lindworm_scales" in abilities:
+		var scales := get_ability_cfg("lindworm_scales")
+		var low_hp := (hp / maxf(1.0, max_hp)) < float(scales.get("low_hp_threshold", 0.50))
+		if low_hp and delivery == "splash" and randf() < float(scales.get("low_hp_splash_dodge", 0.25)):
+			return 0.0
+		if school == "magic":
+			amount *= float(scales.get("low_hp_magic_mult", 0.50) if low_hp else scales.get("base_magic_mult", 0.75))
+	if school == "physical" and fracture_stacks > 0 and delivery != "poison":
+		amount *= 1.0 + fracture_stacks * fracture_bonus
+	return amount
 func take_damage(amount: float, school: String = "physical", delivery: String = "direct", armor_pierce: float = 0.0) -> float:
 	if not alive or amount <= 0.0:
 		return 0.0
@@ -259,6 +297,13 @@ func apply_mark(duration_sec: float, factor: float = 1.2) -> void:
 	mark_timer = maxf(mark_timer, duration_sec)
 	mark_factor = maxf(mark_factor, factor)
 
+func apply_fracture(stats: Dictionary) -> void:
+	if not alive:
+		return
+	fracture_stacks = mini(fracture_stacks + 1, int(stats.fracture_limit))
+	fracture_bonus = float(stats.fracture_bonus)
+	fracture_timer = float(stats.fracture_duration) / 60.0
+
 func _process(delta: float) -> void:
 	if not alive:
 		return
@@ -279,6 +324,10 @@ func _process(delta: float) -> void:
 		return
 	queue_redraw()
 
+	if fracture_timer > 0.0:
+		fracture_timer = maxf(0.0, fracture_timer - dt)
+		if fracture_timer <= 0.0:
+			fracture_stacks = 0
 	if poison_timer > 0.0:
 		poison_timer -= dt
 		var dealt := take_damage(poison_dps * dt, "poison", "poison")
@@ -363,9 +412,7 @@ func _process(delta: float) -> void:
 
 	if absf(to_target.x) > 0.5:
 		facing = -1.0 if to_target.x < 0.0 else 1.0
-		# The regenerated sheets face right. Legacy sheets face left and need mirroring
-		# while advancing along the path.
-		var faces_right := EnemyVisual.SHEETS.has(type_key)
+		var faces_right := EnemyVisual.faces_right(type_key)
 		sprite.flip_h = (to_target.x < 0.0) if faces_right else (to_target.x > 0.0)
 
 	if dist <= step:
@@ -435,5 +482,8 @@ func _draw() -> void:
 		draw_circle(Vector2(-12, -30), 4.0, Color("#68ba64"))
 	if mark_timer > 0.0:
 		draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 24, Color("#c579db"), 1.5)
+	for i in range(fracture_stacks):
+		var at := Vector2((i - (fracture_stacks - 1) * 0.5) * 6, -30)
+		draw_line(at + Vector2(-1, 3), at + Vector2(1, -3), Color("#ffb35c"), 3)
 	if stun_timer > 0.0:
 		draw_circle(Vector2(12, -30), 4.0, Color("#ffe16e"))

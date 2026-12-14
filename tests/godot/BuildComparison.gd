@@ -61,6 +61,7 @@ var core_addressed_uruz := false
 var core_addressed_late_uruz := false
 var core_delayed_craft := false
 var core_legal_start_uruz := false
+var core_ordinary_start := false
 var fimbul_damage15 := false
 var skadi_damage10 := false
 var early_preset := ""
@@ -110,6 +111,7 @@ func _ready() -> void:
 	core_addressed_late_uruz = "--core-addressed-late-uruz" in OS.get_cmdline_user_args()
 	core_delayed_craft = "--core-delayed-craft" in OS.get_cmdline_user_args()
 	core_legal_start_uruz = "--core-legal-start-uruz" in OS.get_cmdline_user_args()
+	core_ordinary_start = "--core-ordinary-start" in OS.get_cmdline_user_args()
 	fimbul_damage15 = "--fimbul-damage15" in OS.get_cmdline_user_args()
 	skadi_damage10 = "--skadi-damage10" in OS.get_cmdline_user_args()
 	if jormungandr_dense or fenrir_dense or squall_dense:
@@ -140,9 +142,22 @@ func _ready() -> void:
 	if alt_gridrvel:
 		active_routes["gridrvel_alt"] = ["Уруз", "Альгиз", "Альгиз"]
 	var layout_names: Array = LAYOUTS.keys() if matrix else ["crossing"]
-	var seed_values: Array = MATRIX_SEEDS if matrix else [RUN_SEED]
+	var seed_values: Array = MATRIX_SEEDS.duplicate() if matrix else [RUN_SEED]
 	var report_name := "build-matrix" if matrix else "build-comparison"
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seeds="):
+			seed_values.clear()
+			for raw_seed in arg.trim_prefix("--seeds=").split(","):
+				if not raw_seed.is_valid_int():
+					push_error("Invalid seed " + raw_seed)
+					get_tree().quit(2)
+					return
+				seed_values.append(int(raw_seed))
+			if seed_values.is_empty():
+				push_error("--seeds requires at least one seed")
+				get_tree().quit(2)
+				return
+			report_name += "-seeds-" + arg.trim_prefix("--seeds=").replace(",", "-")
 		if arg.begins_with("--early-preset="):
 			early_preset = arg.trim_prefix("--early-preset=")
 			if early_preset not in preload("res://tests/godot/EarlyWaveExperiment.gd").PRESETS:
@@ -226,6 +241,8 @@ func _ready() -> void:
 		report_name += "-core-delayed-craft"
 	if core_legal_start_uruz:
 		report_name += "-core-legal-start-uruz"
+	if core_ordinary_start:
+		report_name += "-core-ordinary-start"
 	if fimbul_damage15:
 		report_name += "-fimbul-damage15"
 	if skadi_damage10:
@@ -265,12 +282,18 @@ func _ready() -> void:
 		route_names = ["fenrir_hunt"]
 	if squall_dense:
 		route_names = ["squall"]
-	if core_real or core_start_uruz or core_start_hp20 or core_start_uruz2 or core_addressed_uruz or core_addressed_late_uruz or core_delayed_craft or core_legal_start_uruz:
+	if core_real or core_start_uruz or core_start_hp20 or core_start_uruz2 or core_addressed_uruz or core_addressed_late_uruz or core_delayed_craft or core_legal_start_uruz or core_ordinary_start:
 		active_routes = {
 			"fimbulwinter": ["Иса", "Иса", "Иса"],
 			"ice_hammer": ["Уруз", "Уруз", "Иса"],
 			"skadi_bow": ["Иса", "Иса", "Альгиз"],
 		}
+		if core_ordinary_start and stonebreaker_compare:
+			active_routes = {
+				"stonebreaker": ["Уруз", "Уруз", "Уруз"],
+				"stonebreaker_raw": ["Уруз", "Уруз", "Уруз"],
+				"ice_hammer": ["Уруз", "Уруз", "Иса"],
+			}
 		route_names = active_routes.keys()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--layout="):
@@ -295,6 +318,9 @@ func _ready() -> void:
 	for row in rows:
 		print("BUILD ", JSON.stringify(row))
 	var report := {"seeds": seed_values, "layouts": layout_names, "step": STEP, "rows": rows, "failures": failures}
+	if core_ordinary_start:
+		report["wave10"] = _summarize_wave10(rows)
+		print("Wave 10 ", JSON.stringify(report["wave10"]))
 	var file := FileAccess.open("res://.godot/%s.json" % report_name, FileAccess.WRITE)
 	file.store_string(JSON.stringify(report, "\t"))
 	for message in failures:
@@ -302,11 +328,28 @@ func _ready() -> void:
 	print("BuildComparison: %d rows, %d failures" % [rows.size(), failures.size()])
 	get_tree().quit(0 if failures.is_empty() else 1)
 
+static func _summarize_wave10(records: Array) -> Dictionary:
+	var summary := {}
+	for row: Dictionary in records:
+		if not summary.has(row.route):
+			summary[row.route] = {"starts": 0, "reached": 0, "cleared": 0, "survivor_hp": 0}
+		var stats: Dictionary = summary[row.route]
+		if row.wave == 1:
+			stats.starts += 1
+		if row.wave == 10:
+			stats.reached += 1
+			if not row.lost and row.hp > 0:
+				stats.cleared += 1
+				stats.survivor_hp += row.hp
+	for stats: Dictionary in summary.values():
+		stats.mean_hp = float(stats.survivor_hp) / stats.cleared if stats.cleared > 0 else null
+	return summary
+
 func _run_route(route: String, run_seed: int, layout: String) -> Array:
 	var cells: Array = LAYOUTS[layout]
 	seed(run_seed)
 	SaveManager.data = SaveManager.make_empty_save()
-	if core_delayed_craft or core_legal_start_uruz:
+	if core_delayed_craft or core_legal_start_uruz or core_ordinary_start:
 		SaveManager.data["unlocked_recipes"] = ["skadi_bow"]
 	MatchState.patron_god = "none"
 	MatchState.difficulty = "normal"
@@ -410,7 +453,7 @@ func _run_route(route: String, run_seed: int, layout: String) -> Array:
 		MatchState.wave_number = 2
 		MatchState.completed_waves = 2
 		MatchState.tower_placed = true
-	var final_wave := 16 if core_start_uruz or core_start_uruz2 or core_addressed_uruz or core_addressed_late_uruz else (11 if core_real or core_start_hp20 or core_delayed_craft else (7 if core_legal_start_uruz else 7))
+	var final_wave := 16 if core_start_uruz or core_start_uruz2 or core_addressed_uruz or core_addressed_late_uruz else (11 if core_real or core_start_hp20 or core_delayed_craft or core_ordinary_start else (7 if core_legal_start_uruz else 7))
 	for wave in range(3 if all_recipes else 1, final_wave):
 		# Independent seed for hands, with the normal completed-wave level weights.
 		leaks_by_type.clear()
@@ -444,6 +487,11 @@ func _run_route(route: String, run_seed: int, layout: String) -> Array:
 			failures.append("%s wave %d missing rune %s" % [route, wave, rune])
 			break
 		var cell: Vector2i = cells[min(wave - 1, cells.size() - 1)]
+		if core_ordinary_start and wave > cells.size():
+			for candidate: Vector2i in EXTRA_START_WALL_CANDIDATES[layout]:
+				if not MatchState.placed_runes.has(candidate) and Pathfinder.is_path_valid(MatchState.placed_runes, candidate):
+					cell = candidate
+					break
 		var placed_level: int = MatchState.hand_runes[index]["level"]
 		if late_core:
 			index = 0

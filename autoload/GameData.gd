@@ -106,16 +106,86 @@ func format_recipe_ingredients_bbcode(recipe_key: String, placed_runes: Dictiona
 func get_recipe_field_progress(recipe_key: String, placed_runes: Dictionary) -> Vector2i:
 	return _evaluate_recipe_items(recipe_key, placed_runes, true).get("progress", Vector2i.ZERO)
 
+const RUNE_GRADES := ["", "I", "II", "III", "IV", "V"]
+
+func get_recipe_hint(recipe_key: String, placed_runes: Dictionary, hand_runes: Array = [], max_towers: int = -1) -> String:
+	if not RECIPES.has(recipe_key):
+		return ""
+	var missing := RuneManager.get_recipe_requirements(RECIPES[recipe_key])
+	var spare: Array[Dictionary] = []
+	var towers := 0
+	for data: Dictionary in placed_runes.values():
+		var token := RuneManager.cell_token(data)
+		if token.is_empty():
+			continue
+		towers += 1
+		if token in missing:
+			missing.erase(token)
+		elif token[0] == "rune":
+			spare.append(data)
+	if missing.is_empty():
+		return "Готово к сборке"
+
+	# Сначала используем точную руну в руке, если есть место для установки.
+	var full := max_towers >= 0 and towers >= max_towers
+	if not full:
+		for req in missing:
+			if req[0] == "rune" and _candidate_level(hand_runes, req, "type") == req[2]:
+				return "Поставьте на стену руну %s %s" % [req[1], RUNE_GRADES[req[2]]]
+	for req in missing:
+		if req[0] != "rune":
+			continue
+		var level := _candidate_level(spare, req, "rune")
+		if level > 0:
+			return _lower_hint(req, level, false)
+
+	# Остаток не содержит точных компонентов или подходящих рун для понижения.
+	var counts := {}
+	for data in spare:
+		var level := int(data.get("level", 1))
+		if level >= 5:
+			continue
+		var token := RuneManager.cell_token(data)
+		counts[token] = int(counts.get(token, 0)) + 1
+		if counts[token] < 2:
+			continue
+		var upgrade := ["rune", data.rune, level + 1]
+		if full or upgrade in missing:
+			var prefix := "Лимит башен. " if full else ""
+			return prefix + "Слейте две руны %s %s в %s" % [data.rune, RUNE_GRADES[level], RUNE_GRADES[level + 1]]
+	if full:
+		return "Лимит башен. Освободите место, сохранив компоненты рецепта"
+	for req in missing:
+		if req[0] == "rune":
+			var level := _candidate_level(hand_runes, req, "type")
+			if level > 0:
+				return _lower_hint(req, level, true)
+	var first: Array = missing[0]
+	if first[0] == "recipe":
+		return "Сначала соберите башню «%s»" % RECIPES[first[1]].name
+	return "Нужна руна %s %s" % [first[1], RUNE_GRADES[first[2]]]
+
+func _candidate_level(runes: Array, req: Array, key: String) -> int:
+	var best := 0
+	for rune: Dictionary in runes:
+		var level := int(rune.get("level", 1))
+		if rune.get(key) == req[1] and level >= req[2] and (best == 0 or level < best):
+			best = level
+	return best
+
+func _lower_hint(req: Array, level: int, from_hand: bool) -> String:
+	var steps := level - int(req[2])
+	var action := "Поставьте" if from_hand else "Выберите"
+	var loss := "1 уровень" if steps == 1 else "%d уровня" % steps
+	return "%s руну %s %s и понизьте до %s за %d шаг%s. Потеряете %s" % [
+		action, req[1], RUNE_GRADES[level], RUNE_GRADES[req[2]], steps, "" if steps == 1 else "а", loss]
+
 func _evaluate_recipe_items(recipe_key: String, placed_runes: Dictionary, check_field: bool) -> Dictionary:
 	var rec: Dictionary = RECIPES.get(recipe_key, {})
 	if rec.is_empty():
 		return {"bbcode": "", "progress": Vector2i.ZERO}
 
-	var items: Array = rec["ingredients"].duplicate() if rec.has("ingredients") else []
-	if items.is_empty():
-		var lvl: int = int(rec.get("rune_level", 1))
-		for rt in rec.get("rune_types", []):
-			items.append(["rune", str(rt), lvl])
+	var items := RuneManager.get_recipe_requirements(rec)
 
 	var parts: Array[String] = []
 	var used_field := {}
@@ -640,7 +710,7 @@ const RECIPES := {
 		"name": "Фимбулвинтер",
 		"rune_types": ["Иса", "Иса", "Иса"],
 		"rune_level": 1,
-		"damage": 20.7,
+		"damage": 26.0,
 		"range": 2.3,
 		"attack_speed": 0,
 		"color": Color("#78c8ff"),
@@ -695,7 +765,7 @@ const RECIPES := {
 		"name": "Ледяной молот",
 		"rune_types": ["Уруз", "Уруз", "Иса"],
 		"rune_level": 1,
-		"damage": 125,
+		"damage": 100,
 		"range": 2.8,
 		"attack_speed": 0.55,
 		"color": Color("#96c8ff"),
@@ -724,14 +794,19 @@ const RECIPES := {
 		"name": "Камнелом",
 		"rune_types": ["Уруз", "Уруз", "Уруз"],
 		"rune_level": 1,
-		"damage": 32,
-		"range": 2.0,
-		"attack_speed": 0.85,
+		"damage": 44,
+		"range": 2.5,
+		"attack_speed": 0.95,
 		"color": Color("#dc965a"),
 		"attack_mode": "projectile",
 		"damage_school": "physical",
-		"effect": "splash",
-		"splash_radius": 1.0
+		"effect": ["splash", "armor_pierce", "fracture"],
+		"splash_radius": 1.6,
+		"splash_factor": 0.75,
+		"armor_pierce": 0.5,
+		"fracture_bonus": 0.08,
+		"fracture_limit": 3,
+		"fracture_duration": 240
 	},
 	"fenrir_hunt": {
 		"name": "Охота Фенрира",
@@ -892,17 +967,17 @@ const WAVE_CONFIG := {
 
 
 # Вес каждого противника берётся напрямую из VERSUS_MONSTER_COSTS (small_rat = 8 ... troll = 45, nix = 50).
-# Бюджеты волн 1–9 масштабированы под эти значения с сохранением пропорции кривой.
+# Утверждённый budget10, включая спутников. Повторно умножать не нужно.
 const EARLY_WAVE_WEIGHT_BUDGETS := {
-	1: 40,
-	2: 56,
-	3: 88,
-	4: 112,
-	5: 144,
-	6: 172,
-	7: 204,
-	8: 240,
-	9: 280,
+	1: 44,
+	2: 61,
+	3: 96,
+	4: 123,
+	5: 158,
+	6: 189,
+	7: 224,
+	8: 264,
+	9: 308,
 }
 
 # Ключ-враг не выйдет на поле без наличия в очереди хотя бы по 1 врагу из списка.
@@ -952,6 +1027,10 @@ const WAVE_STAGE_TEMPLATES := [{
 	"base_count": 38,
 	"count_per_wave": 2
 }]
+
+static func fracture_description(stats: Dictionary) -> String:
+	return "Раскол: +%d%% к входящему физ. урону за заряд (до %d, %s с)" % [
+		roundi(stats.fracture_bonus * 100), stats.fracture_limit, String.num(stats.fracture_duration / 60.0, 1)]
 
 static func get_effects(stats: Dictionary) -> Array:
 	# Both historical field names are supported; plural takes precedence.

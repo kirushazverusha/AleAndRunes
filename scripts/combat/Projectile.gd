@@ -93,6 +93,8 @@ func _on_impact() -> void:
 	var dealt := target.take_damage(impact_dmg, damage_school, "projectile", pierce)
 	if dealt <= 0.0:
 		return
+	if "fracture" in effs:
+		target.apply_fracture(combat_stats)
 
 	if source_key == "Уруз" and CombatVisualsAPI.effects_enabled:
 		var burst := ImpactBurst.new()

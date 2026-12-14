@@ -18,6 +18,10 @@ static var cache: Dictionary = {}
 static func has_animation_set(kind: String) -> bool:
 	return SHEETS.has(kind) or LEGACY_SHEETS.has(kind)
 
+static func faces_right(kind: String) -> bool:
+	# The skeleton sheet is authored facing right while the other legacy sheets face left.
+	return SHEETS.has(kind) or kind == "skeleton"
+
 static func _sheet_pose(kind: String, pose: int) -> Texture2D:
 	var key := "%s:%d" % [kind, pose]
 	if not cache.has(key):

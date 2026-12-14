@@ -96,7 +96,7 @@ func apply_display_settings() -> void:
 		var target_size := Vector2i(int(resolution[1]), int(resolution[2]))
 		DisplayServer.window_set_size(target_size)
 		var screen_rect := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
-		DisplayServer.window_set_position(screen_rect.position + (screen_rect.size - target_size) / 2)
+		DisplayServer.window_set_position(screen_rect.position + Vector2i((screen_rect.size - target_size) / 2.0))
 
 func save_game() -> void:
 	if _test_mode:

@@ -32,6 +32,11 @@ func _ready() -> void:
 	_test_cards()
 	_test_recipes_and_merges()
 	_test_waves()
+	var results := preload("res://tests/godot/BuildComparison.gd")._summarize_wave10([
+		{"route": "a", "wave": 10, "lost": true, "hp": 0},
+		{"route": "a", "wave": 10, "lost": false, "hp": 30}])
+	check(results.a.reached == 2 and results.a.cleared == 1 and results.a.mean_hp == 30, "Wave 10 counts only survivors in mean HP")
+	_test_wave_preview()
 	preload("res://tests/godot/OpeningBalanceTests.gd").run(self)
 	_test_combat()
 	_test_enemy_poses()
@@ -39,7 +44,96 @@ func _ready() -> void:
 	_test_field_navigation()
 	_test_battle_ui_layout()
 	_test_battle_atmosphere()
+	_test_recipe_steps()
+	await _test_recipe_pin()
 	_finish()
+
+func _test_recipe_steps() -> void:
+	var hand := [{"type": "Уруз", "level": 1}, {"type": "Иса", "level": 1}, {"type": "Совело", "level": 1}]
+	check(GameData.get_recipe_hint("plasma", {}, hand).begins_with("Поставьте"), "A full hand cannot be crafted directly")
+	var board := {
+		Vector2i(1, 1): {"type": "tower", "rune": "Уруз", "level": 1},
+		Vector2i(2, 1): {"type": "tower", "rune": "Совело", "level": 1}}
+	var high := [{"type": "Иса", "level": 3}]
+	var hint := GameData.get_recipe_hint("plasma", board, high)
+	check(hint.contains("Иса III") and hint.contains("до I за 2 шага") and hint.contains("2 уровня"), "Show downgrade cost before placing")
+	board[Vector2i(3, 1)] = {"type": "tower", "rune": "Иса", "level": 3}
+	check(GameData.get_recipe_hint("plasma", board).begins_with("Выберите руну Иса III"), "Downgrade a placed rune")
+	board[Vector2i(3, 1)].level = 1
+	check(GameData.get_recipe_hint("plasma", board, [], 3) == "Готово к сборке", "Full field can craft")
+	check(GameData.get_recipe_field_progress("fimbulwinter", board) == Vector2i(1, 3), "One Isa only counts once")
+	board[Vector2i(4, 1)] = {"type": "tower", "rune": "Иса", "level": 1}
+	check(not GameData.get_recipe_hint("fimbulwinter", board, hand, 4).contains("Слейте"), "Keep both required Isa towers")
+	board[Vector2i(5, 1)] = {"type": "tower", "rune": "Уруз", "level": 1}
+	check(GameData.get_recipe_hint("fimbulwinter", board, hand, 5).contains("две руны Уруз"), "Merge spare pair before placing at cap")
+
+func _click_control(control: Control) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = control.get_global_rect().get_center()
+		event.pressed = down
+		get_viewport().push_input(event, true)
+
+func _test_recipe_pin() -> void:
+	NetworkManager.is_mp = false
+	SaveManager.data = SaveManager.make_empty_save()
+	MatchState.reset_for_new_run()
+	var battle := preload("res://scenes/battle/Battle.tscn").instantiate()
+	add_child(battle)
+	battle._toggle_recipe_book()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var panel: Panel = battle._recipe_book_panel
+	check(panel.find_child("Pin_skadi_bow", true, false) == null, "Locked Skadi cannot be pinned")
+	var unlock_hint := false
+	for label in panel.find_children("*", "RichTextLabel", true, false):
+		if label.text.contains("Ледяной след") and label.text.contains("6-й"):
+			unlock_hint = true
+	check(unlock_hint, "Locked recipe names achievement and wave")
+	var first := panel.find_child("Pin_mjoelnir", true, false) as Button
+	var plasma := panel.find_child("Pin_plasma", true, false) as Button
+	_click_control(first)
+	check(battle._pinned_recipe == "mjoelnir", "Click pins first recipe")
+	_click_control(plasma)
+	check(not first.button_pressed and plasma.button_pressed and battle._pinned_recipe == "plasma", "Only one pin at a time")
+	_click_control(plasma)
+	check(not battle._recipe_tracker.visible, "Click again unpins")
+	_click_control(plasma)
+	battle._toggle_recipe_book()
+	await get_tree().process_frame
+	var tracker: Button = battle._recipe_tracker
+	check(tracker.is_visible_in_tree() and tracker.count.text == "0/3", "Tracker persists outside book")
+	check(tracker.artwork.texture != null and tracker.title.text == "Плазма", "Tracker shows recipe art and title")
+	check(not tracker.get_global_rect().intersects(battle.info_panel.get_global_rect()), "Tracker leaves tower controls clear")
+	battle._pin_recipe("svartalf_twilight")
+	tracker.show_recipe("svartalf_twilight", Vector2i(2, 3), "Поставьте руну Эйваз V и понизьте до II за 3 шага. Потеряете 3 уровня")
+	await get_tree().process_frame
+	check(tracker.title.get_rect().end.y < 84 and tracker.hint.get_rect().end.y <= tracker.size.y - 14, "Long recipe title and downgrade fit the frame")
+	battle._pin_recipe("plasma")
+	_click_control(tracker)
+	await get_tree().process_frame
+	var reopened: Array = battle._recipe_book_panel.find_children("Pin_*", "Button", true, false)
+	check(reopened[0].name == "Pin_plasma" and reopened[0].button_pressed, "Pinned recipe reopens first")
+	MatchState.wave_number = 6
+	battle._on_wave_finished()
+	check(battle._recipe_book_panel.find_child("Pin_skadi_bow", true, false) != null, "Open book reflects new wave unlock")
+	check(battle._pinned_recipe == "plasma", "Wave change preserves the pin")
+	battle._toggle_recipe_book()
+	var cells: Array[Vector2i] = [Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2)]
+	for i in range(3):
+		MatchState.placed_runes[cells[i]] = {"type": "tower", "rune": GameData.RECIPES.plasma.rune_types[i], "level": 1}
+		battle._spawn_tower_node(cells[i], "tower", GameData.RECIPES.plasma.rune_types[i], 1)
+	battle._selected_cell = cells[0]
+	battle._refresh_ui()
+	await get_tree().process_frame
+	check(battle.craft_box.get_child_count() > 0 and not tracker.get_global_rect().intersects(battle.info_panel.get_global_rect()), "Selected tower actions stay below tracker")
+	check(tracker.count.text == "3/3" and tracker.hint.text.contains("Готово"), "Tracker refreshes when ready")
+	battle._apply_recipe_craft("plasma", cells, cells[0])
+	check(not battle._stats_visual.compact, "Unpin restores full damage chart")
+	check(battle._pinned_recipe.is_empty() and not battle._recipe_tracker.visible, "Craft clears the pin")
+	battle.free()
+	MatchState.reset_for_new_run()
 
 func _finish() -> void:
 	for message in failures:
@@ -61,7 +155,16 @@ func _test_enemy_poses() -> void:
 		enemy.path_points = PackedVector2Array([Vector2(900, 300)])
 		var idle := enemy.sprite.texture as AtlasTexture
 		enemy._process(0.01)
-		check(enemy.sprite.flip_h == (not EnemyVisual.SHEETS.has(key)), key + " faces path direction")
+		if key == "skeleton":
+			check(not enemy.sprite.flip_h, "Skeleton faces right without mirroring")
+			enemy.path_points = PackedVector2Array([Vector2(50, 300)])
+			enemy._process(0.01)
+			check(enemy.sprite.flip_h, "Skeleton mirrors when turning left")
+			enemy.path_points = PackedVector2Array([Vector2(900, 300)])
+			enemy._process(0.01)
+			check(not enemy.sprite.flip_h, "Skeleton turns right again")
+		else:
+			check(enemy.sprite.flip_h == (not EnemyVisual.SHEETS.has(key)), key + " faces path direction")
 		var regions := []
 		for pose in [["idle", 0], ["hit", 0], ["dead", 0], ["walk", 0], ["walk", 1], ["walk", 2]]:
 			var tile := EnemyVisual.texture_for(key, pose[1], pose[0]) as AtlasTexture
@@ -131,6 +234,15 @@ func _test_battle_atmosphere() -> void:
 	atmosphere.free()
 
 func _test_battle_ui_layout() -> void:
+	MatchState.reset_for_new_run()
+	var hint_placed := {Vector2i(1, 1): {"type": "tower", "rune": "Уруз", "level": 1}}
+	var hint := GameData.get_recipe_hint("plasma", hint_placed, [{"type": "Совело", "level": 1}])
+	check(hint.contains("Иса") or hint.contains("Совело"), "Recipe hint names a missing component")
+	var ready_hint := GameData.get_recipe_hint("plasma", {
+		Vector2i(1, 1): {"type": "tower", "rune": "Уруз", "level": 1},
+		Vector2i(2, 1): {"type": "tower", "rune": "Совело", "level": 1},
+		Vector2i(3, 1): {"type": "tower", "rune": "Иса", "level": 1}}, [])
+	check(ready_hint == "Готово к сборке", "Recipe hint recognizes a complete field recipe")
 	var battle := preload("res://scenes/battle/Battle.tscn").instantiate()
 	add_child(battle)
 	MatchState.tavern_hp = 73
@@ -139,6 +251,12 @@ func _test_battle_ui_layout() -> void:
 	battle._update_info_panel()
 	check(battle.info_panel.visible and battle.info_label.text.contains("73 / 100"), "Empty selection keeps tavern health panel visible")
 	check(battle.get_card_rect(0, 3).position.x < battle.get_card_rect(1, 3).position.x, "Gift cards use a shared centered layout")
+	MatchState.tavern_hp = MatchState.max_tavern_hp
+	check(not battle._gift_is_available("tavern_heal"), "Full tavern excludes a useless healing gift")
+	MatchState.tavern_hp = 50
+	MatchState.spawn_mark_duration = 120
+	MatchState.desperation_damage_bonus = 0.4
+	check(not battle._gift_is_available("loki_curse") and not battle._gift_is_available("berserker_rune"), "Active capped gifts are excluded")
 	var hand_btn := battle.hand_box.get_child(0) as Button
 	check(hand_btn != null and hand_btn.icon != null and hand_btn.get_child_count() > 0, "Hand rune button uses TowerVisual icon and level badge")
 	var ft := preload("res://scenes/entities/FloatingText.tscn").instantiate() as FloatingText
@@ -232,11 +350,14 @@ func _test_recipes_and_merges() -> void:
 
 func _test_waves() -> void:
 	var experiment := preload("res://tests/godot/EarlyWaveExperiment.gd")
+	check(GameData.EARLY_WAVE_WEIGHT_BUDGETS.size() == experiment.BASE_BUDGETS.size(), "Early wave range matches budget10")
+	for wave: int in experiment.BASE_BUDGETS:
+		check(GameData.EARLY_WAVE_WEIGHT_BUDGETS.get(wave) == floori(experiment.BASE_BUDGETS[wave] * 1.1), "Approved budget for wave %d" % wave)
 	for preset: String in experiment.PRESETS:
 		for run_seed in range(100):
-			for wave: int in GameData.EARLY_WAVE_WEIGHT_BUDGETS:
+			for wave: int in experiment.BASE_BUDGETS:
 				seed(run_seed)
-				var trial: Array[String] = experiment.build(wave, [], preset)
+				var trial: Array[String] = experiment.build(wave, SaveManager.get_unlocked_monsters_list(), preset)
 				var cost := 0
 				for key: String in trial:
 					cost += int(GameData.VERSUS_MONSTER_COSTS[key])
@@ -244,7 +365,12 @@ func _test_waves() -> void:
 				check(not trial.is_empty() and cost <= cap, "Experimental early wave respects total cap")
 				if preset == "budget10":
 					seed(run_seed)
-					check(trial == WaveBuilder.build_wave_queue(wave), "Production wave matches accepted plus-ten-percent candidate")
+					var production: Array[String] = WaveBuilder.build_wave_queue(wave, [], SaveManager.get_unlocked_monsters_list())
+					check(production == trial, "budget10 queue mismatch, wave %d seed %d" % [wave, run_seed])
+					var production_cost := 0
+					for key: String in production:
+						production_cost += int(GameData.VERSUS_MONSTER_COSTS[key])
+					check(production_cost <= cap, "Production wave stays within independent budget10 cap")
 				for leader: String in GameData.ENEMY_COMPANION_RULES:
 					if leader in trial:
 						for companion: String in GameData.ENEMY_COMPANION_RULES[leader]:
@@ -312,6 +438,28 @@ func _test_waves() -> void:
 	check(restricted.is_empty(), "Restricted pool cannot inject a forbidden companion")
 	var custom := WaveBuilder.build_wave_queue(12, ["wolf", "troll"])
 	check(custom == ["wolf", "troll"], "Custom/Versus horde replaces regular wave")
+
+func _test_wave_preview() -> void:
+	NetworkManager.is_mp = false
+	AudioManager.enabled = false
+	SaveManager.data = SaveManager.make_empty_save()
+	for wave in [6, 10, 20, 21]:
+		MatchState.reset_for_new_run()
+		MatchState.wave_number = wave - 1
+		var battle = preload("res://scenes/battle/Battle.tscn").instantiate()
+		add_child(battle)
+		var plan: Dictionary = battle.get_next_wave_plan()
+		var original: Array = plan.queue.duplicate()
+		plan.queue.clear()
+		check(battle.get_next_wave_plan().queue == original, "Preview returns an isolated queue copy")
+		battle._toggle_recipe_book()
+		battle._toggle_recipe_book()
+		check(battle.get_next_wave_plan().queue == original, "Recipe book preserves wave %d preview" % wave)
+		battle._launch_wave_now()
+		check(battle._spawn_queue == original, "Wave %d launches exact preview order" % wave)
+		check(MatchState.active_weather == plan.weather, "Wave %d launches preview weather" % wave)
+		battle.free()
+	MatchState.reset_for_new_run()
 
 func _test_combat() -> void:
 	var scene := load("res://scenes/entities/Enemy.tscn") as PackedScene
