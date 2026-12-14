@@ -231,6 +231,28 @@ func _test_recipes_and_merges() -> void:
 	check(Pathfinder.is_path_valid({}), "Empty board reaches all checkpoints")
 
 func _test_waves() -> void:
+	var experiment := preload("res://tests/godot/EarlyWaveExperiment.gd")
+	for preset: String in experiment.PRESETS:
+		for run_seed in range(100):
+			for wave: int in GameData.EARLY_WAVE_WEIGHT_BUDGETS:
+				seed(run_seed)
+				var trial: Array[String] = experiment.build(wave, [], preset)
+				var cost := 0
+				for key: String in trial:
+					cost += int(GameData.VERSUS_MONSTER_COSTS[key])
+				var cap := int(floor(int(experiment.BASE_BUDGETS[wave]) * (1.2 if preset == "budget20" else 1.1)))
+				check(not trial.is_empty() and cost <= cap, "Experimental early wave respects total cap")
+				if preset == "budget10":
+					seed(run_seed)
+					check(trial == WaveBuilder.build_wave_queue(wave), "Production wave matches accepted plus-ten-percent candidate")
+				for leader: String in GameData.ENEMY_COMPANION_RULES:
+					if leader in trial:
+						for companion: String in GameData.ENEMY_COMPANION_RULES[leader]:
+							check(companion in trial, "Experimental wave preserves companions")
+		seed(42)
+		var first: Array[String] = experiment.build(6, [], preset)
+		seed(42)
+		check(first == experiment.build(6, [], preset), "Experimental seed is reproducible")
 	for wave in range(1, 61):
 		var queue := WaveBuilder.build_wave_queue(wave, [], SaveManager.get_unlocked_monsters_list())
 		check(not queue.is_empty(), "Wave %d has enemies" % wave)
@@ -243,17 +265,51 @@ func _test_waves() -> void:
 			var expected_counts: Dictionary = {}
 			var config = GameData.WAVE_CONFIG[wave]
 			if config is Dictionary:
-				expected_counts = config
+				expected_counts = config.duplicate()
 			else:
 				for pair in config:
 					expected_counts[str(pair[0])] = int(expected_counts.get(str(pair[0]), 0)) + int(pair[1])
 			var actual_counts: Dictionary = {}
+			# Configured bosses may require companions absent from the source list.
+			for leader: String in GameData.ENEMY_COMPANION_RULES:
+				if int(expected_counts.get(leader, 0)) > 0:
+					for companion: String in GameData.ENEMY_COMPANION_RULES[leader]:
+						if not expected_counts.has(companion):
+							expected_counts[companion] = 1
 			for key in queue:
 				actual_counts[key] = int(actual_counts.get(key, 0)) + 1
 			check(actual_counts == expected_counts, "Campaign wave %d preserves configured enemy counts" % wave)
-	var first := WaveBuilder.build_wave_queue(1)
-	check(first.size() == 4 and first.count("small_rat") == 3 and first.count("big_rat") == 1, "First wave contains three small rats and one big rat")
-	check("skeleton" in WaveBuilder.build_wave_queue(3), "Skeleton participates in campaign")
+	for run_seed in range(100):
+		for wave: int in GameData.EARLY_WAVE_WEIGHT_BUDGETS:
+			seed(run_seed)
+			var early := WaveBuilder.build_wave_queue(wave)
+			var cost := 0
+			for enemy: String in early:
+				cost += int(GameData.VERSUS_MONSTER_COSTS[enemy])
+			check(not early.is_empty() and cost <= int(GameData.EARLY_WAVE_WEIGHT_BUDGETS[wave]), "Early wave stays within budget including companions")
+			for leader: String in GameData.ENEMY_COMPANION_RULES:
+				if leader in early:
+					for companion: String in GameData.ENEMY_COMPANION_RULES[leader]:
+						check(companion in early, "Early leader has its companion")
+	seed(42)
+	var repeated := WaveBuilder.build_wave_queue(6)
+	seed(42)
+	check(repeated == WaveBuilder.build_wave_queue(6), "Wave seed is reproducible")
+	for wave in [11, 19, 21, 29, 31, 39, 41]:
+		var expected := 0
+		for stage: Dictionary in GameData.WAVE_STAGE_TEMPLATES:
+			if wave >= stage["min"] and wave <= stage["max"]:
+				expected = stage["base_count"] + (wave - stage["min"]) * stage["count_per_wave"]
+		if wave == 41:
+			expected = GameData.ENDLESS_WAVE_SETTINGS["base_count"] + wave
+		check(WaveBuilder.build_wave_queue(wave, [], ["small_rat"]).size() == expected, "Wave %d uses its progression stage" % wave)
+	var endless_bosses := 0
+	for enemy: String in WaveBuilder.build_wave_queue(50, [], ["small_rat"]):
+		if enemy in GameData.boss_types:
+			endless_bosses += 1
+	check(endless_bosses == 2, "Wave fifty has two endless bosses")
+	var restricted := WaveBuilder.build_wave_queue(9, [], ["nix"])
+	check(restricted.is_empty(), "Restricted pool cannot inject a forbidden companion")
 	var custom := WaveBuilder.build_wave_queue(12, ["wolf", "troll"])
 	check(custom == ["wolf", "troll"], "Custom/Versus horde replaces regular wave")
 

@@ -89,7 +89,6 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 static func _build_weighted_early_wave(wave_num: int, allowed_monsters: Array) -> Array[String]:
 	var budget: int = int(GameData.EARLY_WAVE_WEIGHT_BUDGETS.get(wave_num, 40))
 	var pool: Dictionary = {}
-	var cheapest_weight: int = 999999
 
 	for mkey: String in GameData.enemy_types.keys():
 		var data: Dictionary = GameData.enemy_types[mkey]
@@ -100,10 +99,6 @@ static func _build_weighted_early_wave(wave_num: int, allowed_monsters: Array) -
 		var w: int = int(GameData.VERSUS_MONSTER_COSTS.get(mkey, 25))
 		if w > 0:
 			pool[mkey] = w
-			cheapest_weight = mini(cheapest_weight, w)
-
-	if pool.is_empty():
-		return ["small_rat", "small_rat", "small_rat"]
 
 	var queue: Array[String] = []
 	var remaining: int = budget
@@ -111,25 +106,28 @@ static func _build_weighted_early_wave(wave_num: int, allowed_monsters: Array) -
 	for k: String in pool.keys():
 		all_keys.append(k)
 
-	while remaining >= cheapest_weight:
+	while remaining > 0:
 		var affordable: Array[String] = []
 		for k: String in all_keys:
-			if int(pool[k]) <= remaining:
+			var candidate: Array[String] = queue.duplicate()
+			candidate.append(k)
+			candidate = _enforce_companion_rules(candidate)
+			var total_cost := 0
+			var permitted := true
+			for companion: String in candidate:
+				if not pool.has(companion):
+					permitted = false
+				total_cost += int(GameData.VERSUS_MONSTER_COSTS.get(companion, 25))
+			if permitted and total_cost <= budget:
 				affordable.append(k)
 		if affordable.is_empty():
 			break
 		var picked: String = affordable[randi() % affordable.size()]
 		queue.append(picked)
-		remaining -= int(pool[picked])
-
-	if remaining > 0 and remaining < cheapest_weight:
-		var bonus_pool: Array[String] = []
-		for k: String in all_keys:
-			if int(pool[k]) <= budget:
-				bonus_pool.append(k)
-		if bonus_pool.is_empty():
-			bonus_pool = all_keys
-		queue.append(bonus_pool[randi() % bonus_pool.size()])
+		queue = _enforce_companion_rules(queue)
+		remaining = budget
+		for enemy: String in queue:
+			remaining -= int(pool[enemy])
 
 	queue.shuffle()
 	return queue

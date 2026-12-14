@@ -63,6 +63,7 @@ var core_delayed_craft := false
 var core_legal_start_uruz := false
 var fimbul_damage15 := false
 var skadi_damage10 := false
+var early_preset := ""
 
 func _ready() -> void:
 	if not "--test" in OS.get_cmdline_user_args():
@@ -141,6 +142,14 @@ func _ready() -> void:
 	var layout_names: Array = LAYOUTS.keys() if matrix else ["crossing"]
 	var seed_values: Array = MATRIX_SEEDS if matrix else [RUN_SEED]
 	var report_name := "build-matrix" if matrix else "build-comparison"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--early-preset="):
+			early_preset = arg.trim_prefix("--early-preset=")
+			if early_preset not in preload("res://tests/godot/EarlyWaveExperiment.gd").PRESETS:
+				push_error("Unknown early preset " + early_preset)
+				get_tree().quit(2)
+				return
+			report_name += "-" + early_preset
 	if alt_gridrvel:
 		report_name += "-gridrvel-alt"
 	if experiment_bonus != "":
@@ -479,6 +488,9 @@ func _run_route(route: String, run_seed: int, layout: String) -> Array:
 		# Precompute the queue separately so combat RNG cannot change future waves.
 		seed(run_seed + wave)
 		var queue := WaveBuilder.build_wave_queue(wave, [], SaveManager.get_unlocked_monsters_list())
+		if not early_preset.is_empty() and GameData.EARLY_WAVE_WEIGHT_BUDGETS.has(wave):
+			seed(run_seed + wave)
+			queue = preload("res://tests/godot/EarlyWaveExperiment.gd").build(wave, SaveManager.get_unlocked_monsters_list(), early_preset)
 		if late_dense and wave == 6:
 			queue = ["skeleton", "skeleton", "skeleton", "troll", "troll", "big_rat", "big_rat", "skeleton", "troll", "skeleton", "big_rat", "skeleton"]
 		elif late_dense and wave < 6:
