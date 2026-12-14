@@ -9,90 +9,151 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 		return queue
 
 	if GameData.WAVE_CONFIG.has(wave_num):
-		var wave_data = GameData.WAVE_CONFIG[wave_num]
+		var wave_data: Variant = GameData.WAVE_CONFIG[wave_num]
+		var has_boss: bool = false
 		if typeof(wave_data) == TYPE_ARRAY:
 			for pair in wave_data:
-				for i in range(int(pair[1])):
-					queue.append(str(pair[0]))
-			return queue
-
-		if typeof(wave_data) == TYPE_DICTIONARY:
-			var regular: Array[String] = []
-			var bosses: Array[String] = []
+				if str(pair[0]) in GameData.boss_types and int(pair[1]) > 0:
+					has_boss = true
+					break
+		elif typeof(wave_data) == TYPE_DICTIONARY:
 			for etype: String in wave_data.keys():
-				var cnt: int = int(wave_data[etype])
-				for i in range(cnt):
-					if etype in GameData.boss_types:
-						bosses.append(etype)
-					else:
-						regular.append(etype)
-			regular.shuffle()
-			queue.append_array(regular)
-			queue.append_array(bosses)
-			return queue
+				if etype in GameData.boss_types and int(wave_data[etype]) > 0:
+					has_boss = true
+					break
+
+		if has_boss:
+			if typeof(wave_data) == TYPE_ARRAY:
+				for pair in wave_data:
+					for i in range(int(pair[1])):
+						queue.append(str(pair[0]))
+				return _enforce_companion_rules(queue)
+
+			if typeof(wave_data) == TYPE_DICTIONARY:
+				var regular: Array[String] = []
+				var bosses: Array[String] = []
+				for etype: String in wave_data.keys():
+					var cnt: int = int(wave_data[etype])
+					for i in range(cnt):
+						if etype in GameData.boss_types:
+							bosses.append(etype)
+						else:
+							regular.append(etype)
+				regular.shuffle()
+				queue.append_array(regular)
+				queue.append_array(bosses)
+				return _enforce_companion_rules(queue)
+
+	if GameData.EARLY_WAVE_WEIGHT_BUDGETS.has(wave_num):
+		return _enforce_companion_rules(_build_weighted_early_wave(wave_num, allowed_monsters))
 
 	for stage in GameData.WAVE_STAGE_TEMPLATES:
-		if wave_num >= stage["min"] and wave_num <= stage["max"]:
-			var themes: Array = stage["themes"]
-			var theme: Dictionary = themes.pick_random()
-			var valid_keys: Array[String] = []
-			var weights: Array[float] = []
-			for k: String in theme.keys():
-				if GameData.enemy_types.has(k) and int(theme[k]) > 0:
-					if allowed_monsters.is_empty() or k in allowed_monsters:
-						valid_keys.append(k)
-						weights.append(float(theme[k]))
+		return _enforce_companion_rules(_build_weighted_early_wave(wave_num, allowed_monsters))
 
-			if not valid_keys.is_empty():
-				var count: int = int(stage["base_count"]) + (wave_num - int(stage["min"])) * int(stage["count_per_wave"])
-				for i in range(count):
-					queue.append(_weighted_pick(valid_keys, weights))
-
-				var mbosses: Dictionary = stage.get("milestone_bosses", {}).get(wave_num, {})
-				for btype: String in mbosses.keys():
-					for j in range(int(mbosses[btype])):
-						queue.append(btype)
-				return queue
-
-	# Бесконечный режим (волны 41+)
-	var endless_keys: Array[String] = []
-	var endless_weights: Array[float] = []
+	var pool_keys: Array[String] = []
+	var pool_weights: Array[float] = []
 	for etype: String in GameData.enemy_types.keys():
 		var data: Dictionary = GameData.enemy_types[etype]
 		if etype in GameData.boss_types or data.get("summon_only", false):
 			continue
-		if not allowed_monsters.is_empty() and etype not in allowed_monsters:
+		if not allowed_monsters.is_empty() and not (etype in allowed_monsters):
 			continue
-		endless_keys.append(etype)
-		var weight := float(data.get("spawn_weight", GameData.ENDLESS_WAVE_SETTINGS["weights"].get(etype, GameData.ENDLESS_WAVE_SETTINGS["default_weight"])))
+		var weight: float = float(data.get("spawn_weight", GameData.ENDLESS_WAVE_SETTINGS["weights"].get(etype, GameData.ENDLESS_WAVE_SETTINGS["default_weight"])))
 		if weight <= 0.0:
-			endless_keys.pop_back()
 			continue
-		endless_weights.append(weight)
+		pool_keys.append(etype)
+		pool_weights.append(weight)
 
-	if endless_keys.is_empty():
-		for etype: String in GameData.enemy_types:
-			if etype not in GameData.boss_types:
-				endless_keys.append(etype)
-				endless_weights.append(1.0)
-	var total_count := int(GameData.ENDLESS_WAVE_SETTINGS["base_count"]) + wave_num
+	if pool_keys.is_empty():
+		for etype: String in GameData.enemy_types.keys():
+			if not (etype in GameData.boss_types) and not GameData.enemy_types[etype].get("summon_only", false):
+				pool_keys.append(etype)
+				pool_weights.append(1.0)
+
+	for stage in GameData.WAVE_STAGE_TEMPLATES:
+		if wave_num >= int(stage["min"]) and wave_num <= int(stage["max"]):
+			var count: int = int(stage["base_count"]) + (wave_num - int(stage["min"])) * int(stage["count_per_wave"])
+			for i in range(count):
+				queue.append(_weighted_pick(pool_keys, pool_weights))
+			return _enforce_companion_rules(queue)
+
+	# Бесконечный режим (волны 41+)
+	var total_count: int = int(GameData.ENDLESS_WAVE_SETTINGS["base_count"]) + wave_num
 	for i in range(total_count):
-		queue.append(_weighted_pick(endless_keys, endless_weights))
+		queue.append(_weighted_pick(pool_keys, pool_weights))
 
 	if wave_num % 10 == 0 and not GameData.boss_types.is_empty():
-		var boss_pool: Array[String] = []
-		for b in GameData.boss_types:
-			if b != "aegir":
-				boss_pool.append(b)
-		if boss_pool.is_empty():
-			boss_pool = GameData.boss_types.duplicate()
-		var boss_count: int = max(1, wave_num / 20)
+		var boss_count: int = maxi(1, wave_num / 20)
 		for j in range(boss_count):
-			queue.append(boss_pool.pick_random())
+			queue.append(GameData.boss_types.pick_random())
 
+	return _enforce_companion_rules(queue)
+
+static func _build_weighted_early_wave(wave_num: int, allowed_monsters: Array) -> Array[String]:
+	var budget: int = int(GameData.EARLY_WAVE_WEIGHT_BUDGETS.get(wave_num, 40))
+	var pool: Dictionary = {}
+	var cheapest_weight: int = 999999
+
+	for mkey: String in GameData.enemy_types.keys():
+		var data: Dictionary = GameData.enemy_types[mkey]
+		if mkey in GameData.boss_types or data.get("summon_only", false):
+			continue
+		if not allowed_monsters.is_empty() and not (mkey in allowed_monsters):
+			continue
+		var w: int = int(GameData.VERSUS_MONSTER_COSTS.get(mkey, 25))
+		if w > 0:
+			pool[mkey] = w
+			cheapest_weight = mini(cheapest_weight, w)
+
+	if pool.is_empty():
+		return ["small_rat", "small_rat", "small_rat"]
+
+	var queue: Array[String] = []
+	var remaining: int = budget
+	var all_keys: Array[String] = []
+	for k: String in pool.keys():
+		all_keys.append(k)
+
+	while remaining >= cheapest_weight:
+		var affordable: Array[String] = []
+		for k: String in all_keys:
+			if int(pool[k]) <= remaining:
+				affordable.append(k)
+		if affordable.is_empty():
+			break
+		var picked: String = affordable[randi() % affordable.size()]
+		queue.append(picked)
+		remaining -= int(pool[picked])
+
+	if remaining > 0 and remaining < cheapest_weight:
+		var bonus_pool: Array[String] = []
+		for k: String in all_keys:
+			if int(pool[k]) <= budget:
+				bonus_pool.append(k)
+		if bonus_pool.is_empty():
+			bonus_pool = all_keys
+		queue.append(bonus_pool[randi() % bonus_pool.size()])
+
+	queue.shuffle()
 	return queue
 
+static func _enforce_companion_rules(queue: Array[String]) -> Array[String]:
+	var result: Array[String] = queue.duplicate()
+	var changed: bool = true
+	while changed:
+		changed = false
+		for leader: String in GameData.ENEMY_COMPANION_RULES.keys():
+			if not (leader in result):
+				continue
+			var required_list: Array = GameData.ENEMY_COMPANION_RULES[leader]
+			for companion: String in required_list:
+				if not (companion in result):
+					var leader_idx: int = result.find(leader)
+					result.insert(maxi(0, leader_idx), companion)
+					changed = true
+	return result
 static func _weighted_pick(keys: Array[String], weights: Array[float]) -> String:
+
 	if keys.is_empty():
 		return "small_rat"
 	var total := 0.0

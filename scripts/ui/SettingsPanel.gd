@@ -18,10 +18,11 @@ func _ready() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var frame := PanelContainer.new()
-	frame.position = Vector2(620, 170)
-	frame.size = Vector2(680, 740)
+	frame.position = Vector2(560, 100)
+	frame.size = Vector2(800, 880)
 	UiTheme.style_carved_panel(frame)
 	add_child(frame)
+
 	var content := VBoxContainer.new()
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_theme_constant_override("separation", 20)
@@ -127,6 +128,57 @@ func _ready() -> void:
 			dialog.popup_centered(Vector2i(850, 600))
 		)
 		content.add_child(import_btn)
+	var controls_title := Label.new()
+	controls_title.text = "УПРАВЛЕНИЕ"
+	controls_title.modulate = UiTheme.COL_GOLD
+	controls_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(controls_title)
+
+	var controls_panel := PanelContainer.new()
+	controls_panel.custom_minimum_size = Vector2(720, 230)
+	UiTheme.style_panel(controls_panel, Color(0.06, 0.09, 0.14, 0.85), UiTheme.COL_BORDER, 8)
+	content.add_child(controls_panel)
+
+	var controls_scroll := ScrollContainer.new()
+	controls_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	controls_panel.add_child(controls_scroll)
+
+	var controls_list := VBoxContainer.new()
+	controls_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls_list.add_theme_constant_override("separation", 6)
+	controls_scroll.add_child(controls_list)
+
+	var bindings: Array[Array] = [
+		["ПКМ по клетке", "Поставить стену"],
+		["ЛКМ по клетке / руне", "Поставить башню на стену или выбрать объект"],
+		["Alt (удерживать)", "Показать ауры всех башен и рецептов"],
+		["Пробел (Space)", "Запустить следующую волну"],
+		["F", "Переключить скорость боя (x1 / x2 / x3 / x5)"],
+		["1 — 9", "Выбрать руну из руки"],
+		["R", "Открыть / закрыть книгу рун и рецептов"],
+		["V", "Собрать орду для соперника (режим Versus)"],
+		["Tab", "Посмотреть поле соперника во время волны (Versus)"],
+		["Esc", "Пауза / закрыть открытое окно"],
+	]
+	for pair: Array in bindings:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 12)
+		controls_list.add_child(line)
+
+		var key_lbl := Label.new()
+		key_lbl.text = str(pair[0])
+		key_lbl.custom_minimum_size.x = 240
+		key_lbl.add_theme_font_size_override("font_size", 18)
+		key_lbl.modulate = UiTheme.COL_GOLD
+		line.add_child(key_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.text = str(pair[1])
+		desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		desc_lbl.add_theme_font_size_override("font_size", 18)
+		desc_lbl.modulate = UiTheme.COL_TEXT
+		line.add_child(desc_lbl)
+
 	var back := Button.new()
 	back.text = "Назад [Esc]"
 	back.custom_minimum_size.y = 52
@@ -134,7 +186,12 @@ func _ready() -> void:
 	back.pressed.connect(queue_free)
 	content.add_child(back)
 	for control in content.get_children():
-		control.add_theme_font_size_override("font_size", 32 if control == title else 21)
+		if control == title:
+			control.add_theme_font_size_override("font_size", 32)
+		elif control == controls_title:
+			control.add_theme_font_size_override("font_size", 24)
+		elif control != controls_panel:
+			control.add_theme_font_size_override("font_size", 21)
 
 func _selected() -> int:
 	return clampi(int(SaveManager.data["settings"].get("resolution", 4)), 0, rows.get_child_count() - 1)

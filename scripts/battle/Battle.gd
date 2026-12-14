@@ -57,9 +57,11 @@ var _path_line: Line2D
 var navigation := preload("res://scripts/ui/FieldNavigation.gd").new()
 var _recipe_book_panel: Panel
 var _debug_tower_panel: Panel
+var _debug_event_panel: Panel
 var _wave_builder_panel: Panel
 var _debug_menu_box: PanelContainer
 var _debug_picked_tower: Dictionary = {}
+var _debug_forced_weather: Variant = null
 var _debug_override_wave: Array[String] = []
 var _reroll_btn: Button
 
@@ -252,8 +254,14 @@ func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
 
 func _process(delta: float) -> void:
 	var mouse_local := get_global_mouse_position() - field_container.global_position
-	var mouse_cell := Vector2i(floor(mouse_local.x / CELL), floor(mouse_local.y / CELL))
+	var mouse_cell := _map_template.world_to_cell(mouse_local) if _map_template != null else Vector2i(int(floorf(mouse_local.x / CELL)), int(floorf(mouse_local.y / CELL)))
 	navigation.hovered = _tower_nodes.get(mouse_cell)
+	var alt_held: bool = Input.is_key_pressed(KEY_ALT)
+	navigation.show_all_auras = alt_held
+	for cell_key: Vector2i in _tower_nodes.keys():
+		var t: Tower = _tower_nodes[cell_key]
+		if is_instance_valid(t):
+			t.set_aura_visibility(navigation.hovered == t, _selected_cell == cell_key, alt_held)
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_weather(str(MatchState.active_weather) if MatchState.active_weather != null else "")
 	if NetworkManager.is_mp:
@@ -323,6 +331,12 @@ func _build_debug_dropdown() -> void:
 	)
 	vbox.add_child(b3)
 
+	var b4 := Button.new()
+	b4.text = "Вызвать событие  [E]"
+	b4.custom_minimum_size = Vector2(240, 36)
+	b4.pressed.connect(_toggle_debug_events)
+	vbox.add_child(b4)
+
 func _toggle_recipe_book() -> void:
 	if is_instance_valid(_recipe_book_panel):
 		_recipe_book_panel.queue_free()
@@ -347,11 +361,45 @@ func _toggle_debug_towers() -> void:
 
 
 func _toggle_debug_cards() -> void:
+	_debug_menu_box.visible = false
 	var existing := get_node_or_null("GodCardsOverlay")
 	if existing:
 		existing.queue_free()
 	else:
 		_show_god_cards_popup()
+
+func _toggle_debug_events() -> void:
+	_debug_menu_box.visible = false
+	if is_instance_valid(_debug_event_panel):
+		_debug_event_panel.queue_free()
+		_debug_event_panel = null
+	else:
+		_debug_event_panel = BattleOverlays.open_debug_event_picker(self, func(ekey: String) -> void:
+			if is_instance_valid(_debug_event_panel):
+				_debug_event_panel.queue_free()
+				_debug_event_panel = null
+			_apply_debug_weather(ekey)
+		)
+
+func _apply_debug_weather(ekey: String) -> void:
+	if ekey.is_empty():
+		_debug_forced_weather = null
+		MatchState.active_weather = null
+		_recalculate_all_auras()
+		_refresh_ui()
+		_show_msg("Событие отменено")
+		return
+
+	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(ekey, {})
+	if MatchState.wave_in_progress:
+		MatchState.active_weather = ekey
+		_weather_timer = float(w_cfg.get("lightning_interval", 3.5))
+		_recalculate_all_auras()
+		_refresh_ui()
+		_show_msg("Событие: %s!" % str(w_cfg.get("name", ekey)))
+	else:
+		_debug_forced_weather = ekey
+		_show_msg("Событие «%s» запланировано на следующую волну" % str(w_cfg.get("name", ekey)))
 
 func _open_wave_builder() -> void:
 	if is_instance_valid(_wave_builder_panel):
@@ -406,7 +454,7 @@ func _input(event: InputEvent) -> void:
 	# Modal controls must consume clicks before field placement is considered.
 	if get_node_or_null("GodCardsOverlay") != null:
 		return
-	if is_instance_valid(_recipe_book_panel) or is_instance_valid(_debug_tower_panel) or is_instance_valid(_wave_builder_panel) or is_instance_valid(_versus_panel):
+	if is_instance_valid(_recipe_book_panel) or is_instance_valid(_debug_tower_panel) or is_instance_valid(_debug_event_panel) or is_instance_valid(_wave_builder_panel) or is_instance_valid(_versus_panel):
 		if not (event is InputEventKey):
 			return
 		if event is InputEventKey and event.keycode == KEY_SPACE:
@@ -420,6 +468,9 @@ func _input(event: InputEvent) -> void:
 				return
 			if is_instance_valid(_debug_tower_panel):
 				_toggle_debug_towers()
+				return
+			if is_instance_valid(_debug_event_panel):
+				_toggle_debug_events()
 				return
 			if is_instance_valid(_recipe_book_panel):
 				_toggle_recipe_book()
@@ -444,6 +495,8 @@ func _input(event: InputEvent) -> void:
 			_toggle_debug_towers()
 		elif event.keycode == KEY_C and not _mp.is_active():
 			_toggle_debug_cards()
+		elif event.keycode == KEY_E and not _mp.is_active():
+			_toggle_debug_events()
 		elif event.keycode == KEY_V:
 			_toggle_versus_builder()
 
@@ -777,11 +830,15 @@ func _launch_wave_now() -> void:
 	if NetworkManager.is_coop_client():
 		return
 	_mp.reset_turn_state()
-	if is_instance_valid(_versus_timer_label):
-		_versus_timer_label.visible = false
 	MatchState.wave_number += 1
 	MatchState.active_weather = null
-	if randf() < GameData.WEATHER_CHANCE:
+	if _debug_forced_weather != null:
+		MatchState.active_weather = _debug_forced_weather
+		_debug_forced_weather = null
+		var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
+		_weather_timer = float(w_cfg.get("lightning_interval", 3.5))
+		_show_msg("Событие: %s!" % str(w_cfg.get("name", "")))
+	elif MatchState.wave_number >= 11 and randf() < GameData.WEATHER_CHANCE:
 		var wkeys: Array = GameData.WEATHER_EVENTS.keys()
 		MatchState.active_weather = str(wkeys.pick_random())
 		var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
@@ -813,7 +870,6 @@ func _launch_wave_now() -> void:
 	AudioManager.play_sfx("wave_start", 0, 0.55)
 	if has_boss:
 		_show_boss_banner(boss_key)
-	_show_msg("Волна %d" % MatchState.wave_number)
 	_refresh_ui()
 
 func _show_boss_banner(boss_key: String) -> void:

@@ -13,6 +13,9 @@ var target_mode: String = "Авто"
 var cooldown: float = 0.0
 var disabled_timer: float = 0.0
 var cached_aura_bonus: float = 0.0
+var is_hovered: bool = false
+var is_selected: bool = false
+var show_all_auras: bool = false
 var fallback_visual := false
 var fallback_color := Color("#dab770")
 
@@ -89,6 +92,8 @@ func _draw() -> void:
 	var stats := get_stats()
 	if stats.get("attack_mode", "projectile") != "aura":
 		return
+	if not is_hovered and not is_selected and not show_all_auras:
+		return
 
 	var r_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
 	var col: Color = stats.get("color", Color("#78c8ff"))
@@ -100,9 +105,6 @@ func _draw() -> void:
 			var inner := Vector2(cos(a), sin(a)) * (r_px - 3.0)
 			var outer := Vector2(cos(a), sin(a)) * (r_px + (10.0 if i % 3 == 0 else 5.0))
 			draw_line(inner, outer, Color("#b9efff", 0.45), 2.0)
-	elif rune_name == "Альгиз":
-		draw_arc(Vector2.ZERO, r_px * 0.82, 0.0, TAU, 48, Color("#7ce6a0", 0.42), 2.0)
-		draw_arc(Vector2.ZERO, r_px * 0.68, 0.0, TAU, 48, Color("#c8ffb2", 0.22), 1.0)
 	elif rune_name == "Эйваз":
 		draw_arc(Vector2.ZERO, r_px * 0.9, -0.8, 1.4, 24, Color("#8ee66d", 0.5), 3.0)
 
@@ -166,6 +168,14 @@ func disable_for(sec: float) -> void:
 	disabled_timer = maxf(disabled_timer, sec)
 	queue_redraw()
 
+func set_aura_visibility(hovered_state: bool, selected_state: bool, show_all: bool) -> void:
+	if is_hovered == hovered_state and is_selected == selected_state and show_all_auras == show_all:
+		return
+	is_hovered = hovered_state
+	is_selected = selected_state
+	show_all_auras = show_all
+	queue_redraw()
+
 func _process(delta: float) -> void:
 	if NetworkManager.is_coop_client():
 		return
@@ -219,7 +229,7 @@ func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: Stri
 				frost.name = "CombatAuraFrost"
 				frost.add_to_group("combat_fx_frost")
 		if frost != null:
-			frost.visible = preload("res://scripts/ui/CombatVisuals.gd").effects_enabled and MatchState.wave_in_progress
+			frost.visible = preload("res://scripts/ui/CombatVisuals.gd").effects_enabled and MatchState.wave_in_progress and (is_hovered or is_selected or show_all_auras)
 	var school: String = stats.get("damage_school", "magic")
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	var dot_mult: float = float(w_cfg.get("dot_aura_mult", 1.0))

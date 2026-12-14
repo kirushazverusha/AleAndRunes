@@ -190,6 +190,59 @@ static func open_debug_tower_picker(parent: Control, on_picked: Callable) -> Pan
 	panel.add_child(close_btn)
 	return panel
 
+static func open_debug_event_picker(parent: Control, on_picked: Callable) -> Panel:
+	var panel := Panel.new()
+	panel.name = "DebugEventPanel"
+	panel.position = Vector2(150, 60)
+	panel.size = Vector2(360, 520)
+	UiTheme.style_carved_panel(panel)
+	parent.add_child(panel)
+
+	var title := Label.new()
+	title.text = "DEBUG: ВЫЗОВ СОБЫТИЯ [E]"
+	title.position = Vector2(16, 12)
+	title.add_theme_font_size_override("font_size", 18)
+	title.modulate = Color("#ff7878")
+	panel.add_child(title)
+
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(14, 46)
+	scroll.size = Vector2(332, 412)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 6)
+	scroll.add_child(vbox)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "Отменить событие"
+	clear_btn.custom_minimum_size = Vector2(310, 44)
+	UiTheme.style_button(clear_btn)
+	clear_btn.pressed.connect(func() -> void: on_picked.call(""))
+	vbox.add_child(clear_btn)
+
+	for ekey: String in GameData.WEATHER_EVENTS.keys():
+		var ev: Dictionary = GameData.WEATHER_EVENTS[ekey]
+		var btn := Button.new()
+		btn.text = str(ev.get("name", ekey))
+		btn.tooltip_text = str(ev.get("desc", ""))
+		btn.custom_minimum_size = Vector2(310, 48)
+		UiTheme.style_button(btn, str(MatchState.active_weather) == ekey)
+		var key: String = ekey
+		btn.pressed.connect(func() -> void: on_picked.call(key))
+		vbox.add_child(btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "Закрыть [ESC / E]"
+	close_btn.position = Vector2(14, 468)
+	close_btn.size = Vector2(332, 38)
+	UiTheme.style_button(close_btn)
+	close_btn.pressed.connect(panel.queue_free)
+	panel.add_child(close_btn)
+	return panel
+
 static func open_wave_builder(parent: Control, initial_wave: Array[String], on_apply: Callable) -> Panel:
 	var custom_wave: Array[String] = initial_wave.duplicate()
 

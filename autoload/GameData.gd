@@ -749,27 +749,59 @@ const RECIPES := {
 }
 
 const WAVE_CONFIG := {
-	1: {
-		"small_rat": 3,
-		"big_rat": 1
-	},
-	2: {
-		"draugr": 4,
-		"aptergang": 4
-	},
-	3: {
-		"big_rat": 2,
+	10: {
+		"draugr": 5,
+		"aptergang": 3,
 		"skeleton": 2,
-		"troll": 1
+		"haugbui": 1,
+		"hel": 1
 	},
-	4: {
-		"berserker": 4,
-		"haugbui": 2
+	20: {
+		"warg": 6,
+		"berserker": 5,
+		"troll": 3,
+		"jotun": 2,
+		"dragon": 1
 	},
-	5: {
-		"nix": 2,
-		"fossegrim": 6
+	30: {
+		"nix": 3,
+		"fossegrim": 6,
+		"einherjar": 5,
+		"lindworm": 3,
+		"hel": 1,
+		"dragon": 1,
+		"aegir": 1
 	},
+	40: {
+		"jotun": 4,
+		"lindworm": 4,
+		"seer": 3,
+		"berserker": 6,
+		"dragon": 2,
+		"hel": 2,
+		"aegir": 1
+	}
+}
+
+
+# Вес каждого противника берётся напрямую из VERSUS_MONSTER_COSTS (small_rat = 8 ... troll = 45, nix = 50).
+# Бюджеты волн 1–9 масштабированы под эти значения с сохранением пропорции кривой.
+const EARLY_WAVE_WEIGHT_BUDGETS := {
+	1: 40,
+	2: 56,
+	3: 88,
+	4: 112,
+	5: 144,
+	6: 172,
+	7: 204,
+	8: 240,
+	9: 280,
+}
+
+# Ключ-враг не выйдет на поле без наличия в очереди хотя бы по 1 врагу из списка.
+const ENEMY_COMPANION_RULES := {
+	"nix": ["fossegrim"],
+	"aegir": ["nix", "fossegrim"],
 }
 
 const VERSUS_MONSTER_COSTS := {
@@ -778,12 +810,15 @@ const VERSUS_MONSTER_COSTS := {
 	"wolf": 14,
 	"aptergang": 18,
 	"fossegrim": 20,
+	"skeleton": 22,
 	"warg": 24,
 	"berserker": 28,
 	"einherjar": 30,
 	"seer": 32,
 	"big_rat": 35,
 	"haugbui": 38,
+	"valkyrie": 40,
+	"fenrir_spawn": 42,
 	"troll": 45,
 	"nix": 50,
 	"lindworm": 75,
@@ -798,103 +833,19 @@ const WAVE_STAGE_TEMPLATES := [{
 	"min": 11,
 	"max": 19,
 	"base_count": 14,
-	"count_per_wave": 2,
-	"themes": [{
-		"small_rat": 5,
-		"big_rat": 3,
-		"wolf": 3
-	}, {
-		"berserker": 4,
-		"warg": 4,
-		"einherjar": 3
-	}, {
-		"haugbui": 3,
-		"troll": 3,
-		"seer": 2,
-		"skeleton": 3
-	}, {
-		"nix": 2,
-		"fossegrim": 5,
-		"aptergang": 3
-	}, {
-		"lindworm": 3,
-		"jotun": 2,
-		"berserker": 3
-	}],
-	"milestone_bosses": {
-		15: {
-			"jotun": 2,
-			"dragon": 1
-		}
-	}
+	"count_per_wave": 2
 }, {
 	"min": 21,
-	"max": 30,
+	"max": 29,
 	"base_count": 26,
-	"count_per_wave": 2,
-	"themes": [{
-		"warg": 5,
-		"wolf": 4,
-		"berserker": 4,
-		"fenrir_spawn": 3
-	}, {
-		"haugbui": 4,
-		"troll": 4,
-		"jotun": 3,
-		"seer": 2,
-		"skeleton": 3
-	}, {
-		"nix": 3,
-		"fossegrim": 6,
-		"einherjar": 4,
-		"valkyrie": 3
-	}, {
-		"lindworm": 4,
-		"jotun": 3,
-		"seer": 2,
-		"valkyrie": 2
-	}],
-	"milestone_bosses": {
-		25: {
-			"dragon": 2,
-			"hel": 1
-		},
-		30: {
-			"hel": 2,
-			"dragon": 2,
-			"aegir": 1
-		}
-	}
+	"count_per_wave": 2
 }, {
 	"min": 31,
-	"max": 40,
+	"max": 39,
 	"base_count": 38,
-	"count_per_wave": 2,
-	"themes": [{
-		"warg": 5,
-		"einherjar": 5,
-		"berserker": 4,
-		"seer": 2,
-		"skeleton": 3
-	}, {
-		"jotun": 4,
-		"lindworm": 4,
-		"haugbui": 3,
-		"troll": 3
-	}, {
-		"nix": 3,
-		"fossegrim": 6,
-		"lindworm": 4,
-		"seer": 2
-	}],
-	"milestone_bosses": {
-		40: {
-			"dragon": 2,
-			"hel": 2,
-			"aegir": 1
-		}
-	}
+	"count_per_wave": 2
 }]
+
 
 func _ready() -> void:
 	_load_enemies()
