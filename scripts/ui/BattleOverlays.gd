@@ -2,7 +2,7 @@ class_name BattleOverlays
 extends RefCounted
 
 
-static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_runes: Array[Dictionary]) -> Panel:
+static func open_recipe_book(parent: Control, placed_runes: Dictionary) -> Panel:
 	var overlay := Panel.new()
 	overlay.name = "RecipeBookOverlay"
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -61,26 +61,35 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 		name_lbl.modulate = rec.get("color", Color.WHITE) if unlocked else Color("#c86464")
 		hbox.add_child(name_lbl)
 
-		var info_lbl := Label.new()
+		var info_lbl := RichTextLabel.new()
+		info_lbl.bbcode_enabled = true
+		info_lbl.fit_content = true
+		info_lbl.scroll_active = false
+		info_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		info_lbl.add_theme_font_size_override("font_size", 17)
+		info_lbl.add_theme_font_size_override("normal_font_size", 17)
+		info_lbl.add_theme_color_override("default_color", UiTheme.COL_TEXT)
 		if not unlocked:
 			info_lbl.text = "Откройте соответствующее достижение, чтобы изучить этот рецепт"
 		else:
-			var ing_str: String = _format_ingredients(rec, placed_runes, hand_runes)
+			var ing_str: String = GameData.format_recipe_ingredients_bbcode(rkey, placed_runes, true)
 			var dmg_txt: String = "Урон/с: %s" % str(rec.get("damage", 0)) if rec.get("attack_mode") == "aura" else "Урон: %s" % str(rec.get("damage", 0))
-			info_lbl.text = "%s   ·   Радиус: %s\n%s" % [dmg_txt, str(rec.get("range", 0)), ing_str]
+			info_lbl.text = "%s   ·   Радиус: %s\nСборка: %s" % [dmg_txt, str(rec.get("range", 0)), ing_str]
 		hbox.add_child(info_lbl)
 
 		var status_lbl := Label.new()
 		status_lbl.custom_minimum_size = Vector2(120, 50)
 		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		status_lbl.add_theme_font_size_override("font_size", 18)
-		status_lbl.text = "ГОТОВО" if can_build else ("не готово" if unlocked else "закрыто")
-		status_lbl.modulate = Color("#8ce696") if can_build else Color("#96a0aa")
+		status_lbl.add_theme_font_size_override("font_size", 20)
+		if unlocked:
+			var prog: Vector2i = GameData.get_recipe_field_progress(rkey, placed_runes)
+			status_lbl.text = "%d/%d" % [prog.x, prog.y]
+			status_lbl.modulate = Color("#8ce696") if prog.x >= prog.y and prog.y > 0 else Color("#96a0aa")
+		else:
+			status_lbl.text = ""
 		hbox.add_child(status_lbl)
 
 	var close_btn := Button.new()
@@ -91,51 +100,6 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 	close_btn.pressed.connect(overlay.queue_free)
 	overlay.add_child(close_btn)
 	return overlay
-
-static func _format_ingredients(rec: Dictionary, placed_runes: Dictionary, hand_runes: Array[Dictionary]) -> String:
-	var parts: Array[String] = []
-	if rec.has("ingredients"):
-		for item in rec["ingredients"]:
-			if item[0] == "recipe":
-				var rname: String = GameData.RECIPES.get(item[1], {}).get("name", item[1])
-				var on_f := _count_field_recipe(placed_runes, item[1])
-				parts.append("%s (поле %d/1)" % [rname, on_f])
-			else:
-				var on_f := _count_field_rune(placed_runes, item[1], int(item[2]))
-				var in_h := _count_hand_rune(hand_runes, item[1], int(item[2]))
-				parts.append("%s ур.%d (поле %d, рука %d)" % [item[1], int(item[2]), on_f, in_h])
-		return ", ".join(parts)
-
-	var lvl: int = int(rec.get("rune_level", 1))
-	var req := {}
-	for rt in rec.get("rune_types", []):
-		req[rt] = int(req.get(rt, 0)) + 1
-	for rt: String in req.keys():
-		var on_f := _count_field_rune(placed_runes, rt, lvl)
-		var in_h := _count_hand_rune(hand_runes, rt, lvl)
-		parts.append("%s ур.%d (%d/%d, рука %d)" % [rt, lvl, on_f, int(req[rt]), in_h])
-	return ", ".join(parts)
-
-static func _count_field_rune(placed: Dictionary, rname: String, lvl: int) -> int:
-	var c := 0
-	for d in placed.values():
-		if d.get("type") == "tower" and d.get("rune") == rname and int(d.get("level", 1)) == lvl:
-			c += 1
-	return c
-
-static func _count_field_recipe(placed: Dictionary, rkey: String) -> int:
-	var c := 0
-	for d in placed.values():
-		if d.get("type") == "recipe_tower" and d.get("recipe") == rkey:
-			c += 1
-	return c
-
-static func _count_hand_rune(hand: Array[Dictionary], rname: String, lvl: int) -> int:
-	var c := 0
-	for r in hand:
-		if r.get("type") == rname and int(r.get("level", 1)) == lvl:
-			c += 1
-	return c
 
 static func open_debug_tower_picker(parent: Control, on_picked: Callable) -> Panel:
 	var panel := Panel.new()

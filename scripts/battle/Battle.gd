@@ -342,7 +342,7 @@ func _toggle_recipe_book() -> void:
 		_recipe_book_panel.queue_free()
 		_recipe_book_panel = null
 	else:
-		_recipe_book_panel = BattleOverlays.open_recipe_book(self, MatchState.placed_runes, MatchState.hand_runes)
+		_recipe_book_panel = BattleOverlays.open_recipe_book(self, MatchState.placed_runes)
 
 func _toggle_debug_towers() -> void:
 	_debug_menu_box.visible = false

@@ -22,7 +22,7 @@ var _modal_frame: PanelContainer
 var _transition: Tween
 var _index: VBoxContainer
 var _entry_icon: TextureRect
-var _entry_text: Label
+var _entry_text: RichTextLabel
 var _rune_lvl_bar: HBoxContainer
 var _rune_lvl_lbl: Label
 var _bestiary_rune_key := ""
@@ -631,9 +631,15 @@ func _open_bestiary(tab: String) -> void:
 	next_lvl_btn.pressed.connect(func(): _step_bestiary_rune_level(1))
 	_rune_lvl_bar.add_child(next_lvl_btn)
 
-	_entry_text = Label.new()
-	_entry_text.add_theme_font_size_override("font_size", 24)
-	_entry_text.add_theme_color_override("font_color", Color("#422210"))
+	_entry_text = RichTextLabel.new()
+	_entry_text.bbcode_enabled = true
+	_entry_text.fit_content = true
+	_entry_text.scroll_active = false
+	_entry_text.custom_minimum_size.x = 630
+	_entry_text.add_theme_font_size_override("normal_font_size", 24)
+	_entry_text.add_theme_color_override("default_color", Color("#422210"))
+	_entry_text.add_theme_color_override("font_outline_color", Color("#1e0e05"))
+	_entry_text.add_theme_constant_override("outline_size", 3)
 	_entry_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_entry_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.add_child(_entry_text)
@@ -742,8 +748,9 @@ func _show_bestiary_rune(rune_key: String, lvl: int) -> void:
 		_rune_lvl_lbl.text = "Уровень %d / 5" % _bestiary_rune_lvl
 	var mode_str := "аура" if str(cfg.get("attack_mode", "projectile")) == "aura" else "снаряд"
 	var spd_str := "постоянно" if mode_str == "аура" else str(stats.get("attack_speed", "—"))
-	_entry_text.text = "Руна: %s (Ур. %d)\nУрон: %s  |  Радиус: %s\nСкорость атаки: %s  |  Тип: %s\n\n%s" % [
-		rune_key, _bestiary_rune_lvl, str(stats.get("damage", "—")), str(stats.get("range", 0)), spd_str, mode_str, cfg.get("effect_desc", "")
+	var rune_hex := GameData.get_tower_color("rune", rune_key).to_html(false)
+	_entry_text.text = "Руна: [color=#%s]%s[/color] (Ур. %d)\nУрон: %s  |  Радиус: %s\nСкорость атаки: %s  |  Тип: %s\n\n%s" % [
+		rune_hex, rune_key, _bestiary_rune_lvl, str(stats.get("damage", "—")), str(stats.get("range", 0)), spd_str, mode_str, cfg.get("effect_desc", "")
 	]
 
 func _format_recipe_effects(rec: Dictionary) -> String:
@@ -820,18 +827,16 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 			description = "%s\n%s" % [item.name, item.effect_desc]
 		elif kind == "recipe":
 			tex = TowerVisual.icon_for_recipe(key)
-			var ingredients := PackedStringArray()
-			for requirement in RuneManager.get_recipe_requirements(item):
-				if requirement[0] == "recipe":
-					ingredients.append(str(GameData.RECIPES[requirement[1]].name))
-				else:
-					ingredients.append("%s ур. %d" % [requirement[1], requirement[2]])
+			var formula_bbcode: String = GameData.format_recipe_ingredients_bbcode(key)
+			var rec_hex := GameData.get_tower_color("recipe", key).to_html(false)
 			var damage_label := "Урон/с" if item.get("attack_mode") == "aura" else "Урон"
 			var spd_str := "постоянно" if item.get("attack_mode") == "aura" else str(item.get("attack_speed", "—"))
 			var abilities_str := _format_recipe_effects(item)
-			description = "%s\n%s: %s  ·  Радиус: %s  ·  Скор.: %s\nСборка: %s\n\nСпособности:\n%s" % [
-				item.get("name", key), damage_label, str(item.get("damage", 0)), str(item.get("range", 0)), spd_str, ", ".join(ingredients), abilities_str
+			description = "[color=#%s]%s[/color]\n%s: %s  ·  Радиус: %s  ·  Скор.: %s\nСборка: %s\n\nСпособности:\n%s" % [
+				rec_hex, item.get("name", key), damage_label, str(item.get("damage", 0)), str(item.get("range", 0)), spd_str, formula_bbcode, abilities_str
 			]
+
+
 		var row := Button.new()
 		row.set_meta("title", str(item.get("name", key)))
 		row.custom_minimum_size.y = 48

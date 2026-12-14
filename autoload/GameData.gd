@@ -56,6 +56,62 @@ const SILVER_LOSE_BONUS: int = 0
 var enemy_types: Dictionary = {}
 var boss_types: Array[String] = []
 
+func get_tower_color(kind: String, id_or_rune: String) -> Color:
+	if kind == "recipe" or kind == "recipe_tower":
+		return RECIPES.get(id_or_rune, {}).get("color", Color("#ffd700"))
+	return RUNES_CONFIG.get(id_or_rune, {}).get("color", Color("#e1e6eb"))
+
+func format_recipe_ingredients_bbcode(recipe_key: String, placed_runes: Dictionary = {}, show_on_field: bool = false) -> String:
+	return str(_evaluate_recipe_items(recipe_key, placed_runes, show_on_field).get("bbcode", ""))
+
+func get_recipe_field_progress(recipe_key: String, placed_runes: Dictionary) -> Vector2i:
+	return _evaluate_recipe_items(recipe_key, placed_runes, true).get("progress", Vector2i.ZERO)
+
+func _evaluate_recipe_items(recipe_key: String, placed_runes: Dictionary, check_field: bool) -> Dictionary:
+	var rec: Dictionary = RECIPES.get(recipe_key, {})
+	if rec.is_empty():
+		return {"bbcode": "", "progress": Vector2i.ZERO}
+
+	var items: Array = rec["ingredients"].duplicate() if rec.has("ingredients") else []
+	if items.is_empty():
+		var lvl: int = int(rec.get("rune_level", 1))
+		for rt in rec.get("rune_types", []):
+			items.append(["rune", str(rt), lvl])
+
+	var parts: Array[String] = []
+	var used_field := {}
+	var have_count: int = 0
+
+	for item in items:
+		var is_recipe: bool = str(item[0]) == "recipe"
+		var id_or_name: String = str(item[1])
+		var lvl: int = 0 if is_recipe else int(item[2])
+		var sig: String = id_or_name if is_recipe else "%s:%d" % [id_or_name, lvl]
+		var display_name: String = str(RECIPES.get(id_or_name, {}).get("name", id_or_name)) if is_recipe else id_or_name
+		var col_hex: String = get_tower_color("recipe" if is_recipe else "rune", id_or_name).to_html(false)
+		var text: String = "[color=#%s]%s[/color]" % [col_hex, display_name] if is_recipe else "[color=#%s]%s[/color] %d ур" % [col_hex, display_name, lvl]
+
+		if check_field:
+			var need_idx: int = int(used_field.get(sig, 0)) + 1
+			used_field[sig] = need_idx
+			if _count_on_field(placed_runes, is_recipe, id_or_name, lvl) >= need_idx:
+				have_count += 1
+				text += " [color=#8ce696](на поле)[/color]"
+
+		parts.append(text)
+
+	return {"bbcode": " + ".join(parts), "progress": Vector2i(have_count, items.size())}
+
+func _count_on_field(placed: Dictionary, is_recipe: bool, id_or_name: String, lvl: int) -> int:
+	var c: int = 0
+	for d in placed.values():
+		if is_recipe:
+			if d.get("type") == "recipe_tower" and d.get("recipe") == id_or_name:
+				c += 1
+		elif d.get("type") == "tower" and d.get("rune") == id_or_name and int(d.get("level", 1)) == lvl:
+			c += 1
+	return c
+
 const UPGRADES := {
 	"strong_tavern": {
 		"name": "Крепкая таверна",
