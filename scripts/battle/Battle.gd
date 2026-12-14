@@ -821,6 +821,8 @@ func _launch_wave_now() -> void:
 		_spawn_queue = incoming
 	else:
 		_spawn_queue = WaveBuilder.build_wave_queue(MatchState.wave_number, _debug_override_wave, allowed_m)
+		if not NetworkManager.is_mp and _debug_override_wave.is_empty():
+			_spawn_queue = preload("res://scripts/battle/OpeningBalance.gd").adjust(_spawn_queue, MatchState.wave_number, MatchState.placed_runes)
 
 	_debug_override_wave.clear()
 	_spawn_timer = 0.0

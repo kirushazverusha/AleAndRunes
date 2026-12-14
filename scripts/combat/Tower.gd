@@ -116,6 +116,12 @@ func get_stats() -> Dictionary:
 		base["attack_mode"] = cfg["attack_mode"]
 		base["damage_school"] = cfg["damage_school"]
 		base["color"] = cfg["color"]
+		# Level-specific effects override the shared rune definition.
+		if not base.has("effect") and not base.has("effects"):
+			if cfg.has("effects"):
+				base["effects"] = cfg["effects"]
+			elif cfg.has("effect"):
+				base["effect"] = cfg["effect"]
 	else:
 		base = MatchState.recipe_stats[recipe_key].duplicate()
 
@@ -200,22 +206,26 @@ func _process(delta: float) -> void:
 	if atk_spd <= 0.0:
 		return
 
-	if cooldown > 0.0:
-		cooldown -= dt
+	if dt <= 0.0:
 		return
-
+	cooldown -= dt
 	var rng_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
 	var shot_count: int = maxi(1, int(stats.get("projectile_count", 1)))
-	var targets := _find_targets(rng_px, shot_count)
-	if not targets.is_empty():
+	while cooldown <= 0.0:
+		var targets := _find_targets(rng_px, shot_count)
+		if targets.is_empty():
+			# Idle time must not accumulate attacks for the next target.
+			cooldown = 0.0
+			return
 		AudioManager.play_attack(src_type, src_key)
 		for tgt in targets:
 			emit_signal("shoot_requested", global_position, tgt, float(stats.get("damage", 0)), src_type, src_key, stats.get("damage_school", "physical"), stats)
-		cooldown = 1.0 / atk_spd
+		# Preserve the elapsed fraction, including multiple volleys in a long frame.
+		cooldown += 1.0 / atk_spd
 
 
 func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: String) -> void:
-	var effs: Array = stats.get("effects", [stats.get("effect", "")])
+	var effs: Array = GameData.get_effects(stats)
 	if "aura_speed" in effs:
 		return
 	var rng_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE

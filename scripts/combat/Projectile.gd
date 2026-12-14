@@ -74,7 +74,6 @@ func _on_impact() -> void:
 	var impact_dmg := damage
 	var effs: Array = _get_effects()
 
-
 	if "execute" in effs:
 		var threshold: float = combat_stats.get("execute_threshold", 0.35)
 		if target.hp <= target.max_hp * threshold:

@@ -373,11 +373,12 @@ const UNLOCKABLE_MONSTERS := {
 }
 
 const UNLOCKABLE_RUNES := {"Турисаз": "damage_100k"}
-const UNLOCKABLE_RECIPES := {"skadi_bow": "reach_wave_15"}
+const UNLOCKABLE_RECIPES := {"skadi_bow": "reach_wave_6"}
 
 const ACHIEVEMENTS := {
 	"first_blood": {"name": "Первая кровь", "desc": "Пройдите 5-ю волну в любом забеге", "target": 5, "stat_key": "max_wave_reached", "reward_text": "Почёт защитника таверны"},
-	"reach_wave_15": {"name": "Ледяной бастион", "desc": "Дойдите до 15-й волны", "target": 15, "stat_key": "max_wave_reached", "reward_text": "Открывает рецепт: Лук Скади"},
+	"reach_wave_6": {"name": "Ледяной след", "desc": "Дойдите до 6-й волны", "target": 6, "stat_key": "max_wave_reached", "reward_text": "Открывает рецепт: Лук Скади"},
+	"reach_wave_15": {"name": "Ледяной бастион", "desc": "Дойдите до 15-й волны", "target": 15, "stat_key": "max_wave_reached", "reward_text": "Знак защитника бастиона"},
 	"reach_wave_30": {"name": "Стена щитов Асгарда", "desc": "Дойдите до 30-й волны", "target": 30, "stat_key": "max_wave_reached", "reward_text": "Знак ветерана Мидгарда"},
 	"first_victory": {"name": "Спаситель таверны", "desc": "Одержите первую полную победу (40 волн)", "target": 1, "stat_key": "total_wins", "reward_text": "Слава зала пиров"},
 	"damage_100k": {"name": "Молот Сварога", "desc": "Нанесите 100 000 суммарного урона за все игры", "target": 100000, "stat_key": "total_damage", "reward_text": "Открывает руну: Турисаз"},
@@ -639,7 +640,7 @@ const RECIPES := {
 		"name": "Фимбулвинтер",
 		"rune_types": ["Иса", "Иса", "Иса"],
 		"rune_level": 1,
-		"damage": 18,
+		"damage": 20.7,
 		"range": 2.3,
 		"attack_speed": 0,
 		"color": Color("#78c8ff"),
@@ -664,11 +665,11 @@ const RECIPES := {
 	},
 	"gridrvel": {
 		"name": "Гридрвель",
-		"rune_types": ["Альгиз", "Альгиз", "Альгиз"],
+		"rune_types": ["Уруз", "Альгиз", "Альгиз"],
 		"rune_level": 1,
 		"damage": 38,
 		"range": 2.8,
-		"attack_speed": 1.2,
+		"attack_speed": 1.38,
 		"color": Color("#c878f0"),
 		"attack_mode": "projectile",
 		"damage_school": "physical",
@@ -822,7 +823,7 @@ const RECIPES := {
 		"name": "Лук Скади",
 		"rune_types": ["Иса", "Иса", "Альгиз"],
 		"rune_level": 1,
-		"damage": 52,
+		"damage": 57.2,
 		"range": 3.5,
 		"attack_speed": 1.15,
 		"color": Color("#8ce1ff"),
@@ -952,6 +953,14 @@ const WAVE_STAGE_TEMPLATES := [{
 	"count_per_wave": 2
 }]
 
+static func get_effects(stats: Dictionary) -> Array:
+	# Both historical field names are supported; plural takes precedence.
+	var value: Variant = stats.get("effects", stats.get("effect", []))
+	if value is Array:
+		return value
+	if value is String and not value.is_empty():
+		return [value]
+	return []
 
 func _ready() -> void:
 	_load_enemies()

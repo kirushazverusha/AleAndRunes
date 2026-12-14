@@ -17,16 +17,31 @@ func _ready() -> void:
 		return
 	SaveManager.data = SaveManager.make_empty_save()
 	MatchState.reset_for_new_run()
+	if not "--effects-only" in OS.get_cmdline_user_args():
+		preload("res://tests/godot/TimingTests.gd").run(self)
+	if "--timing-only" in OS.get_cmdline_user_args():
+		_finish()
+		return
+	preload("res://tests/godot/EffectTests.gd").run(self)
+	if "--effects-only" in OS.get_cmdline_user_args():
+		_finish()
+		return
 	_test_save_migration()
+	_test_recipe_unlock_progression()
+	_test_recipe_book_unlock_display()
 	_test_cards()
 	_test_recipes_and_merges()
 	_test_waves()
+	preload("res://tests/godot/OpeningBalanceTests.gd").run(self)
 	_test_combat()
 	_test_enemy_poses()
 	_test_network_economy()
 	_test_field_navigation()
 	_test_battle_ui_layout()
 	_test_battle_atmosphere()
+	_finish()
+
+func _finish() -> void:
 	for message in failures:
 		print("FAIL: ", message)
 	print("Checks: %d; failures: %d" % [checks, failures.size()])
@@ -143,6 +158,44 @@ func _test_save_migration() -> void:
 	check(normalized["settings"].has("music_volume"), "Partial settings receive defaults")
 	check(SaveManager.get_upgrade_price("missing") == -1, "Unknown purchases are rejected")
 
+func _test_recipe_unlock_progression() -> void:
+	SaveManager.data = SaveManager.make_empty_save()
+	check(GameData.UNLOCKABLE_RECIPES["skadi_bow"] == "reach_wave_6", "Skadi recipe uses the sixth-wave unlock")
+	check(not "Скади" in GameData.ACHIEVEMENTS["reach_wave_15"]["reward_text"], "Wave fifteen does not promise Skadi again")
+	check(not SaveManager.is_recipe_unlocked("skadi_bow"), "Skadi stays locked before the unlock achievement")
+	SaveManager.evaluate_achievements(5)
+	check(not SaveManager.is_recipe_unlocked("skadi_bow"), "Skadi stays locked at wave five")
+	SaveManager.evaluate_achievements(6)
+	check("reach_wave_6" in SaveManager.data["unlocked_achievements"], "Sixth-wave achievement is recorded")
+	check(SaveManager.is_recipe_unlocked("skadi_bow"), "Skadi unlocks at wave six")
+	var persisted := SaveManager.normalize_save(SaveManager.data.duplicate(true))
+	check("skadi_bow" in persisted["unlocked_recipes"], "Skadi unlock survives save normalization")
+	SaveManager.data = SaveManager.make_empty_save()
+
+func _test_recipe_book_unlock_display() -> void:
+	SaveManager.data = SaveManager.make_empty_save()
+	var battle := preload("res://scenes/battle/Battle.tscn").instantiate()
+	add_child(battle)
+	var locked_panel := BattleOverlays.open_recipe_book(battle, {}, [])
+	var locked_labels := locked_panel.find_children("*", "Label", true, false)
+	var locked_skadi := false
+	for node in locked_labels:
+		if node is Label and node.text == "ЗАБЛОКИРОВАНО":
+			locked_skadi = true
+	check(locked_skadi, "Recipe book hides locked recipe details")
+	locked_panel.queue_free()
+	SaveManager.data["unlocked_recipes"] = ["skadi_bow"]
+	var open_panel := BattleOverlays.open_recipe_book(battle, {}, [])
+	var open_labels := open_panel.find_children("*", "Label", true, false)
+	var skadi_name_visible := false
+	for node in open_labels:
+		if node is Label and node.text == "Лук Скади":
+			skadi_name_visible = true
+	check(skadi_name_visible, "Recipe book shows unlocked Skadi")
+	open_panel.queue_free()
+	battle.free()
+	SaveManager.data = SaveManager.make_empty_save()
+
 func _test_cards() -> void:
 	var base_damage := float(MatchState.rune_stats["Уруз"]["levels"][1]["damage"])
 	for i in range(10):
@@ -183,11 +236,23 @@ func _test_waves() -> void:
 		check(not queue.is_empty(), "Wave %d has enemies" % wave)
 		for key in queue:
 			check(GameData.enemy_types.has(key), "Wave %d references known enemy %s" % [wave, key])
-		if wave % 10 != 0:
+		if wave > GameData.MAX_WAVES and wave % 10 != 0:
 			for key in GameData.boss_types:
-				check(key not in queue, "Bosses appear only every tenth wave")
+				check(key not in queue, "Endless bosses appear only every tenth wave")
+		if GameData.WAVE_CONFIG.has(wave):
+			var expected_counts: Dictionary = {}
+			var config = GameData.WAVE_CONFIG[wave]
+			if config is Dictionary:
+				expected_counts = config
+			else:
+				for pair in config:
+					expected_counts[str(pair[0])] = int(expected_counts.get(str(pair[0]), 0)) + int(pair[1])
+			var actual_counts: Dictionary = {}
+			for key in queue:
+				actual_counts[key] = int(actual_counts.get(key, 0)) + 1
+			check(actual_counts == expected_counts, "Campaign wave %d preserves configured enemy counts" % wave)
 	var first := WaveBuilder.build_wave_queue(1)
-	check(first.size() == 6 and first.count("small_rat") == 6, "First wave matches main")
+	check(first.size() == 4 and first.count("small_rat") == 3 and first.count("big_rat") == 1, "First wave contains three small rats and one big rat")
 	check("skeleton" in WaveBuilder.build_wave_queue(3), "Skeleton participates in campaign")
 	var custom := WaveBuilder.build_wave_queue(12, ["wolf", "troll"])
 	check(custom == ["wolf", "troll"], "Custom/Versus horde replaces regular wave")
