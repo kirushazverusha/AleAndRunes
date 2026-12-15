@@ -27,7 +27,7 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 				for pair in wave_data:
 					for i in range(int(pair[1])):
 						queue.append(str(pair[0]))
-				return _enforce_companion_rules(queue)
+				return _apply_campaign_regular_budget(_enforce_companion_rules(queue), wave_num)
 
 			if typeof(wave_data) == TYPE_DICTIONARY:
 				var regular: Array[String] = []
@@ -42,7 +42,7 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 				regular.shuffle()
 				queue.append_array(regular)
 				queue.append_array(bosses)
-				return _enforce_companion_rules(queue)
+				return _apply_campaign_regular_budget(_enforce_companion_rules(queue), wave_num)
 
 	if GameData.EARLY_WAVE_WEIGHT_BUDGETS.has(wave_num):
 		return _enforce_companion_rules(_build_weighted_early_wave(wave_num, allowed_monsters))
@@ -72,7 +72,7 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 			var count: int = int(stage["base_count"]) + (wave_num - int(stage["min"])) * int(stage["count_per_wave"])
 			for i in range(count):
 				queue.append(_weighted_pick(pool_keys, pool_weights))
-			return _enforce_companion_rules(queue)
+			return _apply_campaign_regular_budget(_enforce_companion_rules(queue), wave_num)
 
 	# Бесконечный режим (волны 41+)
 	var total_count: int = int(GameData.ENDLESS_WAVE_SETTINGS["base_count"]) + wave_num
@@ -87,7 +87,7 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 	return _enforce_companion_rules(queue)
 
 static func _build_weighted_early_wave(wave_num: int, allowed_monsters: Array) -> Array[String]:
-	var budget: int = int(GameData.EARLY_WAVE_WEIGHT_BUDGETS.get(wave_num, 40))
+	var budget: int = int(GameData.CAMPAIGN_WAVE_BUDGETS.get(wave_num, GameData.EARLY_WAVE_WEIGHT_BUDGETS.get(wave_num, 40)))
 	var pool: Dictionary = {}
 
 	for mkey: String in GameData.enemy_types.keys():
@@ -131,6 +131,45 @@ static func _build_weighted_early_wave(wave_num: int, allowed_monsters: Array) -
 
 	queue.shuffle()
 	return queue
+
+static func _apply_campaign_regular_budget(queue: Array[String], wave_num: int) -> Array[String]:
+	if not GameData.CAMPAIGN_WAVE_BUDGETS.has(wave_num):
+		return queue
+	var target := int(GameData.CAMPAIGN_WAVE_BUDGETS[wave_num])
+	var regular: Array[String] = []
+	var bosses: Array[String] = []
+	for key: String in queue:
+		if key in GameData.boss_types:
+			bosses.append(key)
+		else:
+			regular.append(key)
+	if regular.is_empty() or target <= 0:
+		return queue
+	regular.shuffle()
+	var tuned: Array[String] = []
+	var max_attempts := maxi(regular.size() * 12, 120)
+	for i in range(max_attempts):
+		var candidate := tuned.duplicate()
+		candidate.append(regular[i % regular.size()])
+		var enforced := _enforce_companion_rules(candidate)
+		if _queue_cost(enforced) <= target:
+			tuned = enforced
+		else:
+			# После превышения лимита последующие элементы не помогут,
+			# так как стоимость только растёт.
+			break
+	if tuned.is_empty():
+		# Не допускаем пустую волну при слишком маленьком экспериментальном бюджете.
+		tuned.append(regular[0])
+	var result: Array[String] = tuned
+	result.append_array(bosses)
+	return _enforce_companion_rules(result)
+
+static func _queue_cost(queue: Array[String]) -> int:
+	var total := 0
+	for key: String in queue:
+		total += int(GameData.VERSUS_MONSTER_COSTS.get(key, 25))
+	return total
 
 static func _enforce_companion_rules(queue: Array[String]) -> Array[String]:
 	var result: Array[String] = queue.duplicate()

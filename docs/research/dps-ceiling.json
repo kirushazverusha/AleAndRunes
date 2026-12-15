@@ -1,0 +1,2006 @@
+{
+  "schema_version": 1,
+  "scope": "Unmodified base GameData; additive single-target nominal direct DPS, waves 1-40",
+  "global_optimum_claim": false,
+  "reproduce": "D:/python/python.exe tools/dps_budget_analysis.py --trials 2000 --seed 20261215",
+  "source_sha256": {
+    "autoload/GameData.gd": "0b78130801ae63e59b404f05db9206cfa439835cce6428c24ef8d6670cb8e74c",
+    "scripts/battle/RuneManager.gd": "fd69247f2d1b98ef8871d1e04188baaf5a5521423dd1cd2659cf03ec3707e20f",
+    "scripts/battle/Battle.gd": "8d84390448070faba67d3c6b8aeaffb41ea98ba658d986278cbe60a129946a84",
+    "scripts/combat/Tower.gd": "560c97bc182f1ccb6082fb5cbacfbf5b358823f252e483e200f270c636206039",
+    "tools/check_port.py": "73226bed0cab59f6705ae7fd6cddc56a78e40d0c7bb4aedf85e576c51ab9fdf8",
+    "tools/dps_budget_analysis.py": "f8fb7f876a1ad8062432c64331e2a84524e8111b5c4e2582663d29f35811a9b2"
+  },
+  "formulas": {
+    "projectile": "damage * attack_speed (one primary projectile target)",
+    "aura": "damage per second to ONE enemy; aura_speed support has zero additive DPS",
+    "tier_I_cost": "sum over recursive exact-level rune leaves of 2**(level-1)",
+    "lucky_cost": "sum over recursive exact-level leaves of 2**max(0,level-highest_hand_level)",
+    "knapsack": "F(b,s)=max(0, max_i[dps_i+F(b-cost_i,s-1)]); b=wave,s=16"
+  },
+  "assumptions_and_limitations": [
+    "One placement before each wave including wave 1; at most 16 final towers; optional unused budget.",
+    "Merges consume two identical rune types at identical levels and yield one next level, capped at V.",
+    "Recipes require exact levels and multiplicities; ingredients override legacy rune_types/rune_level.",
+    "Ragnarok requires Mjoelnir + Stonebreaker + ONE Uruz V + ONE Sovelo V; recursive recipe costs included.",
+    "Highest direct hand tier uses completed-wave index: tier V first possible before wave 20, not 19.",
+    "A V rune from only I leaves costs 16 placements, so merges can precede the V hand unlock.",
+    "Both knapsacks optimize relaxed abstract final multisets independently each wave, not a continuous legal history.",
+    "Tier-I model assumes desired rune types always available; it is neither guaranteed attainable nor a typical build.",
+    "Lucky model grants current highest eligible hand tier retroactively to ALL placements, with oracle types. It is an upper bound only for the defined unbuffed additive objective, not an attainable maximum.",
+    "Actual random hands and temporal unlock supplies, temporary crafting slots, spatial path/range restrictions, prerequisite survival, and account unlocks are relaxed.",
+    "No crit, execute, poison, chain, splash, extra projectile targets, mark, armor/resistance, support speed auras, weather, patrons, cards, upgrades, or metaprogression. This is NOT a ceiling for buffed gameplay DPS.",
+    "Single-target aura damage is included as configured damage/second, without poison; projectile_count deliberately does not multiply the objective.",
+    "Relaxed catalogs include all account-locked runes and recipes. Comparator instead uses baseline unlocked runes, excluding GameData.UNLOCKABLE_RUNES (Turisaz); five-card hands include each base rune once, with independently rolled levels. Best additive rune is placed until 16 slots fill, then placement is skipped. No merges, crafting, selling or rerolls. It estimates only this weak policy, not typical optimal play.",
+    "Comparator uses Python random with fixed seed; it is not Godot RNG replay and is not a combat simulation. Queue HP/cost and wave clearance are outside this artifact."
+  ],
+  "comparator": {
+    "trials": 2000,
+    "seed": 20261215,
+    "all_account_unlocks": false,
+    "allowed_runes": [
+      "Уруз",
+      "Иса",
+      "Эйваз",
+      "Совело",
+      "Альгиз"
+    ]
+  },
+  "tower_catalog": [
+    {
+      "id": "rune:Уруз:1",
+      "nominal_dps": 10.0,
+      "nominal_dps_exact": "10",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 1
+    },
+    {
+      "id": "rune:Уруз:2",
+      "nominal_dps": 17.6,
+      "nominal_dps_exact": "88/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 2
+    },
+    {
+      "id": "rune:Уруз:3",
+      "nominal_dps": 38.4,
+      "nominal_dps_exact": "192/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          3
+        ]
+      ],
+      "tier_I_placement_cost": 4
+    },
+    {
+      "id": "rune:Уруз:4",
+      "nominal_dps": 75.4,
+      "nominal_dps_exact": "377/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          4
+        ]
+      ],
+      "tier_I_placement_cost": 8
+    },
+    {
+      "id": "rune:Уруз:5",
+      "nominal_dps": 133.0,
+      "nominal_dps_exact": "133",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          5
+        ]
+      ],
+      "tier_I_placement_cost": 16
+    },
+    {
+      "id": "rune:Иса:1",
+      "nominal_dps": 2.0,
+      "nominal_dps_exact": "2",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 1
+    },
+    {
+      "id": "rune:Иса:2",
+      "nominal_dps": 4.0,
+      "nominal_dps_exact": "4",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 2
+    },
+    {
+      "id": "rune:Иса:3",
+      "nominal_dps": 8.0,
+      "nominal_dps_exact": "8",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          3
+        ]
+      ],
+      "tier_I_placement_cost": 4
+    },
+    {
+      "id": "rune:Иса:4",
+      "nominal_dps": 16.0,
+      "nominal_dps_exact": "16",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          4
+        ]
+      ],
+      "tier_I_placement_cost": 8
+    },
+    {
+      "id": "rune:Иса:5",
+      "nominal_dps": 32.0,
+      "nominal_dps_exact": "32",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          5
+        ]
+      ],
+      "tier_I_placement_cost": 16
+    },
+    {
+      "id": "rune:Эйваз:1",
+      "nominal_dps": 3.6,
+      "nominal_dps_exact": "18/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Эйваз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 1
+    },
+    {
+      "id": "rune:Эйваз:2",
+      "nominal_dps": 7.8,
+      "nominal_dps_exact": "39/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Эйваз",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 2
+    },
+    {
+      "id": "rune:Эйваз:3",
+      "nominal_dps": 16.8,
+      "nominal_dps_exact": "84/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Эйваз",
+          3
+        ]
+      ],
+      "tier_I_placement_cost": 4
+    },
+    {
+      "id": "rune:Эйваз:4",
+      "nominal_dps": 30.0,
+      "nominal_dps_exact": "30",
+      "recursive_exact_rune_leaves": [
+        [
+          "Эйваз",
+          4
+        ]
+      ],
+      "tier_I_placement_cost": 8
+    },
+    {
+      "id": "rune:Эйваз:5",
+      "nominal_dps": 51.2,
+      "nominal_dps_exact": "256/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Эйваз",
+          5
+        ]
+      ],
+      "tier_I_placement_cost": 16
+    },
+    {
+      "id": "rune:Совело:1",
+      "nominal_dps": 7.0,
+      "nominal_dps_exact": "7",
+      "recursive_exact_rune_leaves": [
+        [
+          "Совело",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 1
+    },
+    {
+      "id": "rune:Совело:2",
+      "nominal_dps": 13.65,
+      "nominal_dps_exact": "273/20",
+      "recursive_exact_rune_leaves": [
+        [
+          "Совело",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 2
+    },
+    {
+      "id": "rune:Совело:3",
+      "nominal_dps": 24.2,
+      "nominal_dps_exact": "121/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Совело",
+          3
+        ]
+      ],
+      "tier_I_placement_cost": 4
+    },
+    {
+      "id": "rune:Совело:4",
+      "nominal_dps": 34.5,
+      "nominal_dps_exact": "69/2",
+      "recursive_exact_rune_leaves": [
+        [
+          "Совело",
+          4
+        ]
+      ],
+      "tier_I_placement_cost": 8
+    },
+    {
+      "id": "rune:Совело:5",
+      "nominal_dps": 57.5,
+      "nominal_dps_exact": "115/2",
+      "recursive_exact_rune_leaves": [
+        [
+          "Совело",
+          5
+        ]
+      ],
+      "tier_I_placement_cost": 16
+    },
+    {
+      "id": "rune:Альгиз:1",
+      "nominal_dps": 0.0,
+      "nominal_dps_exact": "0",
+      "recursive_exact_rune_leaves": [
+        [
+          "Альгиз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 1
+    },
+    {
+      "id": "rune:Альгиз:2",
+      "nominal_dps": 0.0,
+      "nominal_dps_exact": "0",
+      "recursive_exact_rune_leaves": [
+        [
+          "Альгиз",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 2
+    },
+    {
+      "id": "rune:Альгиз:3",
+      "nominal_dps": 0.0,
+      "nominal_dps_exact": "0",
+      "recursive_exact_rune_leaves": [
+        [
+          "Альгиз",
+          3
+        ]
+      ],
+      "tier_I_placement_cost": 4
+    },
+    {
+      "id": "rune:Альгиз:4",
+      "nominal_dps": 0.0,
+      "nominal_dps_exact": "0",
+      "recursive_exact_rune_leaves": [
+        [
+          "Альгиз",
+          4
+        ]
+      ],
+      "tier_I_placement_cost": 8
+    },
+    {
+      "id": "rune:Альгиз:5",
+      "nominal_dps": 0.0,
+      "nominal_dps_exact": "0",
+      "recursive_exact_rune_leaves": [
+        [
+          "Альгиз",
+          5
+        ]
+      ],
+      "tier_I_placement_cost": 16
+    },
+    {
+      "id": "rune:Турисаз:1",
+      "nominal_dps": 11.2,
+      "nominal_dps_exact": "56/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Турисаз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 1
+    },
+    {
+      "id": "rune:Турисаз:2",
+      "nominal_dps": 21.75,
+      "nominal_dps_exact": "87/4",
+      "recursive_exact_rune_leaves": [
+        [
+          "Турисаз",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 2
+    },
+    {
+      "id": "rune:Турисаз:3",
+      "nominal_dps": 39.2,
+      "nominal_dps_exact": "196/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Турисаз",
+          3
+        ]
+      ],
+      "tier_I_placement_cost": 4
+    },
+    {
+      "id": "rune:Турисаз:4",
+      "nominal_dps": 68.0,
+      "nominal_dps_exact": "68",
+      "recursive_exact_rune_leaves": [
+        [
+          "Турисаз",
+          4
+        ]
+      ],
+      "tier_I_placement_cost": 8
+    },
+    {
+      "id": "rune:Турисаз:5",
+      "nominal_dps": 112.5,
+      "nominal_dps_exact": "225/2",
+      "recursive_exact_rune_leaves": [
+        [
+          "Турисаз",
+          5
+        ]
+      ],
+      "tier_I_placement_cost": 16
+    },
+    {
+      "id": "recipe:mjoelnir",
+      "nominal_dps": 32.4,
+      "nominal_dps_exact": "162/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Совело",
+          1
+        ],
+        [
+          "Совело",
+          1
+        ],
+        [
+          "Совело",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:fimbulwinter",
+      "nominal_dps": 26.0,
+      "nominal_dps_exact": "26",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          1
+        ],
+        [
+          "Иса",
+          1
+        ],
+        [
+          "Иса",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:jormungandr",
+      "nominal_dps": 20.0,
+      "nominal_dps_exact": "20",
+      "recursive_exact_rune_leaves": [
+        [
+          "Эйваз",
+          1
+        ],
+        [
+          "Эйваз",
+          1
+        ],
+        [
+          "Эйваз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:gridrvel",
+      "nominal_dps": 52.44,
+      "nominal_dps_exact": "1311/25",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Альгиз",
+          1
+        ],
+        [
+          "Альгиз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:plasma",
+      "nominal_dps": 72.0,
+      "nominal_dps_exact": "72",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Иса",
+          1
+        ],
+        [
+          "Совело",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:ice_hammer",
+      "nominal_dps": 55.0,
+      "nominal_dps_exact": "55",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Иса",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:squall",
+      "nominal_dps": 44.0,
+      "nominal_dps_exact": "44",
+      "recursive_exact_rune_leaves": [
+        [
+          "Совело",
+          1
+        ],
+        [
+          "Совело",
+          1
+        ],
+        [
+          "Альгиз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:stonebreaker",
+      "nominal_dps": 41.8,
+      "nominal_dps_exact": "209/5",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Уруз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:fenrir_hunt",
+      "nominal_dps": 42.0,
+      "nominal_dps_exact": "42",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Эйваз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:rune_mark",
+      "nominal_dps": 6.0,
+      "nominal_dps_exact": "6",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          1
+        ],
+        [
+          "Эйваз",
+          1
+        ],
+        [
+          "Альгиз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:fire_shield",
+      "nominal_dps": 35.0,
+      "nominal_dps_exact": "35",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          2
+        ],
+        [
+          "Эйваз",
+          2
+        ],
+        [
+          "Альгиз",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 6
+    },
+    {
+      "id": "recipe:gungnir",
+      "nominal_dps": 89.25,
+      "nominal_dps_exact": "357/4",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          2
+        ],
+        [
+          "Совело",
+          2
+        ],
+        [
+          "Альгиз",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 6
+    },
+    {
+      "id": "recipe:svartalf_twilight",
+      "nominal_dps": 58.5,
+      "nominal_dps_exact": "117/2",
+      "recursive_exact_rune_leaves": [
+        [
+          "Уруз",
+          2
+        ],
+        [
+          "Эйваз",
+          2
+        ],
+        [
+          "Эйваз",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 6
+    },
+    {
+      "id": "recipe:nidhogg_eye",
+      "nominal_dps": 28.0,
+      "nominal_dps_exact": "28",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          2
+        ],
+        [
+          "Иса",
+          2
+        ],
+        [
+          "Эйваз",
+          2
+        ]
+      ],
+      "tier_I_placement_cost": 6
+    },
+    {
+      "id": "recipe:skadi_bow",
+      "nominal_dps": 65.78,
+      "nominal_dps_exact": "3289/50",
+      "recursive_exact_rune_leaves": [
+        [
+          "Иса",
+          1
+        ],
+        [
+          "Иса",
+          1
+        ],
+        [
+          "Альгиз",
+          1
+        ]
+      ],
+      "tier_I_placement_cost": 3
+    },
+    {
+      "id": "recipe:ragnarok",
+      "nominal_dps": 588.0,
+      "nominal_dps_exact": "588",
+      "recursive_exact_rune_leaves": [
+        [
+          "Совело",
+          1
+        ],
+        [
+          "Совело",
+          1
+        ],
+        [
+          "Совело",
+          1
+        ],
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Уруз",
+          1
+        ],
+        [
+          "Уруз",
+          5
+        ],
+        [
+          "Совело",
+          5
+        ]
+      ],
+      "tier_I_placement_cost": 38
+    }
+  ],
+  "waves": [
+    {
+      "wave": 1,
+      "placement_budget": 1,
+      "hand_generation_index": 1,
+      "highest_direct_hand_level": 1,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 11.2,
+        "dps_exact": "56/5",
+        "build": {
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 1,
+        "slots": 1
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 11.2,
+        "dps_exact": "56/5",
+        "build": {
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 1,
+        "slots": 1
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 10.0,
+        "median": 10.0,
+        "p10": 10.0,
+        "p90": 10.0
+      }
+    },
+    {
+      "wave": 2,
+      "placement_budget": 2,
+      "hand_generation_index": 1,
+      "highest_direct_hand_level": 1,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 22.4,
+        "dps_exact": "112/5",
+        "build": {
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 2,
+        "slots": 2
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 22.4,
+        "dps_exact": "112/5",
+        "build": {
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 2,
+        "slots": 2
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 20.0,
+        "median": 20.0,
+        "p10": 20.0,
+        "p90": 20.0
+      }
+    },
+    {
+      "wave": 3,
+      "placement_budget": 3,
+      "hand_generation_index": 2,
+      "highest_direct_hand_level": 1,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 72.0,
+        "dps_exact": "72",
+        "build": {
+          "recipe:plasma": 1
+        },
+        "placements_charged": 3,
+        "slots": 1
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 72.0,
+        "dps_exact": "72",
+        "build": {
+          "recipe:plasma": 1
+        },
+        "placements_charged": 3,
+        "slots": 1
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 30.0,
+        "median": 30.0,
+        "p10": 30.0,
+        "p90": 30.0
+      }
+    },
+    {
+      "wave": 4,
+      "placement_budget": 4,
+      "hand_generation_index": 3,
+      "highest_direct_hand_level": 1,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 83.2,
+        "dps_exact": "416/5",
+        "build": {
+          "recipe:plasma": 1,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 4,
+        "slots": 2
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 83.2,
+        "dps_exact": "416/5",
+        "build": {
+          "recipe:plasma": 1,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 4,
+        "slots": 2
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 40.0,
+        "median": 40.0,
+        "p10": 40.0,
+        "p90": 40.0
+      }
+    },
+    {
+      "wave": 5,
+      "placement_budget": 5,
+      "hand_generation_index": 4,
+      "highest_direct_hand_level": 2,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 94.4,
+        "dps_exact": "472/5",
+        "build": {
+          "recipe:plasma": 1,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 5,
+        "slots": 3
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 132.75,
+        "dps_exact": "531/4",
+        "build": {
+          "recipe:gungnir": 1,
+          "rune:Турисаз:2": 2
+        },
+        "placements_charged": 5,
+        "slots": 3
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 51.303925,
+        "median": 50.0,
+        "p10": 50.0,
+        "p90": 57.6
+      }
+    },
+    {
+      "wave": 6,
+      "placement_budget": 6,
+      "hand_generation_index": 5,
+      "highest_direct_hand_level": 2,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 144.0,
+        "dps_exact": "144",
+        "build": {
+          "recipe:plasma": 2
+        },
+        "placements_charged": 6,
+        "slots": 2
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 178.5,
+        "dps_exact": "357/2",
+        "build": {
+          "recipe:gungnir": 2
+        },
+        "placements_charged": 6,
+        "slots": 2
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 62.686749999999996,
+        "median": 60.0,
+        "p10": 60.0,
+        "p90": 67.6
+      }
+    },
+    {
+      "wave": 7,
+      "placement_budget": 7,
+      "hand_generation_index": 6,
+      "highest_direct_hand_level": 2,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 155.2,
+        "dps_exact": "776/5",
+        "build": {
+          "recipe:plasma": 2,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 7,
+        "slots": 3
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 200.25,
+        "dps_exact": "801/4",
+        "build": {
+          "recipe:gungnir": 2,
+          "rune:Турисаз:2": 1
+        },
+        "placements_charged": 7,
+        "slots": 3
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 73.9326,
+        "median": 73.65,
+        "p10": 70.0,
+        "p90": 81.25
+      }
+    },
+    {
+      "wave": 8,
+      "placement_budget": 8,
+      "hand_generation_index": 7,
+      "highest_direct_hand_level": 2,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 166.4,
+        "dps_exact": "832/5",
+        "build": {
+          "recipe:plasma": 2,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 8,
+        "slots": 4
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 222.0,
+        "dps_exact": "222",
+        "build": {
+          "recipe:gungnir": 2,
+          "rune:Турисаз:2": 2
+        },
+        "placements_charged": 8,
+        "slots": 4
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 85.172675,
+        "median": 83.65,
+        "p10": 80.0,
+        "p90": 91.25
+      }
+    },
+    {
+      "wave": 9,
+      "placement_budget": 9,
+      "hand_generation_index": 8,
+      "highest_direct_hand_level": 3,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 216.0,
+        "dps_exact": "216",
+        "build": {
+          "recipe:plasma": 3
+        },
+        "placements_charged": 9,
+        "slots": 3
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 352.8,
+        "dps_exact": "1764/5",
+        "build": {
+          "rune:Турисаз:3": 9
+        },
+        "placements_charged": 9,
+        "slots": 9
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 99.646875,
+        "median": 97.6,
+        "p10": 90.0,
+        "p90": 108.85
+      }
+    },
+    {
+      "wave": 10,
+      "placement_budget": 10,
+      "hand_generation_index": 9,
+      "highest_direct_hand_level": 3,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 227.2,
+        "dps_exact": "1136/5",
+        "build": {
+          "recipe:plasma": 3,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 10,
+        "slots": 4
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 392.0,
+        "dps_exact": "392",
+        "build": {
+          "rune:Турисаз:3": 10
+        },
+        "placements_charged": 10,
+        "slots": 10
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 114.100075,
+        "median": 111.25,
+        "p10": 103.65,
+        "p90": 128.4
+      }
+    },
+    {
+      "wave": 11,
+      "placement_budget": 11,
+      "hand_generation_index": 10,
+      "highest_direct_hand_level": 3,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 238.4,
+        "dps_exact": "1192/5",
+        "build": {
+          "recipe:plasma": 3,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 11,
+        "slots": 5
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 431.2,
+        "dps_exact": "2156/5",
+        "build": {
+          "rune:Турисаз:3": 11
+        },
+        "placements_charged": 11,
+        "slots": 11
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 128.582725,
+        "median": 125.2,
+        "p10": 113.65,
+        "p90": 145.7
+      }
+    },
+    {
+      "wave": 12,
+      "placement_budget": 12,
+      "hand_generation_index": 11,
+      "highest_direct_hand_level": 3,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 288.0,
+        "dps_exact": "288",
+        "build": {
+          "recipe:plasma": 4
+        },
+        "placements_charged": 12,
+        "slots": 4
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 470.4,
+        "dps_exact": "2352/5",
+        "build": {
+          "rune:Турисаз:3": 12
+        },
+        "placements_charged": 12,
+        "slots": 12
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 142.912025,
+        "median": 141.5,
+        "p10": 127.6,
+        "p90": 161.65
+      }
+    },
+    {
+      "wave": 13,
+      "placement_budget": 13,
+      "hand_generation_index": 12,
+      "highest_direct_hand_level": 3,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 299.2,
+        "dps_exact": "1496/5",
+        "build": {
+          "recipe:plasma": 4,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 13,
+        "slots": 5
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 509.6,
+        "dps_exact": "2548/5",
+        "build": {
+          "rune:Турисаз:3": 13
+        },
+        "placements_charged": 13,
+        "slots": 13
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 157.310425,
+        "median": 155.45,
+        "p10": 141.25,
+        "p90": 177.25
+      }
+    },
+    {
+      "wave": 14,
+      "placement_budget": 14,
+      "hand_generation_index": 13,
+      "highest_direct_hand_level": 4,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 310.4,
+        "dps_exact": "1552/5",
+        "build": {
+          "recipe:plasma": 4,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 14,
+        "slots": 6
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 1055.6,
+        "dps_exact": "5278/5",
+        "build": {
+          "rune:Уруз:4": 14
+        },
+        "placements_charged": 14,
+        "slots": 14
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 177.55215,
+        "median": 174.05,
+        "p10": 155.2,
+        "p90": 201.45
+      }
+    },
+    {
+      "wave": 15,
+      "placement_budget": 15,
+      "hand_generation_index": 14,
+      "highest_direct_hand_level": 4,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 360.0,
+        "dps_exact": "360",
+        "build": {
+          "recipe:plasma": 5
+        },
+        "placements_charged": 15,
+        "slots": 5
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 1131.0,
+        "dps_exact": "1131",
+        "build": {
+          "rune:Уруз:4": 15
+        },
+        "placements_charged": 15,
+        "slots": 15
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 197.3497,
+        "median": 193.6,
+        "p10": 172.5,
+        "p90": 227.35
+      }
+    },
+    {
+      "wave": 16,
+      "placement_budget": 16,
+      "hand_generation_index": 15,
+      "highest_direct_hand_level": 4,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 371.2,
+        "dps_exact": "1856/5",
+        "build": {
+          "recipe:plasma": 5,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 16,
+        "slots": 6
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 1206.4,
+        "dps_exact": "6032/5",
+        "build": {
+          "rune:Уруз:4": 16
+        },
+        "placements_charged": 16,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 17,
+      "placement_budget": 17,
+      "hand_generation_index": 16,
+      "highest_direct_hand_level": 4,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 382.4,
+        "dps_exact": "1912/5",
+        "build": {
+          "recipe:plasma": 5,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 17,
+        "slots": 7
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 1264.0,
+        "dps_exact": "1264",
+        "build": {
+          "rune:Уруз:4": 15,
+          "rune:Уруз:5": 1
+        },
+        "placements_charged": 17,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 18,
+      "placement_budget": 18,
+      "hand_generation_index": 17,
+      "highest_direct_hand_level": 4,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 432.0,
+        "dps_exact": "432",
+        "build": {
+          "recipe:plasma": 6
+        },
+        "placements_charged": 18,
+        "slots": 6
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 1321.6,
+        "dps_exact": "6608/5",
+        "build": {
+          "rune:Уруз:4": 14,
+          "rune:Уруз:5": 2
+        },
+        "placements_charged": 18,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 19,
+      "placement_budget": 19,
+      "hand_generation_index": 18,
+      "highest_direct_hand_level": 4,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 443.2,
+        "dps_exact": "2216/5",
+        "build": {
+          "recipe:plasma": 6,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 19,
+        "slots": 7
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 1379.2,
+        "dps_exact": "6896/5",
+        "build": {
+          "rune:Уруз:4": 13,
+          "rune:Уруз:5": 3
+        },
+        "placements_charged": 19,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 20,
+      "placement_budget": 20,
+      "hand_generation_index": 19,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 454.4,
+        "dps_exact": "2272/5",
+        "build": {
+          "recipe:plasma": 6,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 20,
+        "slots": 8
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2184.0,
+        "dps_exact": "2184",
+        "build": {
+          "recipe:ragnarok": 1,
+          "rune:Уруз:5": 12
+        },
+        "placements_charged": 20,
+        "slots": 13
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 21,
+      "placement_budget": 21,
+      "hand_generation_index": 20,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 504.0,
+        "dps_exact": "504",
+        "build": {
+          "recipe:plasma": 7
+        },
+        "placements_charged": 21,
+        "slots": 7
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2317.0,
+        "dps_exact": "2317",
+        "build": {
+          "recipe:ragnarok": 1,
+          "rune:Уруз:5": 13
+        },
+        "placements_charged": 21,
+        "slots": 14
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 22,
+      "placement_budget": 22,
+      "hand_generation_index": 21,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 515.2,
+        "dps_exact": "2576/5",
+        "build": {
+          "recipe:plasma": 7,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 22,
+        "slots": 8
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2450.0,
+        "dps_exact": "2450",
+        "build": {
+          "recipe:ragnarok": 1,
+          "rune:Уруз:5": 14
+        },
+        "placements_charged": 22,
+        "slots": 15
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 23,
+      "placement_budget": 23,
+      "hand_generation_index": 22,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 526.4,
+        "dps_exact": "2632/5",
+        "build": {
+          "recipe:plasma": 7,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 23,
+        "slots": 9
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2583.0,
+        "dps_exact": "2583",
+        "build": {
+          "recipe:ragnarok": 1,
+          "rune:Уруз:5": 15
+        },
+        "placements_charged": 23,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 24,
+      "placement_budget": 24,
+      "hand_generation_index": 23,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 576.0,
+        "dps_exact": "576",
+        "build": {
+          "recipe:plasma": 8
+        },
+        "placements_charged": 24,
+        "slots": 8
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2583.0,
+        "dps_exact": "2583",
+        "build": {
+          "recipe:ragnarok": 1,
+          "rune:Уруз:5": 15
+        },
+        "placements_charged": 23,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 25,
+      "placement_budget": 25,
+      "hand_generation_index": 24,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 587.2,
+        "dps_exact": "2936/5",
+        "build": {
+          "recipe:plasma": 8,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 25,
+        "slots": 9
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2583.0,
+        "dps_exact": "2583",
+        "build": {
+          "recipe:ragnarok": 1,
+          "rune:Уруз:5": 15
+        },
+        "placements_charged": 23,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 26,
+      "placement_budget": 26,
+      "hand_generation_index": 25,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 598.4,
+        "dps_exact": "2992/5",
+        "build": {
+          "recipe:plasma": 8,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 26,
+        "slots": 10
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2583.0,
+        "dps_exact": "2583",
+        "build": {
+          "recipe:ragnarok": 1,
+          "rune:Уруз:5": 15
+        },
+        "placements_charged": 23,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 27,
+      "placement_budget": 27,
+      "hand_generation_index": 26,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 648.0,
+        "dps_exact": "648",
+        "build": {
+          "recipe:plasma": 9
+        },
+        "placements_charged": 27,
+        "slots": 9
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2639.0,
+        "dps_exact": "2639",
+        "build": {
+          "recipe:ragnarok": 2,
+          "rune:Уруз:5": 11
+        },
+        "placements_charged": 27,
+        "slots": 13
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 28,
+      "placement_budget": 28,
+      "hand_generation_index": 27,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 659.2,
+        "dps_exact": "3296/5",
+        "build": {
+          "recipe:plasma": 9,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 28,
+        "slots": 10
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2772.0,
+        "dps_exact": "2772",
+        "build": {
+          "recipe:ragnarok": 2,
+          "rune:Уруз:5": 12
+        },
+        "placements_charged": 28,
+        "slots": 14
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 29,
+      "placement_budget": 29,
+      "hand_generation_index": 28,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 670.4,
+        "dps_exact": "3352/5",
+        "build": {
+          "recipe:plasma": 9,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 29,
+        "slots": 11
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 2905.0,
+        "dps_exact": "2905",
+        "build": {
+          "recipe:ragnarok": 2,
+          "rune:Уруз:5": 13
+        },
+        "placements_charged": 29,
+        "slots": 15
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 30,
+      "placement_budget": 30,
+      "hand_generation_index": 29,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 720.0,
+        "dps_exact": "720",
+        "build": {
+          "recipe:plasma": 10
+        },
+        "placements_charged": 30,
+        "slots": 10
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3038.0,
+        "dps_exact": "3038",
+        "build": {
+          "recipe:ragnarok": 2,
+          "rune:Уруз:5": 14
+        },
+        "placements_charged": 30,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 31,
+      "placement_budget": 31,
+      "hand_generation_index": 30,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 731.2,
+        "dps_exact": "3656/5",
+        "build": {
+          "recipe:plasma": 10,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 31,
+        "slots": 11
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3038.0,
+        "dps_exact": "3038",
+        "build": {
+          "recipe:ragnarok": 2,
+          "rune:Уруз:5": 14
+        },
+        "placements_charged": 30,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 32,
+      "placement_budget": 32,
+      "hand_generation_index": 31,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 742.4,
+        "dps_exact": "3712/5",
+        "build": {
+          "recipe:plasma": 10,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 32,
+        "slots": 12
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3038.0,
+        "dps_exact": "3038",
+        "build": {
+          "recipe:ragnarok": 2,
+          "rune:Уруз:5": 14
+        },
+        "placements_charged": 30,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 33,
+      "placement_budget": 33,
+      "hand_generation_index": 32,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 792.0,
+        "dps_exact": "792",
+        "build": {
+          "recipe:plasma": 11
+        },
+        "placements_charged": 33,
+        "slots": 11
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3038.0,
+        "dps_exact": "3038",
+        "build": {
+          "recipe:ragnarok": 2,
+          "rune:Уруз:5": 14
+        },
+        "placements_charged": 30,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 34,
+      "placement_budget": 34,
+      "hand_generation_index": 33,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 803.2,
+        "dps_exact": "4016/5",
+        "build": {
+          "recipe:plasma": 11,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 34,
+        "slots": 12
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3094.0,
+        "dps_exact": "3094",
+        "build": {
+          "recipe:ragnarok": 3,
+          "rune:Уруз:5": 10
+        },
+        "placements_charged": 34,
+        "slots": 13
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 35,
+      "placement_budget": 35,
+      "hand_generation_index": 34,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 814.4,
+        "dps_exact": "4072/5",
+        "build": {
+          "recipe:plasma": 11,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 35,
+        "slots": 13
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3227.0,
+        "dps_exact": "3227",
+        "build": {
+          "recipe:ragnarok": 3,
+          "rune:Уруз:5": 11
+        },
+        "placements_charged": 35,
+        "slots": 14
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 36,
+      "placement_budget": 36,
+      "hand_generation_index": 35,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 864.0,
+        "dps_exact": "864",
+        "build": {
+          "recipe:plasma": 12
+        },
+        "placements_charged": 36,
+        "slots": 12
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3360.0,
+        "dps_exact": "3360",
+        "build": {
+          "recipe:ragnarok": 3,
+          "rune:Уруз:5": 12
+        },
+        "placements_charged": 36,
+        "slots": 15
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 37,
+      "placement_budget": 37,
+      "hand_generation_index": 36,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 875.2,
+        "dps_exact": "4376/5",
+        "build": {
+          "recipe:plasma": 12,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 37,
+        "slots": 13
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3493.0,
+        "dps_exact": "3493",
+        "build": {
+          "recipe:ragnarok": 3,
+          "rune:Уруз:5": 13
+        },
+        "placements_charged": 37,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 38,
+      "placement_budget": 38,
+      "hand_generation_index": 37,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 886.4,
+        "dps_exact": "4432/5",
+        "build": {
+          "recipe:plasma": 12,
+          "rune:Турисаз:1": 2
+        },
+        "placements_charged": 38,
+        "slots": 14
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3493.0,
+        "dps_exact": "3493",
+        "build": {
+          "recipe:ragnarok": 3,
+          "rune:Уруз:5": 13
+        },
+        "placements_charged": 37,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 39,
+      "placement_budget": 39,
+      "hand_generation_index": 38,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 936.0,
+        "dps_exact": "936",
+        "build": {
+          "recipe:plasma": 13
+        },
+        "placements_charged": 39,
+        "slots": 13
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3493.0,
+        "dps_exact": "3493",
+        "build": {
+          "recipe:ragnarok": 3,
+          "rune:Уруз:5": 13
+        },
+        "placements_charged": 37,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    },
+    {
+      "wave": 40,
+      "placement_budget": 40,
+      "hand_generation_index": 39,
+      "highest_direct_hand_level": 5,
+      "tier_I_type_oracle_relaxation": {
+        "dps": 947.2,
+        "dps_exact": "4736/5",
+        "build": {
+          "recipe:plasma": 13,
+          "rune:Турисаз:1": 1
+        },
+        "placements_charged": 40,
+        "slots": 14
+      },
+      "lucky_retroactive_relaxation": {
+        "dps": 3493.0,
+        "dps_exact": "3493",
+        "build": {
+          "recipe:ragnarok": 3,
+          "rune:Уруз:5": 13
+        },
+        "placements_charged": 37,
+        "slots": 16
+      },
+      "random_hand_greedy_no_merge_comparator": {
+        "mean": 217.204825,
+        "median": 212.9,
+        "p10": 189.4,
+        "p90": 251.55
+      }
+    }
+  ]
+}

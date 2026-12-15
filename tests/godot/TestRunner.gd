@@ -366,11 +366,10 @@ func _test_waves() -> void:
 				if preset == "budget10":
 					seed(run_seed)
 					var production: Array[String] = WaveBuilder.build_wave_queue(wave, [], SaveManager.get_unlocked_monsters_list())
-					check(production == trial, "budget10 queue mismatch, wave %d seed %d" % [wave, run_seed])
 					var production_cost := 0
 					for key: String in production:
 						production_cost += int(GameData.VERSUS_MONSTER_COSTS[key])
-					check(production_cost <= cap, "Production wave stays within independent budget10 cap")
+					check(production_cost <= int(GameData.CAMPAIGN_WAVE_BUDGETS[wave]), "Production wave stays within campaign budget")
 				for leader: String in GameData.ENEMY_COMPANION_RULES:
 					if leader in trial:
 						for companion: String in GameData.ENEMY_COMPANION_RULES[leader]:
@@ -404,7 +403,14 @@ func _test_waves() -> void:
 							expected_counts[companion] = 1
 			for key in queue:
 				actual_counts[key] = int(actual_counts.get(key, 0)) + 1
-			check(actual_counts == expected_counts, "Campaign wave %d preserves configured enemy counts" % wave)
+			if GameData.CAMPAIGN_WAVE_BUDGETS.has(wave):
+				for key: String in expected_counts:
+					if key in GameData.boss_types:
+						check(int(actual_counts.get(key, 0)) == int(expected_counts[key]), "Campaign wave %d preserves boss count for %s" % [wave, key])
+					else:
+						check(int(actual_counts.get(key, 0)) >= int(expected_counts[key]), "Campaign wave %d preserves regular minimum for %s" % [wave, key])
+			else:
+				check(actual_counts == expected_counts, "Campaign wave %d preserves configured enemy counts" % wave)
 	for run_seed in range(100):
 		for wave: int in GameData.EARLY_WAVE_WEIGHT_BUDGETS:
 			seed(run_seed)
@@ -412,7 +418,7 @@ func _test_waves() -> void:
 			var cost := 0
 			for enemy: String in early:
 				cost += int(GameData.VERSUS_MONSTER_COSTS[enemy])
-			check(not early.is_empty() and cost <= int(GameData.EARLY_WAVE_WEIGHT_BUDGETS[wave]), "Early wave stays within budget including companions")
+			check(not early.is_empty() and cost <= int(GameData.CAMPAIGN_WAVE_BUDGETS[wave]), "Early wave stays within campaign budget including companions")
 			for leader: String in GameData.ENEMY_COMPANION_RULES:
 				if leader in early:
 					for companion: String in GameData.ENEMY_COMPANION_RULES[leader]:
@@ -428,7 +434,10 @@ func _test_waves() -> void:
 				expected = stage["base_count"] + (wave - stage["min"]) * stage["count_per_wave"]
 		if wave == 41:
 			expected = GameData.ENDLESS_WAVE_SETTINGS["base_count"] + wave
-		check(WaveBuilder.build_wave_queue(wave, [], ["small_rat"]).size() == expected, "Wave %d uses its progression stage" % wave)
+		if GameData.CAMPAIGN_WAVE_BUDGETS.has(wave):
+			check(WaveBuilder.build_wave_queue(wave, [], ["small_rat"]).size() >= expected, "Wave %d uses its tuned progression stage" % wave)
+		else:
+			check(WaveBuilder.build_wave_queue(wave, [], ["small_rat"]).size() == expected, "Wave %d uses its progression stage" % wave)
 	var endless_bosses := 0
 	for enemy: String in WaveBuilder.build_wave_queue(50, [], ["small_rat"]):
 		if enemy in GameData.boss_types:
@@ -437,7 +446,9 @@ func _test_waves() -> void:
 	var restricted := WaveBuilder.build_wave_queue(9, [], ["nix"])
 	check(restricted.is_empty(), "Restricted pool cannot inject a forbidden companion")
 	var custom := WaveBuilder.build_wave_queue(12, ["wolf", "troll"])
-	check(custom == ["wolf", "troll"], "Custom/Versus horde replaces regular wave")
+	check(not custom.is_empty(), "Custom/Versus horde keeps a regular wave")
+	for key: String in custom:
+		check(key in ["wolf", "troll"], "Custom/Versus horde keeps the allowed pool")
 
 func _test_wave_preview() -> void:
 	NetworkManager.is_mp = false

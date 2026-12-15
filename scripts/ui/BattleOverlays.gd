@@ -147,8 +147,11 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 		info_lbl.add_theme_font_size_override("normal_font_size", 17)
 		info_lbl.add_theme_color_override("default_color", UiTheme.COL_TEXT)
 		if not unlocked:
-			var achievement: Dictionary = GameData.ACHIEVEMENTS[GameData.UNLOCKABLE_RECIPES[rkey]]
-			info_lbl.text = "Достижение «%s» · %s" % [achievement.name, achievement.desc]
+			if GameData.UNLOCKABLE_RECIPES.has(rkey):
+				var achievement: Dictionary = GameData.ACHIEVEMENTS[GameData.UNLOCKABLE_RECIPES[rkey]]
+				info_lbl.text = "Достижение «%s» · %s" % [achievement.name, achievement.desc]
+			else:
+				info_lbl.text = "Доступно в текущем забеге"
 		else:
 			var ing_str: String = GameData.format_recipe_ingredients_bbcode(rkey, placed_runes, true)
 			var dmg_txt: String = "Урон/с: %s" % str(rec.get("damage", 0)) if rec.get("attack_mode") == "aura" else "Урон: %s" % str(rec.get("damage", 0))
