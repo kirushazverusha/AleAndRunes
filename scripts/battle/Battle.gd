@@ -17,13 +17,6 @@ var FIELD_POS := Vector2(148.0, 58.0)
 var CELL := 77
 
 const STATS_H := DamageStatsPanel.STATS_H
-# Atlas order is part of the save/network-facing card presentation.
-const GIFTS := [
-	"damage_boost", "range_boost", "speed_boost", "tavern_heal",
-	"tavern_regen", "max_hp", "brokkr_forge", "odin_eye",
-	"mimir_wisdom", "thor_wrath", "niflheim_breath", "jormungandr_venom",
-	"loki_curse", "valhalla_echo", "berserker_rune", "thunder_hammer",
-]
 
 @onready var field_container: Control = $FieldContainer
 @onready var enemies_layer: Node2D = $FieldContainer/EnemiesLayer
@@ -252,10 +245,17 @@ func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
 	rect.add_child(lbl)
 	field_container.add_child(rect)
 
+func _world_to_cell(local_pos: Vector2) -> Vector2i:
+	if _map_template != null:
+		return _map_template.world_to_cell(local_pos)
+	return Vector2i(int(floorf(local_pos.x / CELL)), int(floorf(local_pos.y / CELL)))
+
+func _cell_center(cell: Vector2i) -> Vector2:
+	return Vector2(cell.x * CELL + CELL * 0.5, cell.y * CELL + CELL * 0.5)
+
 func _process(delta: float) -> void:
-	var mouse_local := get_global_mouse_position() - field_container.global_position
-	var mouse_cell := _map_template.world_to_cell(mouse_local) if _map_template != null else Vector2i(int(floorf(mouse_local.x / CELL)), int(floorf(mouse_local.y / CELL)))
-	navigation.hovered = _tower_nodes.get(mouse_cell)
+	navigation.hovered = _tower_nodes.get(_world_to_cell(get_global_mouse_position() - field_container.global_position))
+
 	var alt_held: bool = Input.is_key_pressed(KEY_ALT)
 	navigation.show_all_auras = alt_held
 	for cell_key: Vector2i in _tower_nodes.keys():
@@ -299,43 +299,14 @@ func _process(delta: float) -> void:
 
 	if _spawn_queue.is_empty() and enemies_layer.get_child_count() == 0:
 		_on_wave_finished()
+		
 func _build_debug_dropdown() -> void:
-	_debug_menu_box = PanelContainer.new()
-	_debug_menu_box.position = Vector2(250, 52)
-	_debug_menu_box.visible = false
-	_debug_menu_box.z_index = 20
-	add_child(_debug_menu_box)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
-	_debug_menu_box.add_child(vbox)
-
-	var b1 := Button.new()
-	b1.text = "Поставить башню  [D]"
-	b1.custom_minimum_size = Vector2(240, 36)
-	b1.pressed.connect(_toggle_debug_towers)
-	vbox.add_child(b1)
-
-	var b2 := Button.new()
-	b2.text = "Открыть карты  [C]"
-	b2.custom_minimum_size = Vector2(240, 36)
-	b2.pressed.connect(_toggle_debug_cards)
-	vbox.add_child(b2)
-
-	var b3 := Button.new()
-	b3.text = "Создать волну"
-	b3.custom_minimum_size = Vector2(240, 36)
-	b3.pressed.connect(func():
-		_debug_menu_box.visible = false
-		_open_wave_builder()
-	)
-	vbox.add_child(b3)
-
-	var b4 := Button.new()
-	b4.text = "Вызвать событие  [E]"
-	b4.custom_minimum_size = Vector2(240, 36)
-	b4.pressed.connect(_toggle_debug_events)
-	vbox.add_child(b4)
+	_debug_menu_box = BattleOverlays.create_debug_dropdown(self, [
+		["Поставить башню  [D]", _toggle_debug_towers],
+		["Открыть карты  [C]", _toggle_debug_cards],
+		["Создать волну", func() -> void: _debug_menu_box.visible = false; _open_wave_builder()],
+		["Вызвать событие  [E]", _toggle_debug_events],
+	])
 
 func _toggle_recipe_book() -> void:
 	if is_instance_valid(_recipe_book_panel):
@@ -513,8 +484,7 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
-		var local_pos: Vector2 = mb.position - FIELD_POS
-		var cell := _map_template.world_to_cell(local_pos) if _map_template != null else Vector2i(int(floorf(local_pos.x / CELL)), int(floorf(local_pos.y / CELL)))
+		var cell := _world_to_cell(mb.position - FIELD_POS)
 		var min_c := GameData.GRID_ORIGIN
 		var max_c := GameData.GRID_ORIGIN + Vector2i(GameData.GRID_COLS, GameData.GRID_ROWS)
 		if cell.x < min_c.x or cell.x >= max_c.x or cell.y < min_c.y or cell.y >= max_c.y:
@@ -606,7 +576,7 @@ func _on_field_left_click(cell: Vector2i) -> void:
 
 func _spawn_tower_node(cell: Vector2i, ttype: String, key: String, lvl: int) -> void:
 	var t := TOWER_SCENE.instantiate() as Tower
-	t.position = Vector2(cell.x * CELL + CELL * 0.5, cell.y * CELL + CELL * 0.5)
+	t.position = _cell_center(cell)
 	towers_layer.add_child(t)
 	if ttype == "tower":
 		t.setup_rune(cell, key, lvl)
@@ -627,7 +597,7 @@ func _recalculate_all_auras() -> void:
 
 func _spawn_wall_visual(cell: Vector2i) -> Node2D:
 	var holder := Node2D.new()
-	holder.position = Vector2(cell.x * CELL + CELL * 0.5, cell.y * CELL + CELL * 0.5)
+	holder.position = _cell_center(cell)
 	towers_layer.add_child(holder)
 
 	var tex_path := "res://assets/images/wall-moss-v2.png"
@@ -874,44 +844,6 @@ func _launch_wave_now() -> void:
 
 func _show_boss_banner(boss_key: String) -> void:
 	BossFxLayer.show_intro(self, boss_key)
-	return
-	# Legacy inline banner retained below for compatibility with old scenes.
-	var banner := PanelContainer.new()
-	banner.name = "BossIntro"
-	banner.position = Vector2(510, 250)
-	banner.size = Vector2(900, 260)
-	banner.z_index = 80
-	UiTheme.style_panel(banner, Color(0.06, 0.04, 0.06, 0.94), Color("#d24d54"), 12)
-	add_child(banner)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 24)
-	banner.add_child(row)
-	var art := TextureRect.new()
-	art.custom_minimum_size = Vector2(180, 180)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.texture = EnemyVisual.texture_for(boss_key, 0, "idle")
-	row.add_child(art)
-	var text_box := VBoxContainer.new()
-	text_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_child(text_box)
-	var title := Label.new()
-	title.text = "БОСС ВЫШЕЛ НА ПОЛЕ"
-	title.add_theme_font_size_override("font_size", 26)
-	title.modulate = Color("#ffb84d")
-	text_box.add_child(title)
-	var name := Label.new()
-	name.text = str(GameData.enemy_types.get(boss_key, {}).get("name", boss_key))
-	name.add_theme_font_size_override("font_size", 34)
-	name.modulate = Color("#ffd9a1")
-	text_box.add_child(name)
-	banner.modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(banner, "modulate:a", 1.0, 0.25)
-	tw.tween_interval(2.2)
-	tw.tween_property(banner, "modulate:a", 0.0, 0.45)
-	tw.tween_callback(banner.queue_free)
 
 func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int, as_shadow_clone: bool = false) -> void:
 	var e := ENEMY_SCENE.instantiate() as Enemy
@@ -1177,70 +1109,11 @@ func _on_game_over(won: bool) -> void:
 		SaveManager.evaluate_achievements()
 		SaveManager.save_game()
 
-	var end_panel := Panel.new()
-	end_panel.name = "Results"
-	end_panel.z_index = 90
-	end_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(end_panel)
-	var result_art := TextureRect.new()
-	var landscape := AtlasTexture.new()
-	landscape.atlas = preload("res://assets/images/run-results.png")
-	var half := landscape.atlas.get_height() / 2.0
-	landscape.region = Rect2(0, 0 if won else half, landscape.atlas.get_width(), half)
-	result_art.texture = landscape
-	result_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	result_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	result_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	result_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	end_panel.add_child(result_art)
-
-	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color("#080f1af0"), Color("#080f1ac0"), Color("#080f1a00")])
-	gradient.offsets = PackedFloat32Array([0.0, 0.30, 0.65])
-	var veil := TextureRect.new()
-	var ramp := GradientTexture2D.new()
-	ramp.gradient = gradient
-	ramp.fill_to = Vector2.RIGHT
-	veil.texture = ramp
-	veil.size = Vector2(1920, 1080)
-	end_panel.add_child(veil)
-	var title := Label.new()
-	title.text = "ПОБЕДА" if won else "ПОРАЖЕНИЕ"
-	title.position = Vector2(140, 210)
-	title.add_theme_font_size_override("font_size", 62)
-	title.modulate = UiTheme.COL_GOLD
-	end_panel.add_child(title)
-	var lbl := Label.new()
-	lbl.name = "Summary"
-	lbl.position = Vector2(144, 324)
-	lbl.add_theme_font_size_override("font_size", 29)
-	lbl.add_theme_constant_override("line_spacing", 9)
-	lbl.text = "Пройдено волн: %d\nНанесено урона: %d" % [waves_passed, int(MatchState.total_damage)]
-	if local_reward:
-		lbl.text += "\nПолучено серебра: +%d" % earned
-	if not top_sources.is_empty():
-		lbl.text += "\n\nЛидеры по урону"
-	for source in top_sources:
-		lbl.text += "\n%s  ·  %d" % [source["name"], source["damage"]]
-	end_panel.add_child(lbl)
-
-	var back_btn := Button.new()
-	back_btn.text = "В главное меню"
-	UiTheme.style_button(back_btn, true)
-	back_btn.position = Vector2(144, 780)
-	var shortcut := Shortcut.new()
-	var escape := InputEventKey.new()
-	escape.keycode = KEY_ESCAPE
-	shortcut.events = [escape]
-	back_btn.shortcut = shortcut
-	back_btn.size = Vector2(280, 56)
-	back_btn.add_theme_font_size_override("font_size", 22)
-	back_btn.pressed.connect(func():
+	BattleOverlays.open_results_screen(self, won, waves_passed, MatchState.total_damage, local_reward, earned, top_sources, func() -> void:
 		if NetworkManager.is_mp:
 			NetworkManager.disconnect_net()
 		get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")
 	)
-	end_panel.add_child(back_btn)
 
 func _show_god_cards_popup(offered: Array = []) -> void:
 	if get_node_or_null("GodCardsOverlay") != null:
@@ -1281,71 +1154,12 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 	if _mp.is_coop() and NetworkManager.is_host:
 		NetworkManager.send_command({"act": "coop_cards", "cards": chosen})
 
-
-	var overlay := Panel.new()
-	overlay.name = "GodCardsOverlay"
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UiTheme.style_panel(overlay, Color(0.04, 0.07, 0.11, 0.92), Color.TRANSPARENT, 0)
-	add_child(overlay)
-	var title := Label.new()
-	title.text = "ВЫБЕРИ ДАР БОГОВ"
-	title.position = Vector2(0, 260)
-	title.size = Vector2(1920, 50)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	title.modulate = Color("#dab770")
-	overlay.add_child(title)
-
-	for card_index in chosen.size():
-		var card = chosen[card_index]
-		var btn := Button.new()
-		var rect := get_card_rect(card_index, chosen.size())
-		btn.position = rect.position
-		btn.size = rect.size
-		var is_rare := bool(card[3])
-		UiTheme.style_button(btn, is_rare)
-		var icon := TextureRect.new()
-		icon.position = Vector2(rect.size.x / 2 - 68, 20)
-		icon.size = Vector2(136, 136)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.texture = _load_gift_icon(GIFTS.find(str(card[0])))
-		btn.add_child(icon)
-		var caption := Label.new()
-		caption.position = Vector2(16, 166)
-		caption.size = Vector2(rect.size.x - 32, 152)
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		caption.add_theme_font_size_override("font_size", 21)
-		caption.modulate = UiTheme.COL_GOLD if is_rare else UiTheme.COL_TEXT
-		caption.text = ("%s%s\n\n%s" % ["★ РЕДКИЙ ДАР\n" if is_rare else "", card[1], card[2]])
-		btn.add_child(caption)
-		var cid: String = card[0]
-		btn.pressed.connect(func():
-			if NetworkManager.is_coop_client():
-				NetworkManager.send_command({"act": "coop_choose_card", "card": cid})
-			else:
-				_apply_selected_card(cid)
-		)
-		overlay.add_child(btn)
-
-func get_card_rect(index: int, card_count: int = 3) -> Rect2:
-	var width := 340.0
-	var gap := 30.0
-	var total := float(card_count) * width + float(maxi(card_count - 1, 0)) * gap
-	return Rect2(Vector2(960.0 - total * 0.5 + float(index) * (width + gap), 350.0), Vector2(width, 346.0))
-
-func _load_gift_icon(index: int) -> Texture2D:
-	var path := "res://assets/images/divine-gifts.png"
-	if not ResourceLoader.exists(path) or index < 0 or index >= 16:
-		return null
-	var atlas := load(path) as Texture2D
-	var side := atlas.get_width() / 4.0
-	var tex := AtlasTexture.new()
-	tex.atlas = atlas
-	tex.region = Rect2(float(index % 4) * side, float(index / 4) * side, side, side)
-	return tex
+	BattleOverlays.open_god_cards_popup(self, chosen, func(cid: String) -> void:
+		if NetworkManager.is_coop_client():
+			NetworkManager.send_command({"act": "coop_choose_card", "card": cid})
+		else:
+			_apply_selected_card(cid)
+	)
 
 func _apply_selected_card(card_id: String) -> void:
 	var found: bool = false
@@ -1483,7 +1297,12 @@ func _update_info_panel() -> void:
 	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else st.name
 	var is_aura: bool = st.attack_mode == "aura"
 
-	var lines := PackedStringArray([title, "Радиус: %s" % str(st.range)])
+	var lines := PackedStringArray([title])
+	if GameData.is_elemental_mode_active(MatchState.difficulty):
+		var elem_id: String = str(data.get("rune", "")) if ttype == "tower" else str(data.get("recipe", ""))
+		lines.append("Стихия: %s" % str(GameData.get_tower_element(ttype, elem_id).get("name", "")))
+	lines.append("Радиус: %s" % str(st.range))
+
 	if st.has("damage"):
 		var school: String = {"physical": "Физический", "magic": "Магический", "hybrid": "Гибридный"}.get(st.damage_school, "")
 		lines.append("%s урон%s: %s" % [school, "/с" if is_aura else "", String.num(st.damage, 2)])

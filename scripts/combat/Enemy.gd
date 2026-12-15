@@ -210,62 +210,11 @@ func get_ability_cfg(key: String) -> Dictionary:
 	var cfg: Dictionary = GameData.ABILITY_SETTINGS.get(key, {}).duplicate(true)
 	cfg.merge(ability_params.get(key, {}), true)
 	return cfg
-
-func _defended_damage(amount: float, school: String, delivery: String, armor_pierce: float) -> float:
-	if not alive or amount <= 0.0:
-		return 0.0
-	if "periodic_shield" in abilities and shield_active > 0.0:
-		return 0.0
-	if ("nix_bond" in abilities or "aegir_tide" in abilities) and nix_invulnerable:
-		return 0.0
-
-	if delivery == "projectile":
-		if "evasive" in abilities and randf() < float(get_ability_cfg("evasive").get("dodge_chance", 0.20)):
-			return 0.0
-		if "projectile_dodge_25" in abilities and randf() < float(get_ability_cfg("projectile_dodge_25").get("dodge_chance", 0.25)):
-			return 0.0
-	if "wooden_shield" in abilities and school == "physical" and delivery == "projectile":
-		var shield_mult: float = float(get_ability_cfg("wooden_shield").get("damage_multiplier", 0.60))
-		amount *= 1.0 - (1.0 - shield_mult) * (1.0 - clampf(armor_pierce, 0.0, 1.0))
-
-	if "armor" in abilities and delivery != "poison":
-		var reduction := (1.0 - float(get_ability_cfg("armor").get("damage_multiplier", 0.70))) * maxf(0.0, 1.0 - armor_pierce)
-		amount *= (1.0 - reduction)
-	if "flying" in abilities and delivery == "aura":
-		amount *= float(get_ability_cfg("flying").get("aura_damage_multiplier", 0.50))
-	if "phys_resist_25" in abilities and school == "physical":
-		amount *= float(get_ability_cfg("phys_resist_25").get("damage_multiplier", 0.75))
-	if "magic_resist_25" in abilities and school == "magic":
-		amount *= float(get_ability_cfg("magic_resist_25").get("damage_multiplier", 0.75))
-	if "lindworm_scales" in abilities:
-		var scales := get_ability_cfg("lindworm_scales")
-		var low_hp := (hp / maxf(1.0, max_hp)) < float(scales.get("low_hp_threshold", 0.50))
-		if low_hp and delivery == "splash" and randf() < float(scales.get("low_hp_splash_dodge", 0.25)):
-			return 0.0
-		if school == "magic":
-			amount *= float(scales.get("low_hp_magic_mult", 0.50) if low_hp else scales.get("base_magic_mult", 0.75))
-	return amount
-
+	
 func take_damage(amount: float, school: String = "physical", delivery: String = "direct", armor_pierce: float = 0.0) -> float:
 	if not alive or amount <= 0.0:
 		return 0.0
-	if school in ["hybrid", "poison"]:
-		amount = _defended_damage(amount * 0.5, "physical", delivery, armor_pierce) + _defended_damage(amount * 0.5, "magic", delivery, armor_pierce)
-		if school == "poison" and "poison_resist" in abilities:
-			amount *= float(get_ability_cfg("poison_resist").get("damage_multiplier", 0.50))
-	else:
-		amount = _defended_damage(amount, school, delivery, armor_pierce)
-
-	if event_resist_bonus > 0.0:
-		amount *= maxf(0.1, 1.0 - event_resist_bonus)
-	amount *= event_incoming_mult
-
-	if MatchState.strongest_target_bonus > 0.0 and ("boss" in abilities or (hp / maxf(1.0, max_hp)) > 0.70):
-		amount *= (1.0 + MatchState.strongest_target_bonus)
-
-	if mark_timer > 0.0:
-		amount *= mark_factor
-
+	amount = DamageResolver.resolve_total_damage(self, amount, school, delivery, armor_pierce)
 	var dealt := minf(hp, maxf(0.0, amount))
 	hp -= dealt
 	_update_hp_ui()

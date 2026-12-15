@@ -4,7 +4,6 @@ extends Node2D
 const MAX_EFFECTS := 16
 var patron_id := "none"
 var effects: Array[Dictionary] = []
-var elapsed := 0.0
 
 func set_patron(value: String) -> void:
 	patron_id = value

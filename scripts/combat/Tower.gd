@@ -146,10 +146,9 @@ func recalculate_aura_bonus() -> void:
 			continue
 		var d: Dictionary = MatchState.placed_runes[other_cell]
 		if d.get("type") == "tower" and d.get("rune") == "Альгиз":
-			var lvl: int = int(d.get("level", 1))
-			var st: Dictionary = MatchState.rune_stats["Альгиз"]["levels"][lvl]
+			var st: Dictionary = MatchState.rune_stats["Альгиз"]["levels"][int(d.get("level", 1))]
 			var rng_px: float = float(st.get("range", 1.5)) * rng_mult * GameData.CELL_SIZE
-			var other_pos := Vector2(other_cell.x * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5, other_cell.y * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5)
+			var other_pos := (Vector2(other_cell) + Vector2(0.5, 0.5)) * float(GameData.CELL_SIZE)
 			if position.distance_squared_to(other_pos) <= rng_px * rng_px:
 				bonus += float(st.get("aura_attack_speed", 0.0)) * MatchState.aura_speed_multiplier
 	cached_aura_bonus = bonus

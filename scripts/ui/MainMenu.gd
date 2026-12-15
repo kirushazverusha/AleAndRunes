@@ -6,8 +6,8 @@ const PATRON_ICONS := {"odin": 7, "thor": 15, "freya": 3, "loki": 12}
 
 var _bg_rect: ColorRect
 var _menu_card: PanelContainer
-var _title_lbl: Label
 var _main_view: Control
+var _start_btn: Button
 var _silver_label: Label
 var _diff_lbl: Label
 var _god_lbl: Label
@@ -72,26 +72,6 @@ func _build_main_layout() -> void:
 	_silver_label.modulate = UiTheme.COL_GOLD
 	silver_box.add_child(_silver_label)
 
-	_title_lbl = Label.new()
-	_title_lbl.text = "ALE & RUNES"
-	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_lbl.position = Vector2(0, 75)
-	_title_lbl.size = Vector2(1920, 64)
-	_title_lbl.add_theme_font_size_override("font_size", 52)
-	_title_lbl.modulate = UiTheme.COL_GOLD
-	_title_lbl.visible = false
-	_main_view.add_child(_title_lbl)
-
-	var sub := Label.new()
-	sub.text = "Защити таверну от тварей"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.position = Vector2(0, 145)
-	sub.size = Vector2(1920, 36)
-	sub.add_theme_font_size_override("font_size", 22)
-	sub.modulate = UiTheme.COL_DIM
-	sub.visible = false
-	_main_view.add_child(sub)
-
 	_menu_card = PanelContainer.new()
 	_menu_card.position = Vector2(88, 326)
 	_menu_card.size = Vector2(426, 650)
@@ -103,7 +83,7 @@ func _build_main_layout() -> void:
 	vbox.add_theme_constant_override("separation", 12)
 	_menu_card.add_child(vbox)
 
-	_add_menu_btn(vbox, "Начать забег", _on_start_run, true)
+	_start_btn = _add_menu_btn(vbox, "Начать забег", _on_start_run, true)
 	_add_menu_btn(vbox, "Мультиплеер (2 игрока)", func(): _open_multiplayer("create"))
 	_diff_lbl = _add_selector_row(vbox, func(dir: int): _step_difficulty(dir))
 	_god_lbl = _add_selector_row(vbox, func(dir: int): _step_patron(dir))
@@ -254,8 +234,16 @@ func _add_selector_row(parent: Control, on_step: Callable) -> Label:
 func _refresh_header() -> void:
 	_silver_label.text = "Серебро: %d" % int(SaveManager.data.get("silver", 0))
 	var d_cfg: Dictionary = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {})
-	_diff_lbl.text = d_cfg.get("name", "Обычный")
+	var diff_unlocked: bool = SaveManager.is_difficulty_unlocked(MatchState.difficulty)
+	var req_waves: int = int(d_cfg.get("unlock_waves", 0))
+	var cur_waves: int = SaveManager.get_total_waves_passed()
+	var d_name: String = str(d_cfg.get("name", "Обычный"))
+	_diff_lbl.text = d_name if diff_unlocked else "🔒 %s (%d/%d)" % [d_name, mini(cur_waves, req_waves), req_waves]
+	_diff_lbl.modulate = UiTheme.COL_TEXT if diff_unlocked else Color("#9aa4b0")
 	_diff_lbl.tooltip_text = str(d_cfg.get("desc", ""))
+	if is_instance_valid(_start_btn):
+		_start_btn.disabled = not diff_unlocked
+		_start_btn.text = "Начать забег" if diff_unlocked else "Пройдите %d волн (%d/%d)" % [req_waves, mini(cur_waves, req_waves), req_waves]
 	for key in _patron_buttons:
 		UiTheme.style_button(_patron_buttons[key], key == MatchState.patron_god)
 	var g_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
@@ -263,8 +251,11 @@ func _refresh_header() -> void:
 	_god_lbl.modulate = g_cfg.get("color", UiTheme.COL_TEXT)
 	_preview_patron(MatchState.patron_god)
 	_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc_label.text = str(d_cfg.get("desc", ""))
-	MenuVisualDirector.apply_theme(_bg_rect, _menu_card, _title_lbl, MatchState.difficulty, MatchState.patron_god)
+	if diff_unlocked:
+		_desc_label.text = str(d_cfg.get("desc", ""))
+	else:
+		_desc_label.text = "%s\nОткрывается после %d пройденных волн (%d / %d)" % [str(d_cfg.get("desc", "")), req_waves, mini(cur_waves, req_waves), req_waves]
+	MenuVisualDirector.apply_theme(_bg_rect, _menu_card, null, MatchState.difficulty, MatchState.patron_god)
 
 func _preview_patron(key: String) -> void:
 	var god: Dictionary = GameData.PATRON_GODS.get(key, GameData.PATRON_GODS.none)
@@ -272,6 +263,8 @@ func _preview_patron(key: String) -> void:
 	_patron_preview.modulate = god.color
 
 func _on_start_run() -> void:
+	if not SaveManager.is_difficulty_unlocked(MatchState.difficulty):
+		return
 	NetworkManager.disconnect_net()
 	_launch_battle_scene()
 
@@ -749,9 +742,15 @@ func _show_bestiary_rune(rune_key: String, lvl: int) -> void:
 	var mode_str := "аура" if str(cfg.get("attack_mode", "projectile")) == "aura" else "снаряд"
 	var spd_str := "постоянно" if mode_str == "аура" else str(stats.get("attack_speed", "—"))
 	var rune_hex := GameData.get_tower_color("rune", rune_key).to_html(false)
-	_entry_text.text = "Руна: [color=#%s]%s[/color] (Ур. %d)\nУрон: %s  |  Радиус: %s\nСкорость атаки: %s  |  Тип: %s\n\n%s" % [
-		rune_hex, rune_key, _bestiary_rune_lvl, str(stats.get("damage", "—")), str(stats.get("range", 0)), spd_str, mode_str, cfg.get("effect_desc", "")
+	_entry_text.text = "Руна: [color=#%s]%s[/color] (Ур. %d)%s\nУрон: %s  |  Радиус: %s\nСкорость атаки: %s  |  Тип: %s\n\n%s" % [
+		rune_hex, rune_key, _bestiary_rune_lvl, _bestiary_element_line("rune", rune_key), str(stats.get("damage", "—")), str(stats.get("range", 0)), spd_str, mode_str, cfg.get("effect_desc", "")
 	]
+
+func _bestiary_element_line(kind: String, key: String) -> String:
+	if not SaveManager.is_difficulty_unlocked("elemental"):
+		return ""
+	return "\nСтихия: " + GameData.format_tower_element_bbcode(kind, key)
+
 
 func _format_recipe_effects(rec: Dictionary) -> String:
 	var eff_val: Variant = rec.get("effect", "")
@@ -832,9 +831,10 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 			var damage_label := "Урон/с" if item.get("attack_mode") == "aura" else "Урон"
 			var spd_str := "постоянно" if item.get("attack_mode") == "aura" else str(item.get("attack_speed", "—"))
 			var abilities_str := _format_recipe_effects(item)
-			description = "[color=#%s]%s[/color]\n%s: %s  ·  Радиус: %s  ·  Скор.: %s\nСборка: %s\n\nСпособности:\n%s" % [
-				rec_hex, item.get("name", key), damage_label, str(item.get("damage", 0)), str(item.get("range", 0)), spd_str, formula_bbcode, abilities_str
+			description = "[color=#%s]%s[/color]%s\n%s: %s  ·  Радиус: %s  ·  Скор.: %s\nСборка: %s\n\nСпособности:\n%s" % [
+				rec_hex, item.get("name", key), _bestiary_element_line("recipe", key), damage_label, str(item.get("damage", 0)), str(item.get("range", 0)), spd_str, formula_bbcode, abilities_str
 			]
+
 
 
 		var row := Button.new()

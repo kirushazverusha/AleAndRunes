@@ -151,43 +151,36 @@ func _process(delta: float) -> void:
 
 func light(pos: Vector2, size: Vector2, tint: Color) -> void:
 	draw_texture_rect(glow, Rect2(pos - size * 0.5, size), false, tint)
+func _draw_tower_range(t: Tower, fill_alpha: float, line_alpha: float) -> void:
+	if not is_instance_valid(t):
+		return
+	var stats := t.get_stats()
+	var radius := float(stats.get("range", 0)) * _cell_px()
+	if radius <= 0.0:
+		return
+	var tint: Color = stats.get("color", GOLD)
+	draw_circle(t.position, radius, Color(tint, fill_alpha))
+	draw_arc(t.position, radius, 0, TAU, 96, Color(tint, line_alpha), 2.0, true)
 
 func _draw() -> void:
 	var length := route.get_baked_length()
 	if length <= 0:
 		return
-	if show_all_auras:
-		var towers_layer := get_parent().get_node_or_null("TowersLayer")
-		if towers_layer != null:
-			for child in towers_layer.get_children():
-				var t := child as Tower
-				if not is_instance_valid(t):
-					continue
-				var stats := t.get_stats()
-				if stats.get("attack_mode", "projectile") != "aura":
-					continue
-				var radius := float(stats.get("range", 0)) * _cell_px()
-				var tint: Color = stats.get("color", GOLD)
-				if radius > 0.0:
-					draw_circle(t.position, radius, Color(tint, 0.07))
-					draw_arc(t.position, radius, 0, TAU, 96, Color(tint, 0.65), 2.0, true)
+	var towers_layer := get_parent().get_node_or_null("TowersLayer")
+	if show_all_auras and towers_layer != null:
+		for child in towers_layer.get_children():
+			var t := child as Tower
+			if is_instance_valid(t) and t.get_stats().get("attack_mode", "projectile") == "aura":
+				_draw_tower_range(t, 0.07, 0.65)
 	else:
 		var focus_tower: Tower = hovered
-		if not is_instance_valid(focus_tower) and MatchState.placed_runes.has(selected):
-			var towers_layer := get_parent().get_node_or_null("TowersLayer")
-			if towers_layer != null:
-				for child in towers_layer.get_children():
-					var t := child as Tower
-					if is_instance_valid(t) and t.cell == selected:
-						focus_tower = t
-						break
-		if is_instance_valid(focus_tower):
-			var stats := focus_tower.get_stats()
-			var radius := float(stats.get("range", 0)) * _cell_px()
-			var tint: Color = stats.get("color", GOLD)
-			if radius > 0:
-				draw_circle(focus_tower.position, radius, Color(tint, 0.06))
-				draw_arc(focus_tower.position, radius, 0, TAU, 96, Color(tint, 0.78), 2, true)
+		if not is_instance_valid(focus_tower) and MatchState.placed_runes.has(selected) and towers_layer != null:
+			for child in towers_layer.get_children():
+				var t := child as Tower
+				if is_instance_valid(t) and t.cell == selected:
+					focus_tower = t
+					break
+		_draw_tower_range(focus_tower, 0.06, 0.78)
 	var spacing := length / maxi(1, roundi(length / (4.0 * _cell_px())))
 	var distance := fmod(clock * _cell_px() / 1.1, spacing)
 
@@ -196,21 +189,6 @@ func _draw() -> void:
 		light(p, Vector2(26, 26), Color("#6ae0f0", 0.7))
 		draw_circle(p, 2.5, Color("#c0f9f6"))
 		distance += spacing
-
-func _draw_steps(a: Vector2, b: Vector2) -> void:
-	var steps := ceili(a.distance_to(b) / 15)
-	var placed := MatchState.placed_runes
-	for i in range(1, steps):
-		var p := a.lerp(b, float(i) / steps)
-		if placed.has(Vector2i(p / _cell_px())):
-			continue
-
-		draw_set_transform(p, 0.12 * sin(i * 5.0), Vector2(1.7, 0.8))
-		draw_circle(Vector2(0, 2), 5, Color("#10191f", 0.55), true, -1, true)
-		draw_circle(Vector2.ZERO, 5, Color("#67717b", 0.43), true, -1, true)
-		draw_arc(Vector2.ZERO, 5, PI, TAU, 12, Color("#a5aca9", 0.36), 1.0, true)
-		draw_set_transform(Vector2.ZERO)
-	light(a.lerp(b, fmod(clock * 0.65, 1.0)), Vector2(26, 26), Color("#88f6ee", 0.72))
 
 func _draw_marks() -> void:
 	for cell: Vector2i in merging:

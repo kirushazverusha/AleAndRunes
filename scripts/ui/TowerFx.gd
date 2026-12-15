@@ -28,7 +28,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func _field_pos(cell: Vector2i) -> Vector2:
-	return Vector2(cell.x * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5, cell.y * GameData.CELL_SIZE + GameData.CELL_SIZE * 0.5)
+	return (Vector2(cell) + Vector2(0.5, 0.5)) * float(GameData.CELL_SIZE)
 
 func _draw() -> void:
 	if not CombatVisuals.effects_enabled:
@@ -57,4 +57,3 @@ func _draw() -> void:
 			var a := TAU * float(i) / 12.0
 			var r := (31.0 + float(i % 3) * 9.0) * sqrt(p2)
 			draw_circle(center + Vector2(cos(a), sin(a)) * r, 2.0, Color("#ffedb3", 0.8 * (1.0 - p2)))
-

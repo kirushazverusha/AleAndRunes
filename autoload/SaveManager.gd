@@ -153,6 +153,15 @@ func is_recipe_unlocked(rkey: String) -> bool:
 		return true
 	return rkey in data.get("unlocked_recipes", [])
 
+func get_total_waves_passed() -> int:
+	return int(data.get("stats", {}).get("total_waves_passed", 0))
+
+func is_difficulty_unlocked(diff_key: String) -> bool:
+	var req_waves: int = int(GameData.DIFFICULTY_MODES.get(diff_key, {}).get("unlock_waves", 0))
+	if req_waves <= 0:
+		return true
+	return get_total_waves_passed() >= req_waves
+
 func get_unlocked_runes_list() -> Array[String]:
 	var res: Array[String] = []
 	for r: String in GameData.RUNES_CONFIG.keys():

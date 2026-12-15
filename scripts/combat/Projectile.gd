@@ -62,13 +62,18 @@ func _process(delta: float) -> void:
 	global_position += to_target.normalized() * step
 	rotation = to_target.angle()
 
+func _get_effects() -> Array:
+	if combat_stats.has("effects"):
+		return combat_stats["effects"]
+	if combat_stats.has("effect"):
+		var eff: Variant = combat_stats["effect"]
+		return eff if eff is Array else [eff]
+	return []
+
 func _on_impact() -> void:
 	var impact_dmg := damage
-	var effs: Array = []
-	if combat_stats.has("effects"):
-		effs = combat_stats["effects"]
-	elif combat_stats.has("effect"):
-		effs = [combat_stats["effect"]]
+	var effs: Array = _get_effects()
+
 
 	if "execute" in effs:
 		var threshold: float = combat_stats.get("execute_threshold", 0.35)

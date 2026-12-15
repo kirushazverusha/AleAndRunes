@@ -37,9 +37,3 @@ static func spawn_aura_frost(parent: Node2D, center: Vector2, radius: float, tin
 	ring.points = pts
 	frost.add_child(ring)
 	return frost
-
-static func draw_lightning(line: Line2D, points: PackedVector2Array, tint: Color) -> void:
-	if not effects_enabled:
-		return
-	line.default_color = tint
-	line.points = points

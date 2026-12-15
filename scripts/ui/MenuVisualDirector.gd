@@ -11,6 +11,9 @@ static func apply_theme(bg_rect: ColorRect, menu_card: PanelContainer, title_lbl
 			bg_col = Color("#0d1b2a")
 		"endless_ragnarok":
 			bg_col = Color("#1f1116")
+		"elemental":
+			bg_col = Color("#171326")
+
 
 	if god_id != "none":
 		bg_col = bg_col.lerp(accent_col, 0.08)

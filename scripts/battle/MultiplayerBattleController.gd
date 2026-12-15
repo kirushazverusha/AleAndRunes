@@ -77,6 +77,10 @@ func reset_turn_state() -> void:
 	versus_send_queue.clear()
 	prep_timer = -1.0
 
+func _ensure_prep_timer() -> void:
+	if is_versus() and prep_timer < 0.0:
+		prep_timer = 60.0 + 5.0 * float(MatchState.wave_number + 1)
+
 func toggle_ready() -> bool:
 	if match_ended:
 		return false
@@ -84,8 +88,7 @@ func toggle_ready() -> bool:
 	var payload_queue: Array[String] = []
 	if local_ready:
 		payload_queue = versus_send_queue.duplicate()
-		if is_versus() and prep_timer < 0.0:
-			prep_timer = 60.0 + 5.0 * float(MatchState.wave_number + 1)
+		_ensure_prep_timer()
 
 	NetworkManager.send_command({
 		"act": "ready",
@@ -135,12 +138,15 @@ func handle_command(cmd: Dictionary) -> void:
 						if entry is Dictionary and entry.has("name") and entry.has("damage"):
 							MatchState.damage_by_source[str(entry.name)] = float(entry.damage)
 				battle._on_game_over(bool(cmd.get("won", false)))
-		"wall":
-			if is_coop():
-				battle.net_apply_wall(Vector2i(int(cmd["x"]), int(cmd["y"])))
-		"tower":
-			if is_coop():
-				battle.net_apply_tower(Vector2i(int(cmd["x"]), int(cmd["y"])), str(cmd["rune"]), int(cmd["lvl"]))
+		"wall", "tower", "downgrade", "delete":
+			if not is_coop():
+				return
+			var c := Vector2i(int(cmd["x"]), int(cmd["y"]))
+			match act:
+				"wall": battle.net_apply_wall(c)
+				"tower": battle.net_apply_tower(c, str(cmd["rune"]), int(cmd["lvl"]))
+				"downgrade": battle.net_apply_downgrade(c)
+				"delete": battle.net_apply_delete(c)
 		"craft":
 			if is_coop():
 				var cells_list: Array[Vector2i] = []
@@ -150,19 +156,12 @@ func handle_command(cmd: Dictionary) -> void:
 		"merge":
 			if is_coop():
 				battle.net_apply_merge(Vector2i(int(cmd["tx"]), int(cmd["ty"])), Vector2i(int(cmd["sx"]), int(cmd["sy"])))
-		"downgrade":
-			if is_coop():
-				battle.net_apply_downgrade(Vector2i(int(cmd["x"]), int(cmd["y"])))
-		"delete":
-			if is_coop():
-				battle.net_apply_delete(Vector2i(int(cmd["x"]), int(cmd["y"])))
 		"ready":
 			peer_ready = bool(cmd.get("val", false))
 			versus_incoming_queue.clear()
 			if peer_ready:
 				versus_incoming_queue = _sanitize_incoming_horde(cmd.get("send_queue", []))
-				if is_versus() and prep_timer < 0.0:
-					prep_timer = 60.0 + 5.0 * float(MatchState.wave_number + 1)
+				_ensure_prep_timer()
 			battle.on_mp_ready_changed(local_ready and peer_ready)
 		"versus_lost":
 			if is_versus():

@@ -56,10 +56,49 @@ const SILVER_LOSE_BONUS: int = 0
 var enemy_types: Dictionary = {}
 var boss_types: Array[String] = []
 
+const ELEMENTS := {
+	"fire": {"name": "Огонь", "color": Color("#dc3c3c"), "desc": "Стихия огня"},
+	"lightning": {"name": "Молния", "color": Color("#ffdc50"), "desc": "Стихия молнии"},
+	"water": {"name": "Вода", "color": Color("#3c8cdc"), "desc": "Стихия воды"},
+	"ice": {"name": "Лёд", "color": Color("#78c8ff"), "desc": "Стихия льда"},
+	"poison": {"name": "Яд", "color": Color("#3cb450"), "desc": "Стихия яда"},
+	"plasma": {"name": "Плазма", "color": Color("#ff8c3c"), "desc": "Стихия плазмы"},
+	"ether": {"name": "Эфир", "color": Color("#a050c8"), "desc": "Стихия эфира"},
+}
+
+const ELEMENT_HUE_RANGES: Array[Array] = [
+	[18.0, 42.0, "plasma"],
+	[42.0, 75.0, "lightning"],
+	[75.0, 175.0, "poison"],
+	[175.0, 204.0, "ice"],
+	[204.0, 250.0, "water"],
+	[250.0, 340.0, "ether"],
+]
+
+func is_elemental_mode_active(diff_key: String) -> bool:
+	return bool(DIFFICULTY_MODES.get(diff_key, {}).get("elemental", false))
+
 func get_tower_color(kind: String, id_or_rune: String) -> Color:
 	if kind == "recipe" or kind == "recipe_tower":
 		return RECIPES.get(id_or_rune, {}).get("color", Color("#ffd700"))
 	return RUNES_CONFIG.get(id_or_rune, {}).get("color", Color("#e1e6eb"))
+
+func get_tower_element(kind: String, id_or_rune: String) -> Dictionary:
+	var h: float = get_tower_color(kind, id_or_rune).h * 360.0
+	var key: String = "fire"
+	for rng: Array in ELEMENT_HUE_RANGES:
+		if h >= float(rng[0]) and h < float(rng[1]):
+			key = str(rng[2])
+			break
+	var info: Dictionary = ELEMENTS[key].duplicate()
+	info["key"] = key
+	return info
+
+func format_tower_element_bbcode(kind: String, id_or_rune: String) -> String:
+	var elem: Dictionary = get_tower_element(kind, id_or_rune)
+	var col: Color = elem.get("color", Color.WHITE)
+	return "[color=#%s]%s[/color]" % [col.to_html(false), str(elem.get("name", ""))]
+
 
 func format_recipe_ingredients_bbcode(recipe_key: String, placed_runes: Dictionary = {}, show_on_field: bool = false) -> String:
 	return str(_evaluate_recipe_items(recipe_key, placed_runes, show_on_field).get("bbcode", ""))
@@ -202,8 +241,19 @@ const DIFFICULTY_MODES := {
 		"slow_resist": 0.0,
 		"silver_mult": 1.0,
 		"endless": true
+	},
+	"elemental": {
+		"name": "Стихийный режим",
+		"desc": "Каждая башня обретает силу стихии в зависимости от своего цвета (Огонь, Молния, Вода, Лёд, Яд, Плазма, Эфир).",
+		"enemy_speed_mult": 1.0,
+		"slow_resist": 0.0,
+		"silver_mult": 1.2,
+		"endless": false,
+		"elemental": true,
+		"unlock_waves": 10
 	}
 }
+
 
 const GOD_CARDS := [
 	{"id": "damage_boost", "name": "Ярость Уруза", "desc": "+5% урона всем башням", "rare": false, "atlas_idx": 0},

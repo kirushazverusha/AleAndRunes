@@ -47,9 +47,6 @@ static func build_wave_queue(wave_num: int, override_wave: Array = [], allowed_m
 	if GameData.EARLY_WAVE_WEIGHT_BUDGETS.has(wave_num):
 		return _enforce_companion_rules(_build_weighted_early_wave(wave_num, allowed_monsters))
 
-	for stage in GameData.WAVE_STAGE_TEMPLATES:
-		return _enforce_companion_rules(_build_weighted_early_wave(wave_num, allowed_monsters))
-
 	var pool_keys: Array[String] = []
 	var pool_weights: Array[float] = []
 	for etype: String in GameData.enemy_types.keys():

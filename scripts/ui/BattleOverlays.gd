@@ -317,3 +317,160 @@ static func open_wave_builder(parent: Control, initial_wave: Array[String], on_a
 	cancel_btn.pressed.connect(overlay.queue_free)
 	hbox.add_child(cancel_btn)
 	return overlay
+
+static func create_debug_dropdown(parent: Control, items: Array[Array]) -> PanelContainer:
+	var box := PanelContainer.new()
+	box.position = Vector2(250, 52)
+	box.visible = false
+	box.z_index = 20
+	parent.add_child(box)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	box.add_child(vbox)
+
+	for item: Array in items:
+		var btn := Button.new()
+		btn.text = str(item[0])
+		btn.custom_minimum_size = Vector2(240, 36)
+		btn.pressed.connect(item[1])
+		vbox.add_child(btn)
+	return box
+
+static func open_god_cards_popup(parent: Control, chosen: Array, on_card_chosen: Callable) -> Panel:
+	var overlay := Panel.new()
+	overlay.name = "GodCardsOverlay"
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiTheme.style_panel(overlay, Color(0.04, 0.07, 0.11, 0.92), Color.TRANSPARENT, 0)
+	parent.add_child(overlay)
+
+	var title := Label.new()
+	title.text = "ВЫБЕРИ ДАР БОГОВ"
+	title.position = Vector2(0, 260)
+	title.size = Vector2(1920, 50)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	title.modulate = Color("#dab770")
+	overlay.add_child(title)
+
+	var width: float = 340.0
+	var gap: float = 30.0
+	var total: float = float(chosen.size()) * width + float(maxi(chosen.size() - 1, 0)) * gap
+
+	for card_index: int in chosen.size():
+		var card: Array = chosen[card_index]
+		var rect := Rect2(Vector2(960.0 - total * 0.5 + float(card_index) * (width + gap), 350.0), Vector2(width, 346.0))
+		var btn := Button.new()
+		btn.position = rect.position
+		btn.size = rect.size
+		var is_rare := bool(card[3])
+		UiTheme.style_button(btn, is_rare)
+
+		var icon := TextureRect.new()
+		icon.position = Vector2(rect.size.x / 2.0 - 68.0, 20.0)
+		icon.size = Vector2(136, 136)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.texture = _load_gift_icon(str(card[0]))
+		btn.add_child(icon)
+
+		var caption := Label.new()
+		caption.position = Vector2(16, 166)
+		caption.size = Vector2(rect.size.x - 32.0, 152.0)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caption.add_theme_font_size_override("font_size", 21)
+		caption.modulate = UiTheme.COL_GOLD if is_rare else UiTheme.COL_TEXT
+		caption.text = "%s%s\n\n%s" % ["★ РЕДКИЙ ДАР\n" if is_rare else "", str(card[1]), str(card[2])]
+		btn.add_child(caption)
+
+		var cid: String = str(card[0])
+		btn.pressed.connect(func() -> void: on_card_chosen.call(cid))
+		overlay.add_child(btn)
+
+	return overlay
+
+static func _load_gift_icon(card_id: String) -> Texture2D:
+	var path := "res://assets/images/divine-gifts.png"
+	if not ResourceLoader.exists(path):
+		return null
+	var idx: int = -1
+	for c: Dictionary in GameData.GOD_CARDS:
+		if str(c.get("id", "")) == card_id:
+			idx = int(c.get("atlas_idx", -1))
+			break
+	if idx < 0 or idx >= 16:
+		return null
+	var atlas := load(path) as Texture2D
+	var side: float = atlas.get_width() / 4.0
+	var tex := AtlasTexture.new()
+	tex.atlas = atlas
+	tex.region = Rect2(float(idx % 4) * side, float(idx / 4) * side, side, side)
+	return tex
+
+static func open_results_screen(parent: Control, won: bool, waves_passed: int, total_damage: float, local_reward: bool, earned: int, top_sources: Array, on_back: Callable) -> Panel:
+	var end_panel := Panel.new()
+	end_panel.name = "Results"
+	end_panel.z_index = 90
+	end_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(end_panel)
+
+	var result_art := TextureRect.new()
+	var landscape := AtlasTexture.new()
+	landscape.atlas = preload("res://assets/images/run-results.png")
+	var half: float = landscape.atlas.get_height() / 2.0
+	landscape.region = Rect2(0, 0 if won else half, landscape.atlas.get_width(), half)
+	result_art.texture = landscape
+	result_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	result_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	result_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	result_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	end_panel.add_child(result_art)
+
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color("#080f1af0"), Color("#080f1ac0"), Color("#080f1a00")])
+	gradient.offsets = PackedFloat32Array([0.0, 0.30, 0.65])
+	var veil := TextureRect.new()
+	var ramp := GradientTexture2D.new()
+	ramp.gradient = gradient
+	ramp.fill_to = Vector2.RIGHT
+	veil.texture = ramp
+	veil.size = Vector2(1920, 1080)
+	end_panel.add_child(veil)
+
+	var title := Label.new()
+	title.text = "ПОБЕДА" if won else "ПОРАЖЕНИЕ"
+	title.position = Vector2(140, 210)
+	title.add_theme_font_size_override("font_size", 62)
+	title.modulate = UiTheme.COL_GOLD
+	end_panel.add_child(title)
+
+	var lbl := Label.new()
+	lbl.name = "Summary"
+	lbl.position = Vector2(144, 324)
+	lbl.add_theme_font_size_override("font_size", 29)
+	lbl.add_theme_constant_override("line_spacing", 9)
+	lbl.text = "Пройдено волн: %d\nНанесено урона: %d" % [waves_passed, int(total_damage)]
+	if local_reward:
+		lbl.text += "\nПолучено серебра: +%d" % earned
+	if not top_sources.is_empty():
+		lbl.text += "\n\nЛидеры по урону"
+	for source in top_sources:
+		lbl.text += "\n%s  ·  %d" % [source["name"], source["damage"]]
+	end_panel.add_child(lbl)
+
+	var back_btn := Button.new()
+	back_btn.text = "В главное меню"
+	UiTheme.style_button(back_btn, true)
+	back_btn.position = Vector2(144, 780)
+	var shortcut := Shortcut.new()
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	shortcut.events = [escape]
+	back_btn.shortcut = shortcut
+	back_btn.size = Vector2(280, 56)
+	back_btn.add_theme_font_size_override("font_size", 22)
+	back_btn.pressed.connect(on_back)
+	end_panel.add_child(back_btn)
+	return end_panel

@@ -4,9 +4,14 @@ extends Node2D
 const STATS_H := 500
 const SOURCE_COLORS := [Color("#dc3c3c"), Color("#3c8cdc"), Color("#62cf77"), Color("#ffdc50"), Color("#c878f0"), Color("#78c8ff"), Color("#dc965a"), Color("#a573d2")]
 var elapsed := 0.0
+var _color_cache: Dictionary = {}
 
 func _ready() -> void:
 	position.y = 10
+	for rname: String in GameData.RUNES_CONFIG.keys():
+		_color_cache[rname] = GameData.RUNES_CONFIG[rname].get("color", Color.WHITE)
+	for rec: Dictionary in GameData.RECIPES.values():
+		_color_cache[str(rec.get("name", ""))] = rec.get("color", Color.WHITE)
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -20,15 +25,7 @@ func _draw() -> void:
 	var color_index := 0
 	for key in MatchState.damage_by_source.keys():
 		var amount := float(MatchState.damage_by_source[key])
-		var color: Color = SOURCE_COLORS[color_index % SOURCE_COLORS.size()]
-		var rune_cfg: Dictionary = GameData.RUNES_CONFIG.get(str(key), {})
-		if not rune_cfg.is_empty():
-			color = rune_cfg.get("color", color)
-		else:
-			for recipe in GameData.RECIPES.values():
-				if str(recipe.get("name", "")) == str(key):
-					color = recipe.get("color", color)
-					break
+		var color: Color = _color_cache.get(str(key), SOURCE_COLORS[color_index % SOURCE_COLORS.size()])
 		values.append({"key": str(key), "amount": amount, "color": color})
 		color_index += 1
 		total += amount
