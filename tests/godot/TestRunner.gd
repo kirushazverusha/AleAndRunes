@@ -423,6 +423,10 @@ func _test_waves() -> void:
 				if leader in early:
 					for companion: String in GameData.ENEMY_COMPANION_RULES[leader]:
 						check(companion in early, "Early leader has its companion")
+	for wave in [1, 2, 3]:
+		seed(42 + wave)
+		for enemy: String in WaveBuilder.build_wave_queue(wave):
+			check(float(GameData.enemy_types[enemy].get("hp", 30)) <= 50.0, "Opening wave %d keeps enemies at or below 50 HP" % wave)
 	seed(42)
 	var repeated := WaveBuilder.build_wave_queue(6)
 	seed(42)

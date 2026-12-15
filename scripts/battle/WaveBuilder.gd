@@ -94,6 +94,8 @@ static func _build_weighted_early_wave(wave_num: int, allowed_monsters: Array) -
 		var data: Dictionary = GameData.enemy_types[mkey]
 		if mkey in GameData.boss_types or data.get("summon_only", false):
 			continue
+		if wave_num <= 3 and float(data.get("hp", 30)) > 50.0:
+			continue
 		if not allowed_monsters.is_empty() and not (mkey in allowed_monsters):
 			continue
 		var w: int = int(GameData.VERSUS_MONSTER_COSTS.get(mkey, 25))

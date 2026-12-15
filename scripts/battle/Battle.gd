@@ -17,6 +17,13 @@ var FIELD_POS := Vector2(148.0, 58.0)
 var CELL := 77
 
 const STATS_H := DamageStatsPanel.STATS_H
+# Atlas order is part of the save/network-facing card presentation.
+const GIFTS := [
+	"damage_boost", "range_boost", "speed_boost", "tavern_heal",
+	"tavern_regen", "max_hp", "brokkr_forge", "odin_eye",
+	"mimir_wisdom", "thor_wrath", "niflheim_breath", "jormungandr_venom",
+	"loki_curse", "valhalla_echo", "berserker_rune", "thunder_hammer",
+]
 
 @onready var field_container: Control = $FieldContainer
 @onready var enemies_layer: Node2D = $FieldContainer/EnemiesLayer
