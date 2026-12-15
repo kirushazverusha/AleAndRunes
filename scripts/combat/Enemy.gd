@@ -329,10 +329,17 @@ func _process(delta: float) -> void:
 		if fracture_timer <= 0.0:
 			fracture_stacks = 0
 	if poison_timer > 0.0:
-		poison_timer -= dt
-		var dealt := take_damage(poison_dps * dt, "poison", "poison")
+		# Do not apply a full tick after the status has expired during
+		# this frame (important at higher game speeds).
+		var active_poison_time := minf(dt, poison_timer)
+		poison_timer = maxf(0.0, poison_timer - dt)
+		var dealt := take_damage(poison_dps * active_poison_time, "poison", "poison")
 		if dealt > 0.0:
 			emit_signal("poison_damage_dealt", self, dealt, poison_source_type, poison_source_key)
+		if poison_timer <= 0.0:
+			poison_dps = 0.0
+			poison_source_type = ""
+			poison_source_key = ""
 		if not alive:
 			return
 
@@ -362,22 +369,28 @@ func _process(delta: float) -> void:
 					e._update_hp_ui()
 		nix_invulnerable = found
 
-	if stun_timer > 0.0:
-		stun_timer -= dt
-		return
+	# Status durations continue to elapse while the enemy is stunned. Capture
+	# the state first so a stun that expires during this frame still blocks
+	# movement for the remainder of the frame.
+	var was_stunned := stun_timer > 0.0
+	stun_timer = maxf(0.0, stun_timer - dt)
 
 	if mark_timer > 0.0:
-		mark_timer -= dt
+		mark_timer = maxf(0.0, mark_timer - dt)
 		if mark_timer <= 0.0:
 			mark_factor = 1.0
 
 	if aura_slow_timer > 0.0:
-		aura_slow_timer -= dt
+		aura_slow_timer = maxf(0.0, aura_slow_timer - dt)
+		if aura_slow_timer <= 0.0:
+			aura_slow_factor = 1.0
 	else:
 		aura_slow_factor = 1.0
 
 	if slow_timer > 0.0:
-		slow_timer -= dt
+		slow_timer = maxf(0.0, slow_timer - dt)
+		if slow_timer <= 0.0:
+			slow_factor = 1.0
 	else:
 		slow_factor = 1.0
 
@@ -395,6 +408,8 @@ func _process(delta: float) -> void:
 				final_slow = 1.0
 
 	speed = base_speed * final_slow * enrage_mult
+	if was_stunned:
+		return
 
 	if path_points.is_empty():
 		if checkpoint_index >= GameData.CHECKPOINTS.size() - 1:

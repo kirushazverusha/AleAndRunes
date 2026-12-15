@@ -17,6 +17,7 @@ static func run(suite: Node) -> void:
 		_test_recipe(suite, recipe)
 	_test_execute(suite)
 	_test_single_effects(suite)
+	_test_status_expiry_and_stun(suite)
 	_test_stonebreaker(suite)
 	Projectile.CombatVisualsAPI.effects_enabled = previous_fx
 	AudioManager.enabled = previous_audio
@@ -186,4 +187,25 @@ static func _test_single_effects(suite: Node) -> void:
 	f.tower.target_mode = "Ближайший"
 	f.tower._process(0.1)
 	suite.check(f.enemies[0].poison_dps > 0.0 and is_equal_approx(f.enemies[0].slow_factor, 1.0), "Plural effects remain supported and take precedence")
+	f.root.free()
+
+static func _test_status_expiry_and_stun(suite: Node) -> void:
+	var f := _fixture(suite, "ice_hammer")
+	var target: Enemy = f.enemies[0]
+	target.apply_poison(24.0, 1.0, "recipe", "svartalf_twilight")
+	target._process(0.4)
+	suite.check(is_equal_approx(target.poison_timer, 0.6) and is_equal_approx(target.poison_dps, 24.0), "Poison remains active before expiry")
+	target._process(0.8)
+	suite.check(is_equal_approx(target.poison_timer, 0.0) and is_equal_approx(target.poison_dps, 0.0), "Poison clears DPS when expired")
+	target.apply_poison(6.0, 1.0, "rune", "Эйваз")
+	suite.check(is_equal_approx(target.poison_dps, 6.0), "Weaker poison can be applied after stronger poison expires")
+
+	target.apply_slow(0.5, 2.0)
+	target.apply_mark(2.0, 1.25)
+	target.stun_timer = 0.5
+	target._process(1.0)
+	suite.check(is_equal_approx(target.stun_timer, 0.0), "Stun expires")
+	suite.check(is_equal_approx(target.slow_timer, 1.0) and is_equal_approx(target.mark_timer, 1.0), "Slow and mark timers advance while stunned")
+	target._process(1.0)
+	suite.check(is_equal_approx(target.slow_factor, 1.0) and is_equal_approx(target.mark_factor, 1.0), "Slow and mark reset after expiry")
 	f.root.free()
