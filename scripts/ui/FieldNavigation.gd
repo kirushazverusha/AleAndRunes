@@ -42,9 +42,10 @@ func apply_map(map: MapTemplate) -> void:
 	clearing_pos = map.tavern_clearing_pos
 
 func _bg_scale() -> Vector2:
-	var p_ctrl := get_parent() as Control
+	var p_ctrl := get_parent().get_parent() as Control if get_parent() != null else null
 	var actual := p_ctrl.size if (p_ctrl != null and p_ctrl.size.x > 0.0) else _field_size()
 	return actual / Vector2(1463.0, 1001.0)
+
 
 func setup_tavern() -> void:
 	if not illustrated:

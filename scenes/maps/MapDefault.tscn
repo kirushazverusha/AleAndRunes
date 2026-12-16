@@ -270,12 +270,14 @@ sources/0 = SubResource("TileSetAtlasSource_vbl40")
 
 [sub_resource type="Curve2D" id="Curve2D_cw0p5"]
 _data = {
-"points": PackedVector2Array(0, 0, 0, 0, 202, 73, 0, 0, 0, 0, 205, 466, 0, 0, 0, 0, 1237, 474, 0, 0, 0, 0, 1238, 72, 0, 0, 0, 0, 759, 73, 0, 0, 0, 0, 768, 956, 0, 0, 0, 0, 1426, 959)
+"points": PackedVector2Array(0, 0, 0, 0, 202, 73, 0, 0, 0, 0, 205, 466, 0, 0, 0, 0, 1241, 466, 0, 0, 0, 0, 1238, 72, 0, 0, 0, 0, 759, 73, 0, 0, 0, 0, 768, 956, 0, 0, 0, 0, 1426, 959)
 }
 point_count = 7
 
 [node name="MapDefault" type="Node2D" unique_id=1750497323]
 script = ExtResource("1_ckndw")
+map_cols = 25
+map_rows = 15
 
 [node name="Background" type="TextureRect" parent="." unique_id=1938789687]
 z_index = -2
@@ -287,6 +289,7 @@ expand_mode = 1
 
 [node name="GridLayer" type="TileMapLayer" parent="." unique_id=1281220858]
 z_index = -1
+tile_map_data = PackedByteArray(0, 0, 255, 255, 13, 0, 0, 0, 0, 0, 15, 0, 0, 0, 19, 0, 255, 255, 0, 0, 0, 0, 15, 0, 0, 0)
 tile_set = SubResource("TileSet_ckndw")
 
 [node name="RoutePath" type="Path2D" parent="." unique_id=800138600]

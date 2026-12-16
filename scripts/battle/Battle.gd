@@ -13,8 +13,11 @@ const BossFxLayer := preload("res://scripts/ui/BossFx.gd")
 
 
 var _map_template: MapTemplate
+var _world_root: Node2D
+var _input_ctrl: BattleInputController
 var FIELD_POS := Vector2(148.0, 58.0)
 var CELL := 77
+
 
 const STATS_H := DamageStatsPanel.STATS_H
 
@@ -74,21 +77,39 @@ var _patron_fx
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
+	var field_backdrop := ColorRect.new()
+	field_backdrop.color = Color("#0b1118")
+	field_backdrop.z_index = -50
+	field_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	field_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	field_container.add_child(field_backdrop)
+
+	_world_root = Node2D.new()
+	_world_root.name = "WorldRoot"
+	field_container.add_child(_world_root)
+	for layer_node in [towers_layer, enemies_layer, projectiles_layer, fx_layer]:
+		if is_instance_valid(layer_node):
+			layer_node.reparent(_world_root, false)
+
 	_map_template = field_container.get_node_or_null("MapDefault") as MapTemplate
-	if _map_template == null and ResourceLoader.exists(GameData.DEFAULT_MAP_PATH):
+	if _map_template != null:
+		_map_template.reparent(_world_root, false)
+	elif ResourceLoader.exists(GameData.DEFAULT_MAP_PATH):
 		var map_scene := load(GameData.DEFAULT_MAP_PATH) as PackedScene
 		if map_scene != null:
 			_map_template = map_scene.instantiate() as MapTemplate
 			if _map_template != null:
 				_map_template.position = Vector2.ZERO
 				_map_template.z_index = -10
-				field_container.add_child(_map_template)
-				field_container.move_child(_map_template, 0)
+				_world_root.add_child(_map_template)
+				_world_root.move_child(_map_template, 0)
 	if _map_template != null:
 		GameData.apply_map_template(_map_template)
 		CELL = GameData.CELL_SIZE
 		_map_template.fit_background()
 	FIELD_POS = field_container.position
+	_input_ctrl = BattleInputController.new(self, field_container, _world_root)
+
 	_tower_fx = TowerFxLayer.new()
 	_tower_fx.name = "TowerFx"
 	fx_layer.add_child(_tower_fx)
@@ -190,13 +211,14 @@ func _ready() -> void:
 	AudioManager.play_music("battle")
 	_draw_grid_markers()
 	_atmosphere = BattleAtmosphere.new()
-	_atmosphere.position = FIELD_POS
+	_atmosphere.position = Vector2.ZERO
 	if _map_template != null:
 		_atmosphere.configure_from_map(_map_template)
 	else:
 		_atmosphere.set_illustrated(ResourceLoader.exists("res://assets/images/map-background.png"))
-	add_child(_atmosphere)
+	_world_root.add_child(_atmosphere)
 
+	_input_ctrl.clamp_view()
 	_refresh_ui()
 
 func _draw_grid_markers() -> void:
@@ -204,13 +226,10 @@ func _draw_grid_markers() -> void:
 	_path_line.width = 3.0
 	_path_line.default_color = Color(0.38, 0.78, 0.85, 0.42)
 	_path_line.z_index = -6
-	field_container.add_child(_path_line)
-	field_container.add_child(navigation)
+	_world_root.add_child(_path_line)
+	_world_root.add_child(navigation)
 	if not field_container.resized.is_connected(navigation.sync_tavern_layout):
 		field_container.resized.connect(navigation.sync_tavern_layout)
-
-	for i in range(GameData.CHECKPOINTS.size() - 1):
-		_add_cell_marker(GameData.CHECKPOINTS[i], Color(0.25, 0.65, 0.7, 0.45), str(i + 1))
 
 	_update_path_preview()
 
@@ -228,23 +247,6 @@ func _update_path_preview() -> void:
 	_path_line.points = full_pts
 	navigation.set_route(full_pts)
 
-
-func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
-	var rect := Panel.new()
-	rect.position = navigation.center(cell) - Vector2(15, 15)
-	rect.size = Vector2(30, 30)
-	rect.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#102531"), col, 2, 15, 0))
-	rect.z_index = -5
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lbl := Label.new()
-	lbl.text = title
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size = rect.size
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.add_child(lbl)
-	field_container.add_child(rect)
-
 func _world_to_cell(local_pos: Vector2) -> Vector2i:
 	if _map_template != null:
 		return _map_template.world_to_cell(local_pos)
@@ -254,7 +256,8 @@ func _cell_center(cell: Vector2i) -> Vector2:
 	return Vector2(cell.x * CELL + CELL * 0.5, cell.y * CELL + CELL * 0.5)
 
 func _process(delta: float) -> void:
-	navigation.hovered = _tower_nodes.get(_world_to_cell(get_global_mouse_position() - field_container.global_position))
+	_input_ctrl.process_frame(delta)
+	navigation.hovered = _tower_nodes.get(_world_to_cell(_world_root.to_local(get_global_mouse_position())))
 
 	var alt_held: bool = Input.is_key_pressed(KEY_ALT)
 	navigation.show_all_auras = alt_held
@@ -408,91 +411,19 @@ func _open_pause_menu() -> void:
 	)
 	add_child(pause)
 
-func _input(event: InputEvent) -> void:
-	if _is_game_over:
-		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB and _mp.is_versus():
-		if is_instance_valid(_opponent_view):
-			_opponent_view.queue_free()
-			_opponent_view = null
-		elif MatchState.wave_in_progress:
-			_opponent_view = OpponentField.new()
-			add_child(_opponent_view)
-			_opponent_view.update_snapshot(_opponent_snapshot)
-		return
+func _toggle_opponent_view() -> void:
 	if is_instance_valid(_opponent_view):
-		return
-	# Modal controls must consume clicks before field placement is considered.
-	if get_node_or_null("GodCardsOverlay") != null:
-		return
-	if is_instance_valid(_recipe_book_panel) or is_instance_valid(_debug_tower_panel) or is_instance_valid(_debug_event_panel) or is_instance_valid(_wave_builder_panel) or is_instance_valid(_versus_panel):
-		if not (event is InputEventKey):
-			return
-		if event is InputEventKey and event.keycode == KEY_SPACE:
-			return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE:
-			if get_node_or_null("PauseOverlay") != null:
-				return
-			if _debug_menu_box.visible:
-				_debug_menu_box.visible = false
-				return
-			if is_instance_valid(_debug_tower_panel):
-				_toggle_debug_towers()
-				return
-			if is_instance_valid(_debug_event_panel):
-				_toggle_debug_events()
-				return
-			if is_instance_valid(_recipe_book_panel):
-				_toggle_recipe_book()
-				return
-			if is_instance_valid(_wave_builder_panel):
-				_wave_builder_panel.queue_free()
-				return
-			if is_instance_valid(_versus_panel):
-				_versus_panel.queue_free()
-				_versus_panel = null
-				return
-			var cards_ov := get_node_or_null("GodCardsOverlay")
-			if cards_ov:
-				cards_ov.queue_free()
-				return
-			_open_pause_menu()
-			return
+		_opponent_view.queue_free()
+		_opponent_view = null
+	elif MatchState.wave_in_progress:
+		_opponent_view = OpponentField.new()
+		add_child(_opponent_view)
+		_opponent_view.update_snapshot(_opponent_snapshot)
 
-		elif event.keycode == KEY_R:
-			_toggle_recipe_book()
-		elif event.keycode == KEY_D and not _mp.is_active():
-			_toggle_debug_towers()
-		elif event.keycode == KEY_C and not _mp.is_active():
-			_toggle_debug_cards()
-		elif event.keycode == KEY_E and not _mp.is_active():
-			_toggle_debug_events()
-		elif event.keycode == KEY_V:
-			_toggle_versus_builder()
+func _input(event: InputEvent) -> void:
+	if _input_ctrl != null:
+		_input_ctrl.handle_input(event)
 
-		elif event.keycode == KEY_SPACE:
-			_on_start_wave_pressed()
-		elif event.keycode == KEY_F:
-			_on_speed_pressed()
-
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
-			var idx: int = int(event.keycode) - int(KEY_1)
-			if idx < MatchState.hand_runes.size():
-				MatchState.selected_rune_index = -1 if MatchState.selected_rune_index == idx else idx
-				_refresh_ui()
-
-	if event is InputEventMouseButton and event.pressed:
-		var mb := event as InputEventMouseButton
-		var cell := _world_to_cell(mb.position - FIELD_POS)
-		var min_c := GameData.GRID_ORIGIN
-		var max_c := GameData.GRID_ORIGIN + Vector2i(GameData.GRID_COLS, GameData.GRID_ROWS)
-		if cell.x < min_c.x or cell.x >= max_c.x or cell.y < min_c.y or cell.y >= max_c.y:
-			return
-		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			_try_place_wall(cell)
-		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			_on_field_left_click(cell)
 
 func _try_place_wall(cell: Vector2i) -> void:
 	if MatchState.walls_placed >= MatchState.max_walls:
@@ -669,7 +600,7 @@ func _on_aura_damage(_enemy: Enemy, dealt: float, src_type: String, src_key: Str
 func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: String, exclude: Enemy, school: String) -> void:
 	var r_px := radius_cells * CELL
 	var ring := Line2D.new()
-	ring.position = pos - FIELD_POS
+	ring.position = fx_layer.to_local(pos)
 	ring.width = 3.0
 	ring.default_color = GameData.RECIPES.get(recipe_key, {}).get("color", Color("#ffbe5a"))
 	var pts := PackedVector2Array()
