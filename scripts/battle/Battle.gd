@@ -458,28 +458,7 @@ func _open_pause_menu() -> void:
 	)
 	add_child(pause)
 
-<<<<<<< HEAD
 func _toggle_opponent_view() -> void:
-=======
-func _input(event: InputEvent) -> void:
-	if _is_game_over:
-		return
-	var wave_preview := get_node_or_null("WavePreviewOverlay")
-	if wave_preview != null:
-		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-			wave_preview.queue_free()
-			get_viewport().set_input_as_handled()
-		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB and _mp.is_versus():
-		if is_instance_valid(_opponent_view):
-			_opponent_view.queue_free()
-			_opponent_view = null
-		elif MatchState.wave_in_progress:
-			_opponent_view = OpponentField.new()
-			add_child(_opponent_view)
-			_opponent_view.update_snapshot(_opponent_snapshot)
-		return
->>>>>>> 6dc47b44b0659422489c033acd9bfdaa67235fb8
 	if is_instance_valid(_opponent_view):
 		_opponent_view.queue_free()
 		_opponent_view = null
@@ -491,7 +470,6 @@ func _input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if _input_ctrl != null:
 		_input_ctrl.handle_input(event)
-
 
 func _try_place_wall(cell: Vector2i) -> void:
 	if MatchState.walls_placed >= MatchState.max_walls:
