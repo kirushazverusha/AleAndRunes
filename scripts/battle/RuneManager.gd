@@ -94,7 +94,7 @@ static func get_recipe_requirements(recipe: Dictionary) -> Array:
 		reqs.append(["rune", rtype, lvl])
 	return reqs
 
-static func _cell_token(data: Dictionary) -> Array:
+static func cell_token(data: Dictionary) -> Array:
 	if data.get("type") == "tower":
 		return ["rune", data["rune"], int(data.get("level", 1))]
 	if data.get("type") == "recipe_tower":
@@ -109,7 +109,7 @@ static func get_recipe_cells(recipe_key: String, placed_runes: Dictionary, selec
 
 	var field_items := []
 	for cell: Vector2i in placed_runes.keys():
-		var tok := _cell_token(placed_runes[cell])
+		var tok := cell_token(placed_runes[cell])
 		if not tok.is_empty():
 			field_items.append([cell, tok])
 
@@ -139,7 +139,9 @@ static func get_recipe_cells(recipe_key: String, placed_runes: Dictionary, selec
 				available.remove_at(i)
 				break
 
-	return used_cells if used_cells.size() == needed.size() else []
+	if used_cells.size() != needed.size():
+		used_cells.clear()
+	return used_cells
 
 static func get_merge_cells(placed_runes: Dictionary, selected_cell: Vector2i) -> Array[Vector2i]:
 	if not placed_runes.has(selected_cell):
@@ -175,7 +177,7 @@ static func can_craft_cells(recipe_key: String, cells: Array[Vector2i], placed: 
 		if cell in seen or not placed.has(cell):
 			return false
 		seen.append(cell)
-		var index := requirements.find(_cell_token(placed[cell]))
+		var index := requirements.find(cell_token(placed[cell]))
 		if index < 0:
 			return false
 		requirements.remove_at(index)

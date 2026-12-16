@@ -10,6 +10,7 @@ const DamageStatsPanel := preload("res://scripts/ui/DamageStatsPanel.gd")
 const TowerFxLayer := preload("res://scripts/ui/TowerFx.gd")
 const PatronFxLayer := preload("res://scripts/ui/PatronFx.gd")
 const BossFxLayer := preload("res://scripts/ui/BossFx.gd")
+const WavePowerModelAPI := preload("res://scripts/battle/WavePowerModel.gd")
 
 
 var _map_template: MapTemplate
@@ -20,6 +21,13 @@ var CELL := 77
 
 
 const STATS_H := DamageStatsPanel.STATS_H
+# Atlas order is part of the save/network-facing card presentation.
+const GIFTS := [
+	"damage_boost", "range_boost", "speed_boost", "tavern_heal",
+	"tavern_regen", "max_hp", "brokkr_forge", "odin_eye",
+	"mimir_wisdom", "thor_wrath", "niflheim_breath", "jormungandr_venom",
+	"loki_curse", "valhalla_echo", "berserker_rune", "thunder_hammer",
+]
 
 @onready var field_container: Control = $FieldContainer
 @onready var enemies_layer: Node2D = $FieldContainer/EnemiesLayer
@@ -42,6 +50,14 @@ const STATS_H := DamageStatsPanel.STATS_H
 @onready var message_label: Label = $MessageLabel
 
 var _spawn_queue: Array[String] = []
+var _prepared_wave: int = -1
+var _prepared_seed := 0
+var _prepared_budget := -1
+var _prepared_event: Variant = null
+var _wave_hp_factor := 1.0
+var _prepared_queue: Array[String] = []
+var _prepared_weather: Variant = null
+var _wave_preview_btn: Button
 var _spawn_timer: float = 0.0
 var _spawn_interval: float = 1.0
 var _weather_timer: float = 0.0
@@ -50,8 +66,11 @@ var _tower_nodes: Dictionary = {}   # Vector2i -> Tower
 var _tower_fx: Node2D
 var _wall_nodes: Dictionary = {}    # Vector2i -> Node2D
 var _path_line: Line2D
-var navigation := preload("res://scripts/ui/FieldNavigation.gd").new()
+@onready var navigation := preload("res://scripts/ui/FieldNavigation.gd").new()
 var _recipe_book_panel: Panel
+var _pinned_recipe := ""
+@onready var _recipe_tracker := preload("res://scripts/ui/RecipeTracker.gd").new()
+@onready var _stats_visual := DamageStatsPanel.new()
 var _debug_tower_panel: Panel
 var _debug_event_panel: Panel
 var _wave_builder_panel: Panel
@@ -136,6 +155,10 @@ func _ready() -> void:
 	UiTheme.style_carved_panel($HandPanel)
 	UiTheme.style_carved_panel($RightPanel)
 	UiTheme.style_carved_panel($BottomBar)
+	_recipe_tracker.position = Vector2(4, DamageStatsPanel.COMPACT_H + 10)
+	_recipe_tracker.size = Vector2(292, 184)
+	_recipe_tracker.pressed.connect(_toggle_recipe_book)
+	$RightPanel.add_child(_recipe_tracker)
 	info_panel.position = Vector2(4, STATS_H + 50)
 	info_panel.size = Vector2(292, 1018 - STATS_H - 50)
 	$HandPanel/HandTitle.add_theme_color_override("font_color", UiTheme.COL_GOLD)
@@ -146,8 +169,7 @@ func _ready() -> void:
 	UiTheme.style_button(target_btn)
 	UiTheme.style_button(delete_btn)
 	stats_label.visible = false
-	var stats_visual := DamageStatsPanel.new()
-	$RightPanel.add_child(stats_visual)
+	$RightPanel.add_child(_stats_visual)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Меню [ESC]"
@@ -316,7 +338,32 @@ func _toggle_recipe_book() -> void:
 		_recipe_book_panel.queue_free()
 		_recipe_book_panel = null
 	else:
-		_recipe_book_panel = BattleOverlays.open_recipe_book(self, MatchState.placed_runes)
+		_open_recipe_book()
+
+func _open_recipe_book() -> void:
+	_recipe_book_panel = BattleOverlays.open_recipe_book(self, MatchState.placed_runes, _available_hand(), _pinned_recipe, _pin_recipe)
+
+func _available_hand() -> Array:
+	if MatchState.wave_in_progress or (MatchState.tower_placed and not _can_place_at_start()):
+		return []
+	return MatchState.hand_runes
+
+func _can_place_at_start() -> bool:
+	var limit := GameData.STARTING_TOWERS_LIMIT * (2 if NetworkManager.is_mp and NetworkManager.mp_mode == "coop" else 1)
+	return MatchState.wave_number == 0 and _tower_nodes.size() < limit
+
+func _pin_recipe(key: String) -> void:
+	_pinned_recipe = key
+	_update_recipe_tracker()
+
+func _update_recipe_tracker() -> void:
+	_recipe_tracker.visible = not _pinned_recipe.is_empty()
+	_stats_visual.compact = _recipe_tracker.visible
+	if _pinned_recipe.is_empty():
+		return
+	var progress := GameData.get_recipe_field_progress(_pinned_recipe, MatchState.placed_runes)
+	var hint := GameData.get_recipe_hint(_pinned_recipe, MatchState.placed_runes, _available_hand(), MatchState.max_towers)
+	_recipe_tracker.show_recipe(_pinned_recipe, progress, hint)
 
 func _toggle_debug_towers() -> void:
 	_debug_menu_box.visible = false
@@ -411,7 +458,28 @@ func _open_pause_menu() -> void:
 	)
 	add_child(pause)
 
+<<<<<<< HEAD
 func _toggle_opponent_view() -> void:
+=======
+func _input(event: InputEvent) -> void:
+	if _is_game_over:
+		return
+	var wave_preview := get_node_or_null("WavePreviewOverlay")
+	if wave_preview != null:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			wave_preview.queue_free()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB and _mp.is_versus():
+		if is_instance_valid(_opponent_view):
+			_opponent_view.queue_free()
+			_opponent_view = null
+		elif MatchState.wave_in_progress:
+			_opponent_view = OpponentField.new()
+			add_child(_opponent_view)
+			_opponent_view.update_snapshot(_opponent_snapshot)
+		return
+>>>>>>> 6dc47b44b0659422489c033acd9bfdaa67235fb8
 	if is_instance_valid(_opponent_view):
 		_opponent_view.queue_free()
 		_opponent_view = null
@@ -479,9 +547,7 @@ func _on_field_left_click(cell: Vector2i) -> void:
 			_refresh_ui()
 			return
 
-		var start_limit := GameData.STARTING_TOWERS_LIMIT * (2 if (NetworkManager.is_mp and NetworkManager.mp_mode == "coop") else 1)
-		var can_start := (MatchState.wave_number == 0 and _tower_nodes.size() < start_limit)
-		if (not MatchState.tower_placed or can_start) and has_obj and obj.get("type") == "wall":
+		if (not MatchState.tower_placed or _can_place_at_start()) and has_obj and obj.get("type") == "wall":
 			if _tower_nodes.size() >= MatchState.max_towers:
 				_show_msg("Достигнут лимит башен!")
 				return
@@ -556,7 +622,7 @@ func _on_tower_shoot(start_pos: Vector2, tgt: Enemy, dmg: float, src_type: Strin
 	p.setup(start_pos, tgt, dmg, src_type, src_key, school, stats)
 	p.hit_enemy.connect(_on_projectile_hit)
 	p.critical_hit.connect(_on_critical_hit)
-	p.splash_triggered.connect(_on_splash)
+	p.splash_triggered.connect(_on_splash.bind(p.combat_stats))
 	p.lightning_triggered.connect(_on_lightning)
 
 func _on_lightning(points: PackedVector2Array, col: Color) -> void:
@@ -597,7 +663,7 @@ func _on_critical_hit(enemy: Enemy, _dealt: float, _src_type: String, _src_key: 
 func _on_aura_damage(_enemy: Enemy, dealt: float, src_type: String, src_key: String) -> void:
 	_record_damage(dealt, src_type, src_key, Vector2.ZERO)
 
-func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: String, exclude: Enemy, school: String) -> void:
+func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: String, exclude: Enemy, school: String, stats: Dictionary) -> void:
 	var r_px := radius_cells * CELL
 	var ring := Line2D.new()
 	ring.position = fx_layer.to_local(pos)
@@ -613,11 +679,16 @@ func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: Strin
 	tw.tween_property(ring, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(ring.queue_free)
 
+	var effects := GameData.get_effects(stats)
+	var pierce := float(stats.get("armor_pierce", 0.0)) if "armor_pierce" in effects else 0.0
+	var splash_damage := dmg * float(stats.get("splash_factor", 0.5))
 	for node in enemies_layer.get_children():
 		var e := node as Enemy
 		if e and e.alive and e != exclude and e.global_position.distance_to(pos) <= r_px:
-			var dealt := e.take_damage(dmg * 0.5, school, "splash")
+			var dealt := e.take_damage(splash_damage, school, "splash", pierce)
 			if dealt > 0.0:
+				if "fracture" in effects:
+					e.apply_fracture(stats)
 				_record_damage(dealt, "recipe", recipe_key, Vector2.ZERO)
 
 
@@ -725,15 +796,70 @@ func _update_versus_timer_ui() -> void:
 	var paused_tag := "" if (_mp.local_ready or _mp.peer_ready) else " (ПАУЗА)"
 	_versus_timer_label.text = "Таймер: %02d:%02d%s" % [secs / 60, secs % 60, paused_tag]
 
+func get_next_wave_plan() -> Dictionary:
+	var next_wave := MatchState.wave_number + 1
+	if _prepared_wave != next_wave:
+		_prepared_wave = next_wave
+		_prepared_seed = randi()
+		_prepared_queue.clear()
+		_prepared_budget = -1
+		_prepared_weather = null
+		if next_wave >= 11 and randf() < GameData.WEATHER_CHANCE:
+			_prepared_weather = str(GameData.WEATHER_EVENTS.keys().pick_random())
+	var weather: Variant = _debug_forced_weather if _debug_forced_weather != null else _prepared_weather
+	var budget := _get_adaptive_wave_budget(next_wave)
+	if budget != _prepared_budget or _prepared_queue.is_empty() or weather != _prepared_event:
+		_prepared_event = weather
+		_prepared_budget = budget
+		var allowed := SaveManager.get_unlocked_monsters_list()
+		if budget > 0:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = _prepared_seed
+			_prepared_queue = WaveBuilder.campaign_queue(next_wave, allowed, budget, GameData.WEATHER_EVENTS.get(str(weather), {}), rng)
+		else:
+			_prepared_queue = WaveBuilder.build_wave_queue(next_wave, [], allowed)
+	var queue: Array[String] = _prepared_queue.duplicate()
+	if not _debug_override_wave.is_empty():
+		queue = _debug_override_wave.duplicate()
+	else:
+		queue = preload("res://scripts/battle/OpeningBalance.gd").adjust(queue, next_wave, MatchState.placed_runes)
+	var hp_factor := WavePowerModelAPI.fixed_hp_factor(next_wave, budget, GameData.WEATHER_EVENTS.get(str(weather), {}))
+	return {"wave": next_wave, "queue": queue, "weather": weather, "hp_factor": hp_factor, "budget": budget}
+
+func _get_adaptive_wave_budget(wave_num: int) -> int:
+	if NetworkManager.is_mp or wave_num >= GameData.POWER_7S.size() or not _debug_override_wave.is_empty() or GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false):
+		return -1
+	var power := WavePowerModelAPI.estimate_towers_damage_7s(_tower_nodes, _path_line.points, GameData.WAVE_CONFIG.has(wave_num))
+	return WavePowerModelAPI.budget(wave_num, power)
+
+func _next_wave_summary() -> String:
+	var plan := get_next_wave_plan()
+	var counts := {}
+	for key: String in plan.queue:
+		counts[key] = int(counts.get(key, 0)) + 1
+	var parts: Array[String] = []
+	for key: String in counts:
+		parts.append("%s ×%d" % [str(GameData.enemy_types.get(key, {}).get("name", key)), counts[key]])
+	var weather_name := str(GameData.WEATHER_EVENTS.get(str(plan.weather), {}).get("name", "Без события"))
+	return "Волна %d · %s\n%s" % [plan.wave, weather_name, ", ".join(parts)]
+
 func _launch_wave_now() -> void:
 	if MatchState.wave_in_progress or not _pending_cards.is_empty():
 		return
 	if NetworkManager.is_coop_client():
 		return
+	var solo_plan: Dictionary = get_next_wave_plan() if not NetworkManager.is_mp else {}
+	_wave_hp_factor = float(solo_plan.get("hp_factor", 1.0))
 	_mp.reset_turn_state()
 	MatchState.wave_number += 1
 	MatchState.active_weather = null
-	if _debug_forced_weather != null:
+	if not solo_plan.is_empty():
+		MatchState.active_weather = solo_plan.weather
+		_debug_forced_weather = null
+		_weather_timer = float(GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {}).get("lightning_interval", 3.5))
+		if MatchState.active_weather != null:
+			_show_msg("Событие: %s!" % str(GameData.WEATHER_EVENTS[MatchState.active_weather].name))
+	elif _debug_forced_weather != null:
 		MatchState.active_weather = _debug_forced_weather
 		_debug_forced_weather = null
 		var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
@@ -748,10 +874,14 @@ func _launch_wave_now() -> void:
 
 	var allowed_m := SaveManager.get_unlocked_monsters_list()
 	var incoming := _mp.consume_incoming_wave()
-	if not incoming.is_empty():
+	if not solo_plan.is_empty():
+		_spawn_queue.assign(solo_plan.queue)
+	elif not incoming.is_empty():
 		_spawn_queue = incoming
 	else:
 		_spawn_queue = WaveBuilder.build_wave_queue(MatchState.wave_number, _debug_override_wave, allowed_m)
+		if not NetworkManager.is_mp and _debug_override_wave.is_empty():
+			_spawn_queue = preload("res://scripts/battle/OpeningBalance.gd").adjust(_spawn_queue, MatchState.wave_number, MatchState.placed_runes)
 
 	_debug_override_wave.clear()
 	_spawn_timer = 0.0
@@ -783,7 +913,7 @@ func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int, as_shadow_clone: boo
 		var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 		e.event_incoming_mult = float(w_cfg.get("split_incoming_mult", 0.75))
 	enemies_layer.add_child(e)
-	e.setup(etype, MatchState.wave_number, pos, cp_idx)
+	e.setup(etype, MatchState.wave_number, pos, cp_idx, _wave_hp_factor)
 	if as_shadow_clone:
 		e.abilities.erase("split_rats")
 		e.scale = Vector2(0.82, 0.82)
@@ -848,7 +978,13 @@ func _on_wave_finished() -> void:
 
 
 	if MatchState.wave_number % 10 == 5 and not NetworkManager.is_coop_client():
+		if is_instance_valid(_recipe_book_panel):
+			_toggle_recipe_book()
 		_show_god_cards_popup()
+	elif is_instance_valid(_recipe_book_panel) and not _recipe_book_panel.is_queued_for_deletion():
+		# Новая рука и достижения меняют доступные шаги в открытой книге.
+		_recipe_book_panel.queue_free()
+		_open_recipe_book()
 
 
 func _on_speed_pressed() -> void:
@@ -960,6 +1096,11 @@ func _craft_recipe(rkey: String) -> void:
 	_refresh_ui()
 
 func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vector2i) -> void:
+	if _pinned_recipe == rkey:
+		_pin_recipe("")
+	if MatchState.first_recipe_key.is_empty():
+		MatchState.first_recipe_key = rkey
+		MatchState.first_recipe_wave = MatchState.wave_number
 	for c in cells:
 		if _tower_nodes.has(c):
 			_tower_nodes[c].queue_free()
@@ -1039,8 +1180,83 @@ func _on_game_over(won: bool) -> void:
 		SaveManager.data["stats"] = stats
 		SaveManager.evaluate_achievements()
 		SaveManager.save_game()
+	var end_panel := Panel.new()
+	end_panel.name = "Results"
+	end_panel.z_index = 90
+	end_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(end_panel)
+	var result_art := TextureRect.new()
+	var landscape := AtlasTexture.new()
+	landscape.atlas = preload("res://assets/images/run-results.png")
+	var half := landscape.atlas.get_height() / 2.0
+	landscape.region = Rect2(0, 0 if won else half, landscape.atlas.get_width(), half)
+	result_art.texture = landscape
+	result_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	result_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	result_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	result_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	end_panel.add_child(result_art)
 
-	BattleOverlays.open_results_screen(self, won, waves_passed, MatchState.total_damage, local_reward, earned, top_sources, func() -> void:
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color("#080f1af0"), Color("#080f1ac0"), Color("#080f1a00")])
+	gradient.offsets = PackedFloat32Array([0.0, 0.30, 0.65])
+	var veil := TextureRect.new()
+	var ramp := GradientTexture2D.new()
+	ramp.gradient = gradient
+	ramp.fill_to = Vector2.RIGHT
+	veil.texture = ramp
+	veil.size = Vector2(1920, 1080)
+	end_panel.add_child(veil)
+	var title := Label.new()
+	title.text = "ПОБЕДА" if won else "ПОРАЖЕНИЕ"
+	title.position = Vector2(140, 210)
+	title.add_theme_font_size_override("font_size", 62)
+	title.modulate = UiTheme.COL_GOLD
+	end_panel.add_child(title)
+	var lbl := Label.new()
+	lbl.name = "Summary"
+	lbl.position = Vector2(144, 324)
+	lbl.add_theme_font_size_override("font_size", 29)
+	lbl.add_theme_constant_override("line_spacing", 9)
+	lbl.text = "Пройдено волн: %d\nНанесено урона: %d" % [waves_passed, int(MatchState.total_damage)]
+	if local_reward:
+		lbl.text += "\nПолучено серебра: +%d" % earned
+	if not top_sources.is_empty():
+		lbl.text += "\n\nЛидеры по урону"
+	for source in top_sources:
+		lbl.text += "\n%s  ·  %d" % [source["name"], source["damage"]]
+	if not MatchState.first_recipe_key.is_empty():
+		var first_rec: Dictionary = GameData.RECIPES.get(MatchState.first_recipe_key, {})
+		lbl.text += "\n\nПервая сборка: %s (волна %d)" % [str(first_rec.get("name", MatchState.first_recipe_key)), MatchState.first_recipe_wave]
+	end_panel.add_child(lbl)
+
+	var retry_btn := Button.new()
+	retry_btn.text = "Ещё забег"
+	UiTheme.style_button(retry_btn, true)
+	retry_btn.position = Vector2(144, 700)
+	retry_btn.size = Vector2(280, 56)
+	retry_btn.add_theme_font_size_override("font_size", 22)
+	retry_btn.pressed.connect(func():
+		NetworkManager.disconnect_net()
+		MatchState.reset_for_new_run()
+		var bonuses: Dictionary = SaveManager.get_upgrade_bonuses()
+		MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), SaveManager.get_unlocked_runes_list())
+		get_tree().change_scene_to_file("res://scenes/battle/Battle.tscn")
+	)
+	end_panel.add_child(retry_btn)
+
+	var back_btn := Button.new()
+	back_btn.text = "В главное меню"
+	UiTheme.style_button(back_btn, true)
+	back_btn.position = Vector2(144, 780)
+	var shortcut := Shortcut.new()
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	shortcut.events = [escape]
+	back_btn.shortcut = shortcut
+	back_btn.size = Vector2(280, 56)
+	back_btn.add_theme_font_size_override("font_size", 22)
+	back_btn.pressed.connect(func():
 		if NetworkManager.is_mp:
 			NetworkManager.disconnect_net()
 		get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")
@@ -1071,6 +1287,12 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 	]
 	var god_cfg: Dictionary = GameData.PATRON_GODS.get(MatchState.patron_god, {})
 	var rare_chance: float = 0.22 + float(god_cfg.get("rare_card_bonus", 0.0))
+	for i in range(common_pool.size() - 1, -1, -1):
+		if not _gift_is_available(str(common_pool[i][0])):
+			common_pool.remove_at(i)
+	for i in range(rare_pool.size() - 1, -1, -1):
+		if not _gift_is_available(str(rare_pool[i][0])):
+			rare_pool.remove_at(i)
 
 	var chosen := []
 	for i in range(3):
@@ -1084,13 +1306,78 @@ func _show_god_cards_popup(offered: Array = []) -> void:
 	_pending_cards = chosen
 	if _mp.is_coop() and NetworkManager.is_host:
 		NetworkManager.send_command({"act": "coop_cards", "cards": chosen})
+	var overlay := Panel.new()
+	overlay.name = "GodCardsOverlay"
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiTheme.style_panel(overlay, Color(0.04, 0.07, 0.11, 0.92), Color.TRANSPARENT, 0)
+	add_child(overlay)
+	var title := Label.new()
+	title.text = "ВЫБЕРИ ДАР БОГОВ"
+	title.position = Vector2(0, 260)
+	title.size = Vector2(1920, 50)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	title.modulate = Color("#dab770")
+	overlay.add_child(title)
+	if not NetworkManager.is_mp:
+		var preview := Label.new()
+		preview.text = _next_wave_summary()
+		preview.position = Vector2(260, 100)
+		preview.size = Vector2(1400, 140)
+		preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		overlay.add_child(preview)
 
-	BattleOverlays.open_god_cards_popup(self, chosen, func(cid: String) -> void:
-		if NetworkManager.is_coop_client():
-			NetworkManager.send_command({"act": "coop_choose_card", "card": cid})
-		else:
-			_apply_selected_card(cid)
-	)
+	for card_index in chosen.size():
+		var card = chosen[card_index]
+		var btn := Button.new()
+		var rect := get_card_rect(card_index, chosen.size())
+		btn.position = rect.position
+		btn.size = rect.size
+		var is_rare := bool(card[3])
+		UiTheme.style_button(btn, is_rare)
+		var icon := TextureRect.new()
+		icon.position = Vector2(rect.size.x / 2 - 68, 20)
+		icon.size = Vector2(136, 136)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.texture = _load_gift_icon(GIFTS.find(str(card[0])))
+		btn.add_child(icon)
+		var caption := Label.new()
+		caption.position = Vector2(16, 166)
+		caption.size = Vector2(rect.size.x - 32, 152)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caption.add_theme_font_size_override("font_size", 21)
+		caption.modulate = UiTheme.COL_GOLD if is_rare else UiTheme.COL_TEXT
+		caption.text = ("%s%s\n\n%s" % ["★ РЕДКИЙ ДАР\n" if is_rare else "", card[1], card[2]])
+		btn.add_child(caption)
+		var cid: String = card[0]
+		btn.pressed.connect(func():
+			if NetworkManager.is_coop_client():
+				NetworkManager.send_command({"act": "coop_choose_card", "card": cid})
+			else:
+				_apply_selected_card(cid)
+		)
+		overlay.add_child(btn)
+
+func get_card_rect(index: int, card_count: int = 3) -> Rect2:
+	var width := 340.0
+	var gap := 30.0
+	var total := float(card_count) * width + float(maxi(card_count - 1, 0)) * gap
+	return Rect2(Vector2(960.0 - total * 0.5 + float(index) * (width + gap), 350.0), Vector2(width, 346.0))
+
+func _load_gift_icon(index: int) -> Texture2D:
+	var path := "res://assets/images/divine-gifts.png"
+	if not ResourceLoader.exists(path) or index < 0 or index >= 16:
+		return null
+	var atlas := load(path) as Texture2D
+	var side := atlas.get_width() / 4.0
+	var tex := AtlasTexture.new()
+	tex.atlas = atlas
+	tex.region = Rect2(float(index % 4) * side, float(index / 4) * side, side, side)
+	return tex
 
 func _apply_selected_card(card_id: String) -> void:
 	var found: bool = false
@@ -1114,6 +1401,24 @@ func _apply_selected_card(card_id: String) -> void:
 		NetworkManager.send_command({"act": "coop_card_applied", "card": card_id})
 	_refresh_ui()
 
+func _gift_is_available(card_id: String) -> bool:
+	var current: float = float(MatchState.card_bonuses.get("damage_percent", 0.0))
+	match card_id:
+		"damage_boost": return current < 30.0
+		"speed_boost": return float(MatchState.card_bonuses.get("speed_percent", 0.0)) < 30.0
+		"range_boost": return float(MatchState.card_bonuses.get("range", 0.0)) < 1.0
+		"tavern_heal": return MatchState.tavern_hp < MatchState.max_tavern_hp
+		"tavern_regen": return float(MatchState.card_bonuses.get("tavern_regen", 0.0)) < 12.0
+		"max_hp": return float(MatchState.card_bonuses.get("max_hp", 0.0)) < 60.0
+		"brokkr_forge":
+			for d in MatchState.placed_runes.values():
+				if d.get("type") == "tower" and int(d.get("level", 1)) < 5:
+					return true
+			return false
+		"loki_curse": return MatchState.spawn_mark_duration <= 0
+		"berserker_rune": return MatchState.desperation_damage_bonus <= 0.0
+	return true
+
 
 func _show_msg(txt: String) -> void:
 	message_label.text = txt
@@ -1123,7 +1428,19 @@ func _show_msg(txt: String) -> void:
 	tw.tween_callback(func(): message_label.visible = false)
 
 func _refresh_ui() -> void:
+	_update_recipe_tracker()
 	navigation.refresh(_selected_cell)
+	if _wave_preview_btn == null:
+		_wave_preview_btn = Button.new()
+		_wave_preview_btn.text = "Следующая волна"
+		_wave_preview_btn.position = Vector2(440, 8)
+		_wave_preview_btn.size = Vector2(190, 34)
+		UiTheme.style_menu_button(_wave_preview_btn)
+		_wave_preview_btn.pressed.connect(func():
+			BattleOverlays.open_wave_preview(self, get_next_wave_plan())
+		)
+		$HudTop.add_child(_wave_preview_btn)
+	_wave_preview_btn.visible = not NetworkManager.is_mp and not MatchState.wave_in_progress and not _is_game_over
 	var endless: bool = bool(GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false)) or MatchState.wave_number > GameData.MAX_WAVES
 	var wave_limit: String = "∞" if endless else str(GameData.MAX_WAVES)
 	wave_label.text = "ВОЛНА  %d / %s" % [MatchState.wave_number, wave_limit]
@@ -1245,7 +1562,14 @@ func _update_info_panel() -> void:
 	elif st.has("effect"):
 		var effects := PackedStringArray()
 		for effect in (st.effect if st.effect is Array else [st.effect]):
-			effects.append(str(EFFECT_NAMES.get(effect, effect)))
+			if effect == "splash" and st.has("splash_factor"):
+				effects.append("взрыв %d%% (радиус %s)" % [roundi(st.splash_factor * 100), st.splash_radius])
+			elif effect == "armor_pierce":
+				effects.append("пробивание брони %d%%" % roundi(st.armor_pierce * 100))
+			elif effect == "fracture":
+				effects.append(GameData.fracture_description(st))
+			else:
+				effects.append(str(EFFECT_NAMES.get(effect, effect)))
 		lines.append("Эффект: " + ", ".join(effects))
 	info_label.text = "\n".join(lines)
 

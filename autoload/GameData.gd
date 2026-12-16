@@ -106,16 +106,86 @@ func format_recipe_ingredients_bbcode(recipe_key: String, placed_runes: Dictiona
 func get_recipe_field_progress(recipe_key: String, placed_runes: Dictionary) -> Vector2i:
 	return _evaluate_recipe_items(recipe_key, placed_runes, true).get("progress", Vector2i.ZERO)
 
+const RUNE_GRADES := ["", "I", "II", "III", "IV", "V"]
+
+func get_recipe_hint(recipe_key: String, placed_runes: Dictionary, hand_runes: Array = [], max_towers: int = -1) -> String:
+	if not RECIPES.has(recipe_key):
+		return ""
+	var missing := RuneManager.get_recipe_requirements(RECIPES[recipe_key])
+	var spare: Array[Dictionary] = []
+	var towers := 0
+	for data: Dictionary in placed_runes.values():
+		var token := RuneManager.cell_token(data)
+		if token.is_empty():
+			continue
+		towers += 1
+		if token in missing:
+			missing.erase(token)
+		elif token[0] == "rune":
+			spare.append(data)
+	if missing.is_empty():
+		return "Готово к сборке"
+
+	# Сначала используем точную руну в руке, если есть место для установки.
+	var full := max_towers >= 0 and towers >= max_towers
+	if not full:
+		for req in missing:
+			if req[0] == "rune" and _candidate_level(hand_runes, req, "type") == req[2]:
+				return "Поставьте на стену руну %s %s" % [req[1], RUNE_GRADES[req[2]]]
+	for req in missing:
+		if req[0] != "rune":
+			continue
+		var level := _candidate_level(spare, req, "rune")
+		if level > 0:
+			return _lower_hint(req, level, false)
+
+	# Остаток не содержит точных компонентов или подходящих рун для понижения.
+	var counts := {}
+	for data in spare:
+		var level := int(data.get("level", 1))
+		if level >= 5:
+			continue
+		var token := RuneManager.cell_token(data)
+		counts[token] = int(counts.get(token, 0)) + 1
+		if counts[token] < 2:
+			continue
+		var upgrade := ["rune", data.rune, level + 1]
+		if full or upgrade in missing:
+			var prefix := "Лимит башен. " if full else ""
+			return prefix + "Слейте две руны %s %s в %s" % [data.rune, RUNE_GRADES[level], RUNE_GRADES[level + 1]]
+	if full:
+		return "Лимит башен. Освободите место, сохранив компоненты рецепта"
+	for req in missing:
+		if req[0] == "rune":
+			var level := _candidate_level(hand_runes, req, "type")
+			if level > 0:
+				return _lower_hint(req, level, true)
+	var first: Array = missing[0]
+	if first[0] == "recipe":
+		return "Сначала соберите башню «%s»" % RECIPES[first[1]].name
+	return "Нужна руна %s %s" % [first[1], RUNE_GRADES[first[2]]]
+
+func _candidate_level(runes: Array, req: Array, key: String) -> int:
+	var best := 0
+	for rune: Dictionary in runes:
+		var level := int(rune.get("level", 1))
+		if rune.get(key) == req[1] and level >= req[2] and (best == 0 or level < best):
+			best = level
+	return best
+
+func _lower_hint(req: Array, level: int, from_hand: bool) -> String:
+	var steps := level - int(req[2])
+	var action := "Поставьте" if from_hand else "Выберите"
+	var loss := "1 уровень" if steps == 1 else "%d уровня" % steps
+	return "%s руну %s %s и понизьте до %s за %d шаг%s. Потеряете %s" % [
+		action, req[1], RUNE_GRADES[level], RUNE_GRADES[req[2]], steps, "" if steps == 1 else "а", loss]
+
 func _evaluate_recipe_items(recipe_key: String, placed_runes: Dictionary, check_field: bool) -> Dictionary:
 	var rec: Dictionary = RECIPES.get(recipe_key, {})
 	if rec.is_empty():
 		return {"bbcode": "", "progress": Vector2i.ZERO}
 
-	var items: Array = rec["ingredients"].duplicate() if rec.has("ingredients") else []
-	if items.is_empty():
-		var lvl: int = int(rec.get("rune_level", 1))
-		for rt in rec.get("rune_types", []):
-			items.append(["rune", str(rt), lvl])
+	var items := RuneManager.get_recipe_requirements(rec)
 
 	var parts: Array[String] = []
 	var used_field := {}
@@ -373,11 +443,12 @@ const UNLOCKABLE_MONSTERS := {
 }
 
 const UNLOCKABLE_RUNES := {"Турисаз": "damage_100k"}
-const UNLOCKABLE_RECIPES := {"skadi_bow": "reach_wave_15"}
+const UNLOCKABLE_RECIPES := {"skadi_bow": "reach_wave_6"}
 
 const ACHIEVEMENTS := {
 	"first_blood": {"name": "Первая кровь", "desc": "Пройдите 5-ю волну в любом забеге", "target": 5, "stat_key": "max_wave_reached", "reward_text": "Почёт защитника таверны"},
-	"reach_wave_15": {"name": "Ледяной бастион", "desc": "Дойдите до 15-й волны", "target": 15, "stat_key": "max_wave_reached", "reward_text": "Открывает рецепт: Лук Скади"},
+	"reach_wave_6": {"name": "Ледяной след", "desc": "Дойдите до 6-й волны", "target": 6, "stat_key": "max_wave_reached", "reward_text": "Открывает рецепт: Лук Скади"},
+	"reach_wave_15": {"name": "Ледяной бастион", "desc": "Дойдите до 15-й волны", "target": 15, "stat_key": "max_wave_reached", "reward_text": "Знак защитника бастиона"},
 	"reach_wave_30": {"name": "Стена щитов Асгарда", "desc": "Дойдите до 30-й волны", "target": 30, "stat_key": "max_wave_reached", "reward_text": "Знак ветерана Мидгарда"},
 	"first_victory": {"name": "Спаситель таверны", "desc": "Одержите первую полную победу (40 волн)", "target": 1, "stat_key": "total_wins", "reward_text": "Слава зала пиров"},
 	"damage_100k": {"name": "Молот Сварога", "desc": "Нанесите 100 000 суммарного урона за все игры", "target": 100000, "stat_key": "total_damage", "reward_text": "Открывает руну: Турисаз"},
@@ -639,7 +710,7 @@ const RECIPES := {
 		"name": "Фимбулвинтер",
 		"rune_types": ["Иса", "Иса", "Иса"],
 		"rune_level": 1,
-		"damage": 18,
+		"damage": 26.0,
 		"range": 2.3,
 		"attack_speed": 0,
 		"color": Color("#78c8ff"),
@@ -664,11 +735,11 @@ const RECIPES := {
 	},
 	"gridrvel": {
 		"name": "Гридрвель",
-		"rune_types": ["Альгиз", "Альгиз", "Альгиз"],
+		"rune_types": ["Уруз", "Альгиз", "Альгиз"],
 		"rune_level": 1,
 		"damage": 38,
 		"range": 2.8,
-		"attack_speed": 1.2,
+		"attack_speed": 1.38,
 		"color": Color("#c878f0"),
 		"attack_mode": "projectile",
 		"damage_school": "physical",
@@ -694,7 +765,7 @@ const RECIPES := {
 		"name": "Ледяной молот",
 		"rune_types": ["Уруз", "Уруз", "Иса"],
 		"rune_level": 1,
-		"damage": 125,
+		"damage": 100,
 		"range": 2.8,
 		"attack_speed": 0.55,
 		"color": Color("#96c8ff"),
@@ -723,14 +794,19 @@ const RECIPES := {
 		"name": "Камнелом",
 		"rune_types": ["Уруз", "Уруз", "Уруз"],
 		"rune_level": 1,
-		"damage": 32,
-		"range": 2.0,
-		"attack_speed": 0.85,
+		"damage": 44,
+		"range": 2.5,
+		"attack_speed": 0.95,
 		"color": Color("#dc965a"),
 		"attack_mode": "projectile",
 		"damage_school": "physical",
-		"effect": "splash",
-		"splash_radius": 1.0
+		"effect": ["splash", "armor_pierce", "fracture"],
+		"splash_radius": 1.6,
+		"splash_factor": 0.75,
+		"armor_pierce": 0.5,
+		"fracture_bonus": 0.08,
+		"fracture_limit": 3,
+		"fracture_duration": 240
 	},
 	"fenrir_hunt": {
 		"name": "Охота Фенрира",
@@ -822,7 +898,7 @@ const RECIPES := {
 		"name": "Лук Скади",
 		"rune_types": ["Иса", "Иса", "Альгиз"],
 		"rune_level": 1,
-		"damage": 52,
+		"damage": 57.2,
 		"range": 3.5,
 		"attack_speed": 1.15,
 		"color": Color("#8ce1ff"),
@@ -891,17 +967,51 @@ const WAVE_CONFIG := {
 
 
 # Вес каждого противника берётся напрямую из VERSUS_MONSTER_COSTS (small_rat = 8 ... troll = 45, nix = 50).
-# Бюджеты волн 1–9 масштабированы под эти значения с сохранением пропорции кривой.
+# Утверждённый budget10, включая спутников. Повторно умножать не нужно.
 const EARLY_WAVE_WEIGHT_BUDGETS := {
-	1: 40,
-	2: 56,
-	3: 88,
-	4: 112,
-	5: 144,
-	6: 172,
-	7: 204,
-	8: 240,
-	9: 280,
+	1: 44,
+	2: 61,
+	3: 96,
+	4: 123,
+	5: 158,
+	6: 189,
+	7: 224,
+	8: 264,
+	9: 308,
+}
+
+# Старые цены обычной очереди для сетевой игры, бесконечного режима
+# и архивных экспериментов. Одиночная кампания использует POWER_7S.
+const CAMPAIGN_WAVE_BUDGETS := {
+	1: 116, 2: 163, 3: 257, 4: 378, 5: 494, 6: 578, 7: 683, 8: 819, 9: 945,
+	10: 630, 11: 1313, 12: 1470, 13: 1733, 14: 2048, 15: 1470, 16: 1470,
+	17: 1418, 18: 1050, 19: 945, 20: 683, 21: 351, 22: 341, 23: 252,
+	24: 375, 25: 346, 26: 320, 27: 330, 28: 360, 29: 400, 30: 645,
+}
+
+# Дополнительное ускорение всех врагов начиная с 7-й волны.
+const POST_WAVE_6_ENEMY_SPEED_MULT := 1.10
+
+# Одиночная кампания. Индекс 0 не используется. Эталон не зависит от игрока.
+const POWER_7S := [
+	0, 77, 154, 874, 951, 1028, 1335, 1422, 1535, 1733, 1896,
+	2040, 2669, 2944, 3283, 3512, 3713, 3882, 4227, 4546, 4806,
+	5596, 5966, 6266, 6574, 6814, 7421, 8198, 8804, 9831, 9975,
+]
+const WAVE_LOAD := [
+	0.0, 2.4, 1.8, 0.8, 1.5, 2.0, 2.1, 2.4, 2.6, 2.8, 2.6,
+	3.0, 2.8, 3.0, 3.1, 3.3, 3.5, 3.8, 4.0, 4.2, 5.8,
+	3.5, 3.8, 4.0, 4.2, 4.4, 3.7, 4.0, 4.2, 4.4, 12.0,
+]
+const HP_REFERENCE_WAVE := 17
+const POWER_HP_EXPONENT := 0.85
+const HP_GROWTH_AFTER_PROFILE := 1.05
+const ADAPTATION_EXPONENT := 0.25
+const CAMPAIGN_BUDGET_MULT := 1.10
+const THREAT_MODIFIERS := {
+	"regen": 1.10, "slow_immune": 1.10, "stun_immune": 1.05, "enrage": 1.15,
+	"hex": 1.12, "periodic_shield": 1.20, "nix_bond": 1.20, "aegir_tide": 1.25,
+	"lindworm_scales": 1.22, "poison_resist": 1.05,
 }
 
 # Ключ-враг не выйдет на поле без наличия в очереди хотя бы по 1 врагу из списка.
@@ -952,6 +1062,18 @@ const WAVE_STAGE_TEMPLATES := [{
 	"count_per_wave": 2
 }]
 
+static func fracture_description(stats: Dictionary) -> String:
+	return "Раскол: +%d%% к входящему физ. урону за заряд (до %d, %s с)" % [
+		roundi(stats.fracture_bonus * 100), stats.fracture_limit, String.num(stats.fracture_duration / 60.0, 1)]
+
+static func get_effects(stats: Dictionary) -> Array:
+	# Both historical field names are supported; plural takes precedence.
+	var value: Variant = stats.get("effects", stats.get("effect", []))
+	if value is Array:
+		return value
+	if value is String and not value.is_empty():
+		return [value]
+	return []
 
 func _ready() -> void:
 	_load_enemies()

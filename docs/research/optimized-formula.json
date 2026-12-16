@@ -1,0 +1,984 @@
+{
+  "formula": "p = sigmoid(alpha_wave + beta_dps*ln(DPS/DPS_ref_wave) + beta_load*ln(load_factor))",
+  "inverse": "load_factor = exp((logit(p_target) - alpha_wave - beta_dps*ln(DPS/DPS_ref_wave))/beta_load)",
+  "load_axis": "multiplier",
+  "dps_metric": "nominal",
+  "beta_dps": -0.09828982455203499,
+  "beta_load": -3.639727759929017,
+  "validation": {
+    "heldout_seeds": [
+      0
+    ],
+    "n": 250,
+    "brier": 0.04114065070219154,
+    "wave_only_brier": 0.06820820939916716,
+    "by_strategy": {
+      "optimized_crowd3": 0.03922655083856105,
+      "optimized_primary": 0.04305475056582203
+    },
+    "by_stage": {
+      "early": 0.001518317900150671,
+      "mid": 0.05032526407640335,
+      "late": 0.09225470032259914
+    },
+    "normalization": "Training seeds only; held-out features do not set reference DPS."
+  },
+  "waves": [
+    {
+      "wave": 1,
+      "dps_reference": 8.5,
+      "alpha": 4.115247269643822,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.7711077617535347,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.2905864155703792,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9233579757699397,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6937901729502933,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 2,
+      "dps_reference": 17.0,
+      "alpha": 4.115247269643822,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.7711077617535347,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.2905864155703792,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9233579757699397,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6937901729502933,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "dps_reference": 63.5,
+      "alpha": 4.115674341669658,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.771432932238235,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.290855200171714,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9235836686332288,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.693988927606868,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 4,
+      "dps_reference": 72.0,
+      "alpha": 4.115630287749896,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.7713993880411967,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.290827472674748,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9235603864282549,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6939684243149762,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 5,
+      "dps_reference": 83.825,
+      "alpha": 4.1136970484304625,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.7699277517042042,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.28961102405853,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.922538959717517,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6930689128632175,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 6,
+      "dps_reference": 127.0,
+      "alpha": 4.115674341669658,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.771432932238235,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.290855200171714,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9235836686332288,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.693988927606868,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 7,
+      "dps_reference": 140.8,
+      "alpha": 4.114470702257954,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.7705165850227513,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.2900977512869383,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.922947654491231,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6934288267222979,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 8,
+      "dps_reference": 152.625,
+      "alpha": 4.1152312782872835,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.771095586756447,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.290576351767259,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.923349525402878,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6937827312005684,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 9,
+      "dps_reference": 190.5,
+      "alpha": 4.115674341669658,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.771432932238235,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.290855200171714,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9235836686332288,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.693988927606868,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 10,
+      "dps_reference": 207.925,
+      "alpha": 4.115754805285767,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.77149420110096,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.2909058447646786,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9236261938491062,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.694026377105954,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 11,
+      "dps_reference": 230.325,
+      "alpha": 4.115114270440211,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.7710065046221932,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.290502716837067,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.923287695676954,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6937282813355483,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 12,
+      "dps_reference": 254.0,
+      "alpha": 4.116490999947601,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.772054837976223,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.291369264927644,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.92401531816265,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.694369056392202,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 13,
+      "dps_reference": 282.0,
+      "alpha": 4.11519651743957,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.771069121817839,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.2905544759565446,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.923331156737663,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6937665549790728,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 14,
+      "dps_reference": 308.025,
+      "alpha": 4.116223613189477,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.771851200896723,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.291200939345201,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9238739786570471,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.694244586860968,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 15,
+      "dps_reference": 335.25,
+      "alpha": 3.240513766536286,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 0.8
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.1791127047190906,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 1.8012457069759815,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.5124687168682684,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.331943757636015,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 16,
+      "dps_reference": 352.15,
+      "alpha": 4.117284717628775,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 1,
+        "1.5": 1
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 2.7726594076043125,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 2.2918689997255757,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.9244349351231098,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 1.6947385887896986,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 17,
+      "dps_reference": 380.15,
+      "alpha": 2.1021197435512917,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 0.7,
+        "1.5": 0.6
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 1.5938441053498527,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 1.3174650609549288,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.1062481273621414,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.9742087695456576,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 18,
+      "dps_reference": 415.825,
+      "alpha": 0.020629576778119517,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 0.9,
+        "1.0": 0.5,
+        "1.25": 0.2,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.8996657667672316,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.7436600670508375,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.6244359573169262,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.549904646698348,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 19,
+      "dps_reference": 437.65,
+      "alpha": 0.3453509623816003,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 0.8,
+        "1.0": 0.6,
+        "1.25": 0.3,
+        "1.5": 0.2
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.9836195327000905,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.8130559088278797,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.6827062084892255,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.6012198880909319,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 20,
+      "dps_reference": 473.625,
+      "alpha": 1.0144437565603357,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 0.5,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 1.1821257965034686,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.9771403798648054,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.8204845406768269,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.7225532997827522,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 21,
+      "dps_reference": 522.375,
+      "alpha": -0.991348687773466,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 0.7,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.6812889527093793,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.563150679916818,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.4728659632378738,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.41642571572479253,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 22,
+      "dps_reference": 539.875,
+      "alpha": -1.4880977184106297,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 0.3,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.5943728411952095,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.49130617531964715,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.41253962060661375,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.36329979345441704,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 23,
+      "dps_reference": 566.825,
+      "alpha": -2.3653733442869633,
+      "empirical": {
+        "0.5": 0.5,
+        "0.75": 0.2,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.46706992889789317,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.38607810530541603,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.32418178945866666,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.2854881598495579,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 24,
+      "dps_reference": 704.05,
+      "alpha": 2.101900057529914,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 1,
+        "1.25": 0.7,
+        "1.5": 0.6
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 1.593747907302497,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 1.3173855440398818,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 1.1061813586553488,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.9741499702057268,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 25,
+      "dps_reference": 734.4,
+      "alpha": 0.6759918891832748,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 0.8,
+        "1.25": 0.2,
+        "1.5": 0.2
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 1.0771580128944265,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.8903744364663229,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.7476289749028024,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.6583936150504406,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Exploratory ridge fit; not a global maximum or a player win probability.",
+    "Recommendations outside tested load range or empirical win range are unsupported extrapolation.",
+    "Wave intercepts absorb HP scaling, composition, geometry and unmodelled abilities.",
+    "Early monetary budget and late regular-enemy-count multiplier are different interventions."
+  ]
+}

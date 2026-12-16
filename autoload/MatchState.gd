@@ -43,6 +43,8 @@ var spawn_mark_duration: int = 0
 var spawn_mark_factor: float = 1.2
 var desperation_damage_bonus: float = 0.0
 var strongest_target_bonus: float = 0.0
+var first_recipe_key: String = ""
+var first_recipe_wave: int = 0
 
 func reset_for_new_run() -> void:
 	placed_runes.clear()
@@ -71,6 +73,8 @@ func reset_for_new_run() -> void:
 	spawn_mark_factor = 1.2
 	desperation_damage_bonus = 0.0
 	strongest_target_bonus = 0.0
+	first_recipe_key = ""
+	first_recipe_wave = 0
 
 	# Копируем базовые статы рун и рецептов для модификации в рамках забега
 	rune_stats = GameData.RUNES_CONFIG.duplicate(true)

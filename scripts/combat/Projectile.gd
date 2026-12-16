@@ -74,7 +74,6 @@ func _on_impact() -> void:
 	var impact_dmg := damage
 	var effs: Array = _get_effects()
 
-
 	if "execute" in effs:
 		var threshold: float = combat_stats.get("execute_threshold", 0.35)
 		if target.hp <= target.max_hp * threshold:
@@ -94,6 +93,8 @@ func _on_impact() -> void:
 	var dealt := target.take_damage(impact_dmg, damage_school, "projectile", pierce)
 	if dealt <= 0.0:
 		return
+	if "fracture" in effs:
+		target.apply_fracture(combat_stats)
 
 	if source_key == "Уруз" and CombatVisualsAPI.effects_enabled:
 		var burst := ImpactBurst.new()

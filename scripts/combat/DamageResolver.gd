@@ -40,6 +40,9 @@ static func resolve_defended_damage(enemy: Enemy, amount: float, school: String,
 		if school == "magic":
 			amount *= float(scales.get("low_hp_magic_mult", 0.50) if low_hp else scales.get("base_magic_mult", 0.75))
 
+	if school == "physical" and enemy.fracture_stacks > 0 and delivery != "poison":
+		amount *= 1.0 + enemy.fracture_stacks * enemy.fracture_bonus
+
 	return amount
 
 static func resolve_total_damage(enemy: Enemy, amount: float, school: String, delivery: String, armor_pierce: float) -> float:

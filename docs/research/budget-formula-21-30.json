@@ -1,0 +1,412 @@
+{
+  "formula": "p = sigmoid(alpha_wave + beta_dps*ln(DPS/DPS_ref_wave) + beta_load*ln(load_factor))",
+  "inverse": "load_factor = exp((logit(p_target) - alpha_wave - beta_dps*ln(DPS/DPS_ref_wave))/beta_load)",
+  "load_axis": "multiplier",
+  "dps_metric": "crowd3",
+  "beta_dps": 0.2289565015291073,
+  "beta_load": -2.2254807916787667,
+  "validation": {
+    "heldout_seeds": [
+      0
+    ],
+    "n": 100,
+    "brier": 0.04670444366001281,
+    "wave_only_brier": 0.08147392290249433,
+    "by_strategy": {
+      "optimized_crowd3": 0.046767239994568235,
+      "optimized_primary": 0.04664164732545737
+    },
+    "by_stage": {
+      "late": 0.04670444366001281
+    },
+    "normalization": "Training seeds only; held-out features do not set reference DPS."
+  },
+  "waves": [
+    {
+      "wave": 21,
+      "dps_reference": 778.2145,
+      "alpha": -0.23885455038682857,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 0.3333333333333333,
+        "1.25": 0.16666666666666666,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.7486233384458282,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.5482747064418129,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.4119906087198287,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.33466324578455336,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 22,
+      "dps_reference": 812.0945000000002,
+      "alpha": 0.05422073227033382,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 0.6666666666666666,
+        "1.25": 0.16666666666666666,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.8539961987929583,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.6254473927672172,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.4699805572660361,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.38176894186742366,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 23,
+      "dps_reference": 849.9445000000001,
+      "alpha": -0.3853330624933389,
+      "empirical": {
+        "0.5": 1,
+        "0.75": 1,
+        "1.0": 0.3333333333333333,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.7009363993737846,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.5133498768537953,
+          "within_tested_ranges": true,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.3857470092388618,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.31334536135349617,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 24,
+      "dps_reference": 885.6645000000001,
+      "alpha": -3.813123425970855,
+      "empirical": {
+        "0.5": 0,
+        "0.75": 0,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.15023038892228907,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.11002532001741445,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.08267643580121867,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.06715872587753578,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 25,
+      "dps_reference": 930.9845,
+      "alpha": -3.816360726061079,
+      "empirical": {
+        "0.5": 0,
+        "0.75": 0,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.15001201485384616,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.10986538781637113,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.082556257788103,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.06706110432235958,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 26,
+      "dps_reference": 969.7845000000001,
+      "alpha": -3.818432332615284,
+      "empirical": {
+        "0.5": 0,
+        "0.75": 0,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.14987243994501534,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.10976316632762523,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.08247944539300638,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.06699870900335123,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 27,
+      "dps_reference": 1033.8845000000001,
+      "alpha": -3.81886811422116,
+      "empirical": {
+        "0.5": 0,
+        "0.75": 0,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.1498430956079488,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.10974167520256323,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.08246329629549683,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.06698559096309825,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 28,
+      "dps_reference": 1104.0845,
+      "alpha": -3.817890116561086,
+      "empirical": {
+        "0.5": 0,
+        "0.75": 0,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.14990895930910714,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.10978991227929225,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.08249954313010538,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.06701503455492479,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 29,
+      "dps_reference": 1242.3345,
+      "alpha": -3.8123974012156263,
+      "empirical": {
+        "0.5": 0,
+        "0.75": 0,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.15027940699287948,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.11006121973745135,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.08270341196360056,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.06718063882863338,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    },
+    {
+      "wave": 30,
+      "dps_reference": 1278.2445,
+      "alpha": -3.8128146974598796,
+      "empirical": {
+        "0.5": 0,
+        "0.75": 0,
+        "1.0": 0,
+        "1.25": 0,
+        "1.5": 0
+      },
+      "targets": [
+        {
+          "target": 0.6,
+          "load_factor": 0.15025123099005464,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.75,
+          "load_factor": 0.11004058427381544,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.85,
+          "load_factor": 0.08268790583660861,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        },
+        {
+          "target": 0.9,
+          "load_factor": 0.06716804307844187,
+          "within_tested_ranges": false,
+          "interpolation_supported": false
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Exploratory ridge fit; not a global maximum or a player win probability.",
+    "Recommendations outside tested load range or empirical win range are unsupported extrapolation.",
+    "Wave intercepts absorb HP scaling, composition, geometry and unmodelled abilities.",
+    "Early monetary budget and late regular-enemy-count multiplier are different interventions."
+  ]
+}

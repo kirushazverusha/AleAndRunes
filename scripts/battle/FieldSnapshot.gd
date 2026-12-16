@@ -10,6 +10,7 @@ static func capture(battle: Control) -> Dictionary:
 				"max_hp": enemy.max_hp, "checkpoint": enemy.checkpoint_index,
 				"poison": enemy.poison_timer, "stun": enemy.stun_timer,
 				"mark": enemy.mark_timer, "shield": enemy.shield_active,
+				"fracture": enemy.fracture_stacks,
 				"ward": enemy.nix_invulnerable, "flip": enemy.sprite.flip_h,
 				"pose": enemy.animation_state, "frame": enemy.animation_frame,
 				"alpha": enemy.modulate.a})
@@ -42,6 +43,7 @@ static func apply_enemies(battle: Control, snapshot: Dictionary) -> void:
 		enemy.poison_timer = float(entry["poison"])
 		enemy.stun_timer = float(entry["stun"])
 		enemy.mark_timer = float(entry["mark"])
+		enemy.fracture_stacks = int(entry.get("fracture", 0))
 		enemy.shield_active = float(entry["shield"])
 		enemy.nix_invulnerable = bool(entry["ward"])
 		enemy.sprite.flip_h = bool(entry["flip"])
