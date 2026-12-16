@@ -38,7 +38,7 @@ def standard(sequence, required):
 
 
 def ragnarok(sequence):
-    answers=[0]*25
+    answers=[0]*len(sequence)
     # Each candidate k reserves 3*k I leaves and 16*k I-equivalent for V,
     # independently for Uruz and Sovelo; a placement goes to only one reserve.
     for k in range(1,4):
@@ -66,7 +66,7 @@ def main():
     for seed,sequence in hands.items():
         counts={key:(ragnarok(sequence) if key=='ragnarok' else standard(sequence,leaves(key,recipes))) for key in recipes}
         rune_counts={f'{name}:{level}':standard(sequence,[(name,level)]) for name in constant('RUNES_CONFIG') if name not in constant('UNLOCKABLE_RUNES') for level in range(1,6)}
-        for w in range(1,26):
+        for w in range(1,len(sequence)+1):
             records.append(dict(seed=int(seed),wave=w,recipe_max_counts={key:(0 if key=='skadi_bow' and w<7 else values[w-1]) for key,values in counts.items()},
                 rune_max_counts={key:min(16,values[w-1]) for key,values in rune_counts.items()}))
         print('AVAIL seed',seed,flush=True)

@@ -10,6 +10,7 @@ const DamageStatsPanel := preload("res://scripts/ui/DamageStatsPanel.gd")
 const TowerFxLayer := preload("res://scripts/ui/TowerFx.gd")
 const PatronFxLayer := preload("res://scripts/ui/PatronFx.gd")
 const BossFxLayer := preload("res://scripts/ui/BossFx.gd")
+const WavePowerModelAPI := preload("res://scripts/battle/WavePowerModel.gd")
 
 
 var _map_template: MapTemplate
@@ -47,6 +48,10 @@ const GIFTS := [
 
 var _spawn_queue: Array[String] = []
 var _prepared_wave: int = -1
+var _prepared_seed := 0
+var _prepared_budget := -1
+var _prepared_event: Variant = null
+var _wave_hp_factor := 1.0
 var _prepared_queue: Array[String] = []
 var _prepared_weather: Variant = null
 var _wave_preview_btn: Button
@@ -58,11 +63,11 @@ var _tower_nodes: Dictionary = {}   # Vector2i -> Tower
 var _tower_fx: Node2D
 var _wall_nodes: Dictionary = {}    # Vector2i -> Node2D
 var _path_line: Line2D
-var navigation := preload("res://scripts/ui/FieldNavigation.gd").new()
+@onready var navigation := preload("res://scripts/ui/FieldNavigation.gd").new()
 var _recipe_book_panel: Panel
 var _pinned_recipe := ""
-var _recipe_tracker := preload("res://scripts/ui/RecipeTracker.gd").new()
-var _stats_visual := DamageStatsPanel.new()
+@onready var _recipe_tracker := preload("res://scripts/ui/RecipeTracker.gd").new()
+@onready var _stats_visual := DamageStatsPanel.new()
 var _debug_tower_panel: Panel
 var _debug_event_panel: Panel
 var _wave_builder_panel: Panel
@@ -849,16 +854,37 @@ func get_next_wave_plan() -> Dictionary:
 	var next_wave := MatchState.wave_number + 1
 	if _prepared_wave != next_wave:
 		_prepared_wave = next_wave
-		_prepared_queue = WaveBuilder.build_wave_queue(next_wave, [], SaveManager.get_unlocked_monsters_list())
+		_prepared_seed = randi()
+		_prepared_queue.clear()
+		_prepared_budget = -1
 		_prepared_weather = null
 		if next_wave >= 11 and randf() < GameData.WEATHER_CHANCE:
 			_prepared_weather = str(GameData.WEATHER_EVENTS.keys().pick_random())
+	var weather: Variant = _debug_forced_weather if _debug_forced_weather != null else _prepared_weather
+	var budget := _get_adaptive_wave_budget(next_wave)
+	if budget != _prepared_budget or _prepared_queue.is_empty() or weather != _prepared_event:
+		_prepared_event = weather
+		_prepared_budget = budget
+		var allowed := SaveManager.get_unlocked_monsters_list()
+		if budget > 0:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = _prepared_seed
+			_prepared_queue = WaveBuilder.campaign_queue(next_wave, allowed, budget, GameData.WEATHER_EVENTS.get(str(weather), {}), rng)
+		else:
+			_prepared_queue = WaveBuilder.build_wave_queue(next_wave, [], allowed)
 	var queue: Array[String] = _prepared_queue.duplicate()
 	if not _debug_override_wave.is_empty():
 		queue = _debug_override_wave.duplicate()
 	else:
 		queue = preload("res://scripts/battle/OpeningBalance.gd").adjust(queue, next_wave, MatchState.placed_runes)
-	return {"wave": next_wave, "queue": queue, "weather": _debug_forced_weather if _debug_forced_weather != null else _prepared_weather}
+	var hp_factor := WavePowerModelAPI.fixed_hp_factor(next_wave, budget, GameData.WEATHER_EVENTS.get(str(weather), {}))
+	return {"wave": next_wave, "queue": queue, "weather": weather, "hp_factor": hp_factor, "budget": budget}
+
+func _get_adaptive_wave_budget(wave_num: int) -> int:
+	if NetworkManager.is_mp or wave_num >= GameData.POWER_7S.size() or not _debug_override_wave.is_empty() or GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false):
+		return -1
+	var power := WavePowerModelAPI.estimate_towers_damage_7s(_tower_nodes, _path_line.points, GameData.WAVE_CONFIG.has(wave_num))
+	return WavePowerModelAPI.budget(wave_num, power)
 
 func _next_wave_summary() -> String:
 	var plan := get_next_wave_plan()
@@ -877,6 +903,7 @@ func _launch_wave_now() -> void:
 	if NetworkManager.is_coop_client():
 		return
 	var solo_plan: Dictionary = get_next_wave_plan() if not NetworkManager.is_mp else {}
+	_wave_hp_factor = float(solo_plan.get("hp_factor", 1.0))
 	_mp.reset_turn_state()
 	MatchState.wave_number += 1
 	MatchState.active_weather = null
@@ -940,7 +967,7 @@ func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int, as_shadow_clone: boo
 		var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 		e.event_incoming_mult = float(w_cfg.get("split_incoming_mult", 0.75))
 	enemies_layer.add_child(e)
-	e.setup(etype, MatchState.wave_number, pos, cp_idx)
+	e.setup(etype, MatchState.wave_number, pos, cp_idx, _wave_hp_factor)
 	if as_shadow_clone:
 		e.abilities.erase("split_rats")
 		e.scale = Vector2(0.82, 0.82)

@@ -67,7 +67,7 @@ var boss_visual := false
 @onready var hp_bar: ProgressBar = $HpBar
 @onready var hp_label: Label = $HpLabel
 
-func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int = -1) -> void:
+func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int = -1, wave_hp_factor := 1.0) -> void:
 	type_key = etype
 	wave_number = wave_num
 	position = start_pos
@@ -84,14 +84,11 @@ func setup(etype: String, wave_num: int, start_pos: Vector2, start_cp_idx: int =
 	if wave_number < int(get_ability_cfg("evasive").get("min_wave", 4)):
 		abilities.erase("evasive")
 
-	var diff := maxf(0.0, float(wave_number - 1))
-	var mid_steps := clampf(diff - 5.0, 0.0, 9.0)
-	var late_steps := maxf(0.0, diff - 14.0)
-	var hp_scale := pow(1.17, mid_steps) * pow(1.21, late_steps)
-
+	var model := preload("res://scripts/battle/WavePowerModel.gd")
+	var hp_scale := model.hp_scale(wave_number) * wave_hp_factor
 	if NetworkManager.is_mp and NetworkManager.mp_mode == "coop":
 		hp_scale *= 2.2
-	var spd_scale := 1.0 + minf(diff, 5.0) * 0.012 + maxf(0.0, diff - 5.0) * 0.018
+	var spd_scale := model.speed_scale(wave_number)
 	max_hp = roundf(float(data.get("hp", 30)) * hp_scale)
 	hp = max_hp
 	base_speed = float(data.get("speed", 1.0)) * 60.0 * spd_scale

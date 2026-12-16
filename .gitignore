@@ -5,7 +5,7 @@
 graphify-out
 AGENTS.md
 AGENT.md
-
+docs/research/
 # Python tools used to compare the original Pygame implementation.
 __pycache__/
 *.py[cod]

@@ -139,7 +139,9 @@ static func get_recipe_cells(recipe_key: String, placed_runes: Dictionary, selec
 				available.remove_at(i)
 				break
 
-	return used_cells if used_cells.size() == needed.size() else []
+	if used_cells.size() != needed.size():
+		used_cells.clear()
+	return used_cells
 
 static func get_merge_cells(placed_runes: Dictionary, selected_cell: Vector2i) -> Array[Vector2i]:
 	if not placed_runes.has(selected_cell):

@@ -11,7 +11,7 @@ func _export() -> void:
 	var save = get_tree().root.get_node("SaveManager")
 	for run_seed in range(5):
 		var sequence: Array = []
-		for wave in range(1,26):
+		for wave in range(1,31):
 			seed(100000+run_seed*100+wave)
 			sequence.append(RuneManager.generate_hand(maxi(1,wave-1),0,0,save.get_unlocked_runes_list()))
 		hands[str(run_seed)] = sequence

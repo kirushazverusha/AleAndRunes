@@ -36,10 +36,6 @@ func _ready() -> void:
 		var plan_text := FileAccess.get_file_as_string("res://docs/research/available-towers.json")
 		plan_sha256 = plan_text.sha256_text()
 		var data = JSON.parse_string(plan_text)
-		if int(data.get("ragnarok_design_min_wave",0)) != 24:
-			push_error("Research plans require Ragnarok design minimum wave 24")
-			get_tree().quit(2)
-			return
 		for row: Dictionary in data.rows:
 			if int(row.wave) < 24:
 				for item: Dictionary in row.inventory + row.primary_inventory:
@@ -61,7 +57,7 @@ func _ready() -> void:
 				if wave < first_wave: continue
 				seed(200000 + run_seed * 100 + wave)
 				var base := WaveBuilder.build_wave_queue(wave,[],SaveManager.get_unlocked_monsters_list())
-				var multipliers := [1.0] if budget_profile in ["proposal", "proposal2"] else MULTIPLIERS
+				var multipliers := [1.0] if budget_profile in ["proposal", "proposal2"] else ([0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0] if wave >= 24 else MULTIPLIERS)
 				for multiplier: float in multipliers:
 					seed(200000 + run_seed * 100 + wave)
 					var queue := _queue(wave,base,multiplier)
@@ -220,7 +216,7 @@ func _trial(wave: int, run_seed: int, strategy: String, multiplier: float, inven
 	for tower: Tower in battle.towers_layer.get_children():
 		var stats := tower.get_stats()
 		nominal += float(stats.get("damage",0))*(1.0 if stats.get("attack_mode", "projectile")=="aura" else float(stats.get("attack_speed",0)))
-	var scale := pow(1.17,clampf(wave-6,0,9))*pow(1.21,maxi(0,wave-15))
+	var scale := preload("res://scripts/battle/WavePowerModel.gd").hp_scale(wave)
 	var hp := 0.0
 	for key: String in queue: hp += roundf(float(GameData.enemy_types[key].get("hp",30))*scale)
 	MatchState.wave_number = wave-1
@@ -253,4 +249,4 @@ func _trial(wave: int, run_seed: int, strategy: String, multiplier: float, inven
 func _save() -> void:
 	DirAccess.make_dir_recursive_absolute("res://docs/research")
 	var file := FileAccess.open(output,FileAccess.WRITE)
-	file.store_string(JSON.stringify({"mode":"independent_wave_inventory_snapshot","plan_sha256":plan_sha256,"ragnarok_design_min_wave":24 if optimized else null,"rows":rows,"failures":failures,"seeds":seed_count,"step":STEP,"cells":CELLS,"independent_wave_hp":100,"weather":false,"gifts":false},"\t"))
+	file.store_string(JSON.stringify({"mode":"independent_wave_inventory_snapshot","plan_sha256":plan_sha256,"ragnarok_design_min_wave":0 if optimized else null,"rows":rows,"failures":failures,"seeds":seed_count,"step":STEP,"cells":CELLS,"independent_wave_hp":100,"weather":false,"gifts":false},"\t"))

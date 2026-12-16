@@ -1,5 +1,7 @@
 extends Node
 
+const WavePowerModelAPI := preload("res://scripts/battle/WavePowerModel.gd")
+
 var failures: Array[String] = []
 var checks: int = 0
 
@@ -32,6 +34,7 @@ func _ready() -> void:
 	_test_cards()
 	_test_recipes_and_merges()
 	_test_waves()
+	_test_campaign_power()
 	var results := preload("res://tests/godot/BuildComparison.gd")._summarize_wave10([
 		{"route": "a", "wave": 10, "lost": true, "hp": 0},
 		{"route": "a", "wave": 10, "lost": false, "hp": 30}])
@@ -349,6 +352,9 @@ func _test_recipes_and_merges() -> void:
 	check(Pathfinder.is_path_valid({}), "Empty board reaches all checkpoints")
 
 func _test_waves() -> void:
+	check(WavePowerModelAPI.adaptive_budget(100, 50.0, 50.0) == 100, "Adaptive budget keeps reference power unchanged")
+	check(WavePowerModelAPI.adaptive_budget(100, 1000.0, 50.0) == 115, "Adaptive budget caps the upper adjustment")
+	check(WavePowerModelAPI.adaptive_budget(100, 1.0, 1000.0) == 90, "Adaptive budget caps the lower adjustment")
 	var experiment := preload("res://tests/godot/EarlyWaveExperiment.gd")
 	check(GameData.EARLY_WAVE_WEIGHT_BUDGETS.size() == experiment.BASE_BUDGETS.size(), "Early wave range matches budget10")
 	for wave: int in experiment.BASE_BUDGETS:
@@ -454,16 +460,84 @@ func _test_waves() -> void:
 	for key: String in custom:
 		check(key in ["wolf", "troll"], "Custom/Versus horde keeps the allowed pool")
 
+func _test_campaign_power() -> void:
+	NetworkManager.is_mp = false
+	MatchState.difficulty = "normal"
+	MatchState.reset_for_new_run()
+	check(GameData.POWER_7S.size() == GameData.WAVE_LOAD.size(), "Every reference has a load")
+	check(WavePowerModelAPI.adaptive_budget(1000, 150, 100) == 1107, "Power adaptation uses a fourth root")
+	check(is_equal_approx(WavePowerModelAPI.hp_scale(17), pow(1.17,9) * pow(1.21,2)), "Preserve HP through anchor")
+	check(WavePowerModelAPI.hp_scale(30) < 15.0, "Late HP follows achievable tower growth")
+	check(is_equal_approx(WavePowerModelAPI.hp_scale(31) / WavePowerModelAPI.hp_scale(30), 1.05), "No HP cliff after calibration")
+	NetworkManager.is_mp = true
+	check(is_equal_approx(WavePowerModelAPI.hp_scale(30), pow(1.17,9) * pow(1.21,15)), "Multiplayer retains original HP")
+	NetworkManager.is_mp = false
+	check(WavePowerModelAPI.enemy_cost("troll", 1) > 150 * 0.8, "Armor increases threat")
+	check(WavePowerModelAPI.enemy_cost("big_rat", 1) == 176 + 3 * WavePowerModelAPI.enemy_cost("small_rat", 1), "Spawned rats count toward threat")
+	check(WavePowerModelAPI.enemy_cost("wolf", 4) > WavePowerModelAPI.enemy_cost("wolf", 3) * 1.1, "Dodge only counts after unlock")
+	check(RuneManager.get_recipe_cells("plasma", {}).is_empty(), "Missing ingredients yield a typed empty list")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 923
+	var allowed := SaveManager.get_unlocked_monsters_list()
+	check(WaveBuilder.campaign_queue(9, ["nix"], 1000, {}, rng).is_empty(), "Campaign respects locked companions")
+	for wave in range(1,31):
+		var reference := float(GameData.POWER_7S[wave])
+		var base := roundi(reference * GameData.WAVE_LOAD[wave])
+		for power in [0.0, reference * 0.1, reference, reference * 3.0]:
+			var previous := WavePowerModelAPI.adaptive_budget(base, power, reference)
+			check(WavePowerModelAPI.budget(wave, power) == roundi(previous * 1.10), "Campaign wave %d gains 10%% after adaptation" % wave)
+		var fixed: Dictionary = GameData.WAVE_CONFIG.get(wave, {})
+		for weather: Dictionary in [{}, GameData.WEATHER_EVENTS.shadow_split, GameData.WEATHER_EVENTS.blood_moon]:
+			for power in [reference * 0.1, reference, reference * 3.0]:
+				var budget := WavePowerModelAPI.budget(wave, power)
+				var queue := WaveBuilder.campaign_queue(wave, allowed, budget, weather, rng)
+				var factor := WavePowerModelAPI.fixed_hp_factor(wave, budget, weather)
+				check(not queue.is_empty(), "Campaign queue exists at wave %d" % wave)
+				var spent := 0
+				for key in queue:
+					spent += WavePowerModelAPI.enemy_cost(key, wave, weather)
+					for companion in GameData.ENEMY_COMPANION_RULES.get(key, []):
+						check(companion in queue, "Campaign includes mandatory companions")
+				check(roundi(spent * factor) <= budget, "Campaign charges bosses and escorts at wave %d" % wave)
+				for key in fixed:
+					check(queue.count(key) >= fixed[key], "Fixed campaign roster is preserved")
+					if key in GameData.boss_types:
+						check(queue.count(key) == fixed[key], "Boss count cannot grow")
+	var tower := preload("res://scenes/entities/Tower.tscn").instantiate() as Tower
+	add_child(tower)
+	tower.setup_rune(Vector2i.ZERO, "Уруз", 1)
+	var towers := {Vector2i.ZERO: tower}
+	check(is_equal_approx(WavePowerModelAPI.estimate_towers_damage_7s(towers), 77.0), "Expected critical damage in seven seconds")
+	var far := PackedVector2Array([Vector2(10000, 10000)])
+	check(WavePowerModelAPI.estimate_towers_damage_7s(towers, far) == 0.0, "Towers outside route do not count")
+	tower.setup_recipe(Vector2i.ZERO, "stonebreaker")
+	var crowd := WavePowerModelAPI.estimate_towers_damage_7s(towers)
+	check(crowd > WavePowerModelAPI.estimate_towers_damage_7s(towers, PackedVector2Array(), true), "Boss waves favor single-target damage")
+	tower.free()
+
 func _test_wave_preview() -> void:
 	NetworkManager.is_mp = false
 	AudioManager.enabled = false
 	SaveManager.data = SaveManager.make_empty_save()
-	for wave in [6, 10, 20, 21]:
+	for wave in [6, 10, 20, 21, 30, 31]:
 		MatchState.reset_for_new_run()
-		MatchState.wave_number = wave - 1
 		var battle = preload("res://scenes/battle/Battle.tscn").instantiate()
 		add_child(battle)
+		MatchState.wave_number = wave - 1
 		var plan: Dictionary = battle.get_next_wave_plan()
+		check(plan.wave == wave, "Preview uses requested wave")
+		if wave == 21:
+			battle._try_place_wall(Vector2i(9,5))
+			MatchState.hand_runes[0] = {"type":"Уруз", "level":1}
+			MatchState.selected_rune_index = 0
+			battle._on_field_left_click(Vector2i(9,5))
+			var revised: Dictionary = battle.get_next_wave_plan()
+			check(revised.weather == plan.weather and revised.budget < plan.budget, "Placement updates power without rerolling weather")
+			plan = revised
+		if wave == 30:
+			battle._debug_forced_weather = "shadow_split"
+			plan = battle.get_next_wave_plan()
+			check(plan.hp_factor > 0.0 and plan.hp_factor < 1.0, "Shadow boss roster scales to budget")
 		var original: Array = plan.queue.duplicate()
 		plan.queue.clear()
 		check(battle.get_next_wave_plan().queue == original, "Preview returns an isolated queue copy")
@@ -473,11 +547,28 @@ func _test_wave_preview() -> void:
 		battle._launch_wave_now()
 		check(battle._spawn_queue == original, "Wave %d launches exact preview order" % wave)
 		check(MatchState.active_weather == plan.weather, "Wave %d launches preview weather" % wave)
+		check(is_equal_approx(battle._wave_hp_factor, plan.hp_factor), "Launch uses preview HP factor")
+		if wave == 30:
+			battle._spawn_enemy("hel", Vector2(192.5, 38.5), -1)
+			var boss := battle.enemies_layer.get_child(0) as Enemy
+			var scaled := roundf(float(GameData.enemy_types.hel.hp) * WavePowerModelAPI.hp_scale(wave) * float(plan.hp_factor))
+			check(boss.max_hp == roundf(scaled * 0.5), "Spawned boss applies budget factor and weather once")
 		battle.free()
 	MatchState.reset_for_new_run()
 
 func _test_combat() -> void:
+	MatchState.reset_for_new_run()
 	var scene := load("res://scenes/entities/Enemy.tscn") as PackedScene
+	var wave_six := scene.instantiate() as Enemy
+	add_child(wave_six)
+	wave_six.setup("draugr", 6, Vector2(192.5, 38.5), -1)
+	var wave_seven := scene.instantiate() as Enemy
+	add_child(wave_seven)
+	wave_seven.setup("draugr", 7, Vector2(192.5, 38.5), -1)
+	var expected_speed_ratio := (1.0 + 5.0 * 0.012 + 1.0 * 0.018) * GameData.POST_WAVE_6_ENEMY_SPEED_MULT / (1.0 + 5.0 * 0.012)
+	check(is_equal_approx(wave_seven.base_speed / wave_six.base_speed, expected_speed_ratio), "Wave seven applies the 10% enemy speed increase")
+	wave_six.queue_free()
+	wave_seven.queue_free()
 	var enemy := scene.instantiate() as Enemy
 	add_child(enemy)
 	enemy.setup("skeleton", 1, Vector2(192.5, 38.5), -1)

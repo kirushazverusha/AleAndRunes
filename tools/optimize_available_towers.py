@@ -48,7 +48,6 @@ def run(width):
                     base,l=key.rsplit(':',1)
                     moves.append((base+':'+str(int(l)+1),Counter({key:2})))
             for key,req in requirements:
-                if key=='recipe:ragnarok' and wave < 24: continue
                 if key.split(':')[1] in locked and wave < 7: continue
                 if all(counts[k]>=n for k,n in req.items()): moves.append((key,req))
             # Downgrades are available in the game and can satisfy exact recipes.
@@ -62,8 +61,8 @@ def run(width):
                 if new not in found:
                     found.add(new); pending.append(new)
             # Bound expensive combinatorial closures; deterministic best resource states.
-            if len(found)>2000:
-                return sorted(found,key=lambda x:(sum(crowd[k] for k in x),x),reverse=True)[:500]
+            if len(found)>400:
+                return sorted(found,key=lambda x:(sum(crowd[k] for k in x),x),reverse=True)[:120]
         return found
 
     records=[]
