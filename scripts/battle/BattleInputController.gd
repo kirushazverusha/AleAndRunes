@@ -145,7 +145,13 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 		zoom_at(zoom * (1.1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 0.9), mb.position)
 		return
 	if mb.pressed and inside_field:
-		var cell: Vector2i = battle._world_to_cell(world_node.to_local(mb.position))
+		var field_pos: Vector2 = world_node.to_local(mb.position)
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			var clicked_enemy: Enemy = _pick_enemy_at(field_pos)
+			if clicked_enemy != null:
+				battle._select_enemy(clicked_enemy)
+				return
+		var cell: Vector2i = battle._world_to_cell(field_pos)
 		var min_c: Vector2i = GameData.GRID_ORIGIN
 		var max_c: Vector2i = GameData.GRID_ORIGIN + Vector2i(GameData.GRID_COLS, GameData.GRID_ROWS)
 		if cell.x < min_c.x or cell.x >= max_c.x or cell.y < min_c.y or cell.y >= max_c.y:
@@ -154,6 +160,22 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 			battle._try_place_wall(cell)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			battle._on_field_left_click(cell)
+
+func _pick_enemy_at(field_pos: Vector2) -> Enemy:
+	if not is_instance_valid(battle.enemies_layer):
+		return null
+	var best: Enemy = null
+	var best_d := INF
+	for node in battle.enemies_layer.get_children():
+		var e := node as Enemy
+		if e == null or not e.alive:
+			continue
+		var pick_r: float = maxf(e.hit_radius * 1.35, float(GameData.CELL_SIZE) * 0.42)
+		var d: float = e.position.distance_to(field_pos)
+		if d <= pick_r and d < best_d:
+			best_d = d
+			best = e
+	return best
 
 func _get_viewport_size() -> Vector2:
 	if is_instance_valid(viewport_box) and viewport_box.size.x > 0.0 and viewport_box.size.y > 0.0:

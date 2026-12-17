@@ -160,16 +160,17 @@ func _on_impact() -> void:
 
 func _find_nearest_enemy(origin: Vector2, max_dist: float, exclude_list: Array[Enemy]) -> Enemy:
 	var best: Enemy = null
-	var best_d := max_dist
+	var best_d := INF
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e := node as Enemy
 		if e == null or not e.alive or e in exclude_list:
 			continue
 		var d := e.global_position.distance_to(origin)
-		if d <= best_d:
+		if d <= max_dist + e.hit_radius and d < best_d:
 			best_d = d
 			best = e
 	return best
+
 
 func _apply_chain_lightning(base_dmg: float, effs: Array) -> void:
 	var max_jumps: int = int(combat_stats.get("chain_count", 3))

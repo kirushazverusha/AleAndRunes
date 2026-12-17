@@ -74,6 +74,7 @@ var _idle_time := 0.0
 var facing: float = 1.0
 var fallback_visual := false
 var fallback_radius := 18.0
+var hit_radius := 18.0
 var fallback_color := Color("#b45f78")
 var boss_visual := false
 
@@ -154,11 +155,14 @@ func _load_visual(etype: String) -> void:
 	fallback_visual = false
 	sprite.texture = EnemyVisual.icon_for(etype)
 
+	var cs: float = float(GameData.CELL_SIZE)
 	var data: Dictionary = GameData.enemy_types.get(etype, {})
 	var rad: float = float(data.get("radius", 14.0))
 	var is_boss: bool = bool(data.get("is_boss", false))
 	boss_visual = is_boss
-	var target_px: float = clampf(rad * (4.2 if is_boss else 4.6), 52.0, 118.0)
+	var rad_factor: float = clampf(rad / 14.0, 0.75, 1.50)
+	var target_px: float = cs * (1.58 if is_boss else 1.08 * rad_factor)
+	hit_radius = target_px * 0.34
 
 	if sprite.texture != null:
 		var tsize: Vector2 = sprite.texture.get_size()
@@ -167,18 +171,19 @@ func _load_visual(etype: String) -> void:
 		sprite.scale = Vector2(sc, sc)
 		_rest_scale = sc
 		_foot_y = 0.5 * tsize.y * sc
+		hp_bar.position.y = -_foot_y - cs * 0.12
+		hp_label.position.y = hp_bar.position.y - 20.0
 		if EnemyVisual.has_animation_set(etype):
 			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			hp_bar.position.y = minf(-42.0, -_foot_y - 10.0)
-			hp_label.position.y = hp_bar.position.y - 20.0
 	else:
 		fallback_visual = true
 		sprite.visible = false
 		fallback_radius = target_px * 0.34
+		hp_bar.position.y = -fallback_radius - cs * 0.16
+		hp_label.position.y = hp_bar.position.y - 20.0
 		var col_arr: Array = data.get("color", [180, 90, 110])
 		if col_arr.size() >= 3:
 			fallback_color = Color(float(col_arr[0]) / 255.0, float(col_arr[1]) / 255.0, float(col_arr[2]) / 255.0)
-
 
 func show_pose(state: String, frame: int = 0) -> void:
 	if animation_state == state and animation_frame == frame:
@@ -524,7 +529,7 @@ func _die() -> void:
 		var blast_rng: float = 1.6 * GameData.CELL_SIZE
 		for node in get_tree().get_nodes_in_group("enemies"):
 			var other := node as Enemy
-			if other != null and other != self and other.alive and other.global_position.distance_to(global_position) <= blast_rng:
+			if other != null and other != self and other.alive and other.global_position.distance_to(global_position) <= blast_rng + other.hit_radius:
 				var dealt := other.take_damage(blast_dmg, "magic", "splash")
 				if dealt > 0.0:
 					emit_signal("poison_damage_dealt", other, dealt, "recipe", "odin_eye_tower")

@@ -28,6 +28,7 @@ var glow := GradientTexture2D.new()
 var clearing: Sprite2D
 var tavern: Sprite2D
 var hovered: Tower
+var selected_enemy: Enemy
 var show_all_auras := false
 var stage := 0
 
@@ -36,15 +37,19 @@ func apply_map(map: MapTemplate) -> void:
 	if map == null:
 		return
 	illustrated = map.illustrated_effects
-	portal = map.portal_glow_pos
-	porch = map.tavern_porch_pos
-	damage_pos = map.tavern_damage_pos
-	clearing_pos = map.tavern_clearing_pos
+	var spawn_px := map.cell_center(map.get_spawn_cell())
+	var tavern_px := map.cell_center(map.get_tavern_cell())
+	portal = map.get("portal_glow_pos") if map.get("portal_glow_pos") != null else spawn_px
+	porch = map.get("tavern_porch_pos") if map.get("tavern_porch_pos") != null else tavern_px
+	damage_pos = map.get("tavern_damage_pos") if map.get("tavern_damage_pos") != null else (tavern_px - Vector2(286.0, 371.0))
+	clearing_pos = map.get("tavern_clearing_pos") if map.get("tavern_clearing_pos") != null else (tavern_px - Vector2(334.0, 387.0))
+
 
 func _bg_scale() -> Vector2:
-	var p_ctrl := get_parent().get_parent() as Control if get_parent() != null else null
-	var actual := p_ctrl.size if (p_ctrl != null and p_ctrl.size.x > 0.0) else _field_size()
-	return actual / Vector2(1463.0, 1001.0)
+	if clearing == null or clearing.texture == null:
+		return Vector2.ONE
+	var tex_sz: Vector2 = clearing.texture.get_size()
+	return _field_size() / Vector2(maxf(1.0, tex_sz.x), maxf(1.0, tex_sz.y))
 
 
 func setup_tavern() -> void:
@@ -73,11 +78,12 @@ func setup_tavern() -> void:
 func sync_tavern_layout() -> void:
 	if clearing == null or tavern == null:
 		return
-	var k := _bg_scale()
-	var base_scale := Vector2(1463.0, 1001.0) / clearing.texture.get_size()
-	clearing.scale = base_scale * k
+	var field_sz := _field_size()
+	var tex_sz := clearing.texture.get_size()
+	var k := field_sz / Vector2(maxf(1.0, tex_sz.x), maxf(1.0, tex_sz.y))
+	clearing.scale = k
 	clearing.position = clearing_pos * k
-	clearing.region_rect = Rect2(clearing_pos / base_scale, Vector2(370, 340) / base_scale)
+	clearing.region_rect = Rect2(clearing_pos, Vector2(370, 340))
 	tavern.position = damage_pos * k
 	tavern.scale = (Vector2(300, 294) * 2.0 * k) / tavern.texture.get_size()
 
@@ -164,9 +170,21 @@ func _draw_tower_range(t: Tower, fill_alpha: float, line_alpha: float) -> void:
 	draw_arc(t.position, radius, 0, TAU, 96, Color(tint, line_alpha), 2.0, true)
 
 func _draw() -> void:
+	var cs := _cell_px()
+	var cols: int = GameData.GRID_COLS
+	var rows: int = GameData.GRID_ROWS
+	var grid_col := Color(0.85, 0.92, 1.0, 0.14 if not MatchState.wave_in_progress else 0.05)
+	for x in range(cols + 1):
+		var px: float = float(x) * cs
+		draw_line(Vector2(px, 0.0), Vector2(px, float(rows) * cs), grid_col, 1.0)
+	for y in range(rows + 1):
+		var py: float = float(y) * cs
+		draw_line(Vector2(0.0, py), Vector2(float(cols) * cs, py), grid_col, 1.0)
+
 	var length := route.get_baked_length()
 	if length <= 0:
 		return
+
 	var towers_layer := get_parent().get_node_or_null("TowersLayer")
 	if show_all_auras and towers_layer != null:
 		for child in towers_layer.get_children():
@@ -192,15 +210,20 @@ func _draw() -> void:
 		distance += spacing
 
 func _draw_marks() -> void:
+	var cs := _cell_px()
 	for cell: Vector2i in merging:
-		marks.draw_arc(center(cell), 35, 0, TAU, 64, Color("#6eeb91"), 2, true)
+		marks.draw_arc(center(cell), cs * 0.45, 0, TAU, 64, Color("#6eeb91"), 2, true)
 	for cell: Vector2i in recipes:
 		var p := center(cell)
+		var r_rec := cs * 0.38
 		for angle in [0.0, PI]:
-			marks.draw_arc(p, 29, angle - 0.72, angle + 0.72, 24, GOLD, 2.5, true)
-			var q := p + Vector2.from_angle(angle) * 29
+			marks.draw_arc(p, r_rec, angle - 0.72, angle + 0.72, 24, GOLD, 2.5, true)
+			var q := p + Vector2.from_angle(angle) * r_rec
 			marks.draw_colored_polygon(PackedVector2Array([q+Vector2.UP*6, q+Vector2.RIGHT*4, q+Vector2.DOWN*6, q+Vector2.LEFT*4]), GOLD)
 	if MatchState.placed_runes.has(selected):
-		marks.draw_arc(center(selected), 38, 0, TAU, 64, Color.WHITE, 1.5, true)
+		marks.draw_arc(center(selected), cs * 0.49, 0, TAU, 64, Color.WHITE, 1.5, true)
+	if is_instance_valid(selected_enemy) and selected_enemy.alive:
+		marks.draw_arc(selected_enemy.position, maxf(selected_enemy.hit_radius * 1.25, cs * 0.36), 0, TAU, 48, Color("#ff8c78"), 2.0, true)
+	var half_box := cs * 0.47
 	for cell in preview:
-		marks.draw_rect(Rect2(center(cell) - Vector2(36, 36), Vector2(72, 72)), Color(GOLD, 0.72 + sin(clock * 6) * 0.28), false, 3)
+		marks.draw_rect(Rect2(center(cell) - Vector2(half_box, half_box), Vector2(half_box * 2.0, half_box * 2.0)), Color(GOLD, 0.72 + sin(clock * 6) * 0.28), false, 3)

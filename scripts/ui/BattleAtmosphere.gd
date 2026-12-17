@@ -80,9 +80,10 @@ func _draw_portal_sparks() -> void:
 		draw_circle(p, 1.2 + (1.0 - phase) * 1.4, Color(0.40, 0.95, 0.89, (1.0 - phase) * 0.65))
 
 func _draw_edge_debris() -> void:
+	var max_y: int = maxi(64, int(field_size.y) - 36)
 	for i in range(28):
 		var x := fmod(float(i * 193) + elapsed * (9.0 + float(i % 5)), field_size.x)
-		var y := 18.0 + float((i * 71) % 965)
+		var y := 18.0 + float((i * 71) % max_y)
 		if i % 2 == 0:
 			x = fmod(float(i * 47), 120.0) + elapsed * (3.0 + float(i % 3))
 		else:
@@ -93,11 +94,13 @@ func _draw_edge_debris() -> void:
 
 func _draw_weather() -> void:
 	if weather == "dense_fog":
+		var fog_w: float = maxf(200.0, field_size.x - 420.0)
+		var fog_h: int = maxi(120, int(field_size.y * 0.45))
 		for i in range(10):
-			var p := Vector2(210.0 + fmod(float(i * 181) + elapsed * (8.0 + i % 3), 1040.0), 300.0 + float((i * 83) % 430))
+			var p := Vector2(210.0 + fmod(float(i * 181) + elapsed * (8.0 + i % 3), fog_w), field_size.y * 0.3 + float((i * 83) % fog_h))
 			draw_circle(p, 90.0 + float(i % 3) * 25.0, Color(0.45, 0.68, 0.60, 0.035))
 		for i in range(18):
-			var p := Vector2(fmod(float(i * 151) + elapsed * 5.0, field_size.x), 100.0 + float((i * 97) % 800))
+			var p := Vector2(fmod(float(i * 151) + elapsed * 5.0, field_size.x), 100.0 + float((i * 97) % maxi(120, int(field_size.y) - 200)))
 			draw_circle(p, 34.0, Color(0.46, 0.65, 0.59, 0.025))
 	elif weather == "blizzard":
 		for i in range(46):

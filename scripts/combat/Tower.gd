@@ -26,18 +26,23 @@ var fallback_color := Color("#dab770")
 
 func _fit_tower_sprite(fallback_col: Color) -> void:
 	fallback_color = fallback_col
-	var height := 48.0 + 7.0 * level if tower_type == "tower" else 95.0
+	var cs: float = float(GameData.CELL_SIZE)
+	# Основание башни чуть крупнее клетки, а верхушка заметно возвышается над сеткой
+	var max_w: float = cs * 1.15
+	var height: float = cs * (0.95 + 0.11 * float(level)) if tower_type == "tower" else cs * 1.60
+
 	if sprite.texture != null:
 		var tsize: Vector2 = sprite.texture.get_size()
-		var sc := minf(71.0 / tsize.x, height / tsize.y)
+		var sc := minf(max_w / tsize.x, height / tsize.y)
 		sprite.scale = Vector2(sc, sc)
-		sprite.position.y = 35.0 - tsize.y * sc * 0.5
+		sprite.position.y = cs * 0.44 - tsize.y * sc * 0.5
 		sprite.texture_filter = TEXTURE_FILTER_LINEAR
 		sprite.modulate = Color.WHITE
 	else:
 		fallback_visual = true
 		fallback_color = fallback_col
 		sprite.visible = false
+
 
 func setup_rune(grid_cell: Vector2i, rname: String, lvl: int) -> void:
 	cooldown = 0.0
@@ -75,22 +80,25 @@ func setup_recipe(grid_cell: Vector2i, rkey: String) -> void:
 
 
 func _draw() -> void:
+	var cs: float = float(GameData.CELL_SIZE)
 	var tier := level if tower_type == "tower" else 4
-	draw_set_transform(Vector2(0, 33), 0, Vector2(1, 0.38))
+	draw_set_transform(Vector2(0, cs * 0.43), 0, Vector2(1, 0.38))
 	for i in range(6):
-		draw_circle(Vector2.ZERO, 23 + tier * 2.4 - i * 2, Color("#04090f", 0.2))
-	draw_set_transform(Vector2(0, 26), 0, Vector2(1, 0.49))
+		draw_circle(Vector2.ZERO, cs * (0.30 + tier * 0.03) - i * 2.0, Color("#04090f", 0.2))
+	draw_set_transform(Vector2(0, cs * 0.34), 0, Vector2(1, 0.49))
 	for i in range(8):
-		draw_circle(Vector2.ZERO, 38 - i * 4, Color(fallback_color, 0.035 + tier * 0.009))
+		draw_circle(Vector2.ZERO, cs * 0.49 - i * (cs * 0.05), Color(fallback_color, 0.035 + tier * 0.009))
 	draw_set_transform(Vector2.ZERO)
 	if fallback_visual:
-		var pts := PackedVector2Array([Vector2(0, -25), Vector2(21, 0), Vector2(0, 25), Vector2(-21, 0)])
+		var r_fb := cs * 0.32
+		var pts := PackedVector2Array([Vector2(0, -r_fb), Vector2(r_fb * 0.85, 0), Vector2(0, r_fb), Vector2(-r_fb * 0.85, 0)])
 		draw_colored_polygon(pts, Color(fallback_color, 0.28))
 		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), fallback_color, 3.0)
-		draw_line(Vector2(-11, 0), Vector2(11, 0), fallback_color, 2.0)
-		draw_line(Vector2(0, -11), Vector2(0, 11), fallback_color, 2.0)
+		draw_line(Vector2(-r_fb * 0.45, 0), Vector2(r_fb * 0.45, 0), fallback_color, 2.0)
+		draw_line(Vector2(0, -r_fb * 0.45), Vector2(0, r_fb * 0.45), fallback_color, 2.0)
 	if disabled_timer > 0.0:
-		draw_arc(Vector2.ZERO, 30.0, 0.0, TAU, 24, Color("#ffe16e", 0.85), 3.0)
+		draw_arc(Vector2.ZERO, cs * 0.39, 0.0, TAU, 24, Color("#ffe16e", 0.85), 3.0)
+
 	var stats := get_stats()
 	if stats.get("attack_mode", "projectile") != "aura":
 		return
@@ -272,7 +280,7 @@ func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: Stri
 		var e := node as Enemy
 		if e == null or not e.alive:
 			continue
-		if e.global_position.distance_to(global_position) <= rng_px:
+		if e.global_position.distance_to(global_position) <= rng_px + e.hit_radius:
 			if "aura_slow" in effs:
 				e.apply_aura_slow(float(stats.get("aura_slow_factor", 0.55)))
 			if "mark" in effs:
@@ -295,7 +303,7 @@ func _find_targets(rng_px: float, count: int = 1, prefer_air: bool = false) -> A
 	var candidates: Array[Enemy] = []
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e := node as Enemy
-		if e and e.alive and e.global_position.distance_to(global_position) <= rng_px:
+		if e and e.alive and e.global_position.distance_to(global_position) <= rng_px + e.hit_radius:
 			candidates.append(e)
 	if candidates.is_empty():
 		return []

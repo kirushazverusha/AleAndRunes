@@ -29,18 +29,6 @@ var _bestiary_rune_key := ""
 var _bestiary_rune_lvl := 1
 var _pinned_button: Button
 var _patron_buttons := {}
-
-
-const ABILITIES := {
-	"fast": "быстрый бег", "evasive": "уклонение", "tank": "живучесть", "armor": "броня",
-	"enrage": "ярость", "boss": "босс", "flying": "полёт", "regen": "регенерация",
-	"hex": "проклятие", "wooden_shield": "деревянный щит", "split_rats": "крысиная стая",
-	"stun_immune": "защита от оглушения", "slow_immune": "защита от замедления",
-	"periodic_shield": "периодический щит", "poison_resist": "сопротивление яду",
-	"phys_resist_25": "сопротивление физическому урону 25%",
-	"magic_resist_25": "сопротивление магии 25%", "projectile_dodge_25": "уклонение от снарядов 25%",
-	"nix_bond": "связь Никса", "aegir_tide": "прилив Эгира", "lindworm_scales": "чешуя Линдорма"
-}
 var _bestiary_pinned_key := ""
 
 func _ready() -> void:
@@ -786,7 +774,7 @@ func _add_entries(sec_title: String, list: Array[Dictionary], kind: String) -> v
 			var ab_arr: Array = item.get("abilities", [])
 			var names := PackedStringArray()
 			for ability in ab_arr:
-				names.append(ABILITIES.get(ability, ability))
+				names.append(GameData.ENEMY_ABILITY_NAMES.get(ability, ability))
 			var ab_str := ", ".join(names) if not names.is_empty() else "нет"
 			description = "%s\nЗдоровье: %s  ·  Скорость: %s\nНаграда: %s\nСпособности: %s" % [
 				item.name, String.num(item.hp, 2), String.num(item.speed, 2), String.num(item.reward, 2), ab_str

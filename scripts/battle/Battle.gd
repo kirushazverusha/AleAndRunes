@@ -62,6 +62,7 @@ var _spawn_timer: float = 0.0
 var _spawn_interval: float = 1.0
 var _weather_timer: float = 0.0
 var _selected_cell := Vector2i(-1, -1)
+var _selected_enemy: Enemy
 var _tower_nodes: Dictionary = {}   # Vector2i -> Tower
 var _tower_fx: Node2D
 var _wall_nodes: Dictionary = {}    # Vector2i -> Node2D
@@ -126,6 +127,7 @@ func _ready() -> void:
 		GameData.apply_map_template(_map_template)
 		CELL = GameData.CELL_SIZE
 		_map_template.fit_background()
+		navigation.apply_map(_map_template)
 	FIELD_POS = field_container.position
 	_input_ctrl = BattleInputController.new(self, field_container, _world_root)
 
@@ -280,6 +282,13 @@ func _cell_center(cell: Vector2i) -> Vector2:
 func _process(delta: float) -> void:
 	_input_ctrl.process_frame(delta)
 	navigation.hovered = _tower_nodes.get(_world_to_cell(_world_root.to_local(get_global_mouse_position())))
+	if _selected_enemy != null:
+		if not is_instance_valid(_selected_enemy) or not _selected_enemy.alive:
+			_selected_enemy = null
+			navigation.selected_enemy = null
+			_update_info_panel()
+		elif MatchState.wave_in_progress:
+			_update_info_panel()
 
 	var alt_held: bool = Input.is_key_pressed(KEY_ALT)
 	navigation.show_all_auras = alt_held
@@ -494,8 +503,18 @@ func _try_place_wall(cell: Vector2i) -> void:
 		if node is Enemy:
 			node.recalculate_path()
 	_refresh_ui()
+func _select_enemy(enemy: Enemy) -> void:
+	_selected_enemy = enemy
+	_selected_cell = Vector2i(-1, -1)
+	MatchState.selected_rune_index = -1
+	navigation.selected_enemy = enemy
+	_refresh_ui()
+
 func _on_field_left_click(cell: Vector2i) -> void:
+	_selected_enemy = null
+	navigation.selected_enemy = null
 	var has_obj := MatchState.placed_runes.has(cell)
+
 	var obj: Dictionary = MatchState.placed_runes.get(cell, {})
 
 	# Установка башни из Дебаг-панели [D]
@@ -583,12 +602,13 @@ func _spawn_wall_visual(cell: Vector2i) -> Node2D:
 		var spr := Sprite2D.new()
 		spr.texture = load(tex_path)
 		var tsize := spr.texture.get_size()
-		spr.scale = Vector2(float(CELL) / maxf(1.0, tsize.x), float(CELL) / maxf(1.0, tsize.y))
+		var wall_px: float = float(CELL) * 1.08
+		spr.scale = Vector2(wall_px / maxf(1.0, tsize.x), wall_px / maxf(1.0, tsize.y))
 		holder.add_child(spr)
 	else:
 		var rect := ColorRect.new()
-		rect.position = Vector2(-CELL * 0.5 + 6, -CELL * 0.5 + 6)
-		rect.size = Vector2(CELL - 12, CELL - 12)
+		rect.position = Vector2(-CELL * 0.5 + 3, -CELL * 0.5 + 3)
+		rect.size = Vector2(CELL - 6, CELL - 6)
 		rect.color = Color("#6e6e78")
 		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(rect)
@@ -642,7 +662,7 @@ func _on_fire_zone_requested(pos: Vector2, radius_cells: float, dps: float, dura
 			return
 		for node in enemies_layer.get_children():
 			var e := node as Enemy
-			if e != null and e.alive and e.global_position.distance_to(pos) <= r_px:
+			if e != null and e.alive and e.global_position.distance_to(pos) <= r_px + e.hit_radius:
 				e.apply_burn(dps, 0.4, src_type, src_key)
 	)
 
@@ -705,8 +725,9 @@ func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: Strin
 	var splash_damage := dmg * float(stats.get("splash_factor", 0.5))
 	for node in enemies_layer.get_children():
 		var e := node as Enemy
-		if e and e.alive and e != exclude and e.global_position.distance_to(pos) <= r_px:
+		if e and e.alive and e != exclude and e.global_position.distance_to(pos) <= r_px + e.hit_radius:
 			var dealt := e.take_damage(splash_damage, school, "splash", pierce)
+
 			if dealt > 0.0:
 				if "fracture" in effects:
 					e.apply_fracture(stats)
@@ -1537,13 +1558,53 @@ func _update_info_panel() -> void:
 		child.queue_free()
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_panel.tooltip_text = ""
+	if is_instance_valid(_selected_enemy) and _selected_enemy.alive:
+		info_panel.visible = true
+		target_btn.visible = false
+		delete_btn.visible = false
+		info_label.custom_minimum_size = Vector2(248, 0)
+		var e: Enemy = _selected_enemy
+		var elines := PackedStringArray([
+			"%s%s" % ["★ " if e.boss_visual else "", e.enemy_name],
+			"Здоровье: %d / %d HP" % [int(ceilf(maxf(0.0, e.hp))), int(roundf(e.max_hp))],
+			"Скорость: %s кл./с" % String.num(e.speed / maxf(1.0, float(CELL)), 2),
+		])
+		var ab_names := PackedStringArray()
+		for ab: String in e.abilities:
+			ab_names.append(str(GameData.ENEMY_ABILITY_NAMES.get(ab, ab)))
+		if not ab_names.is_empty():
+			elines.append("Способности:\n" + ", ".join(ab_names))
+		var statuses := PackedStringArray()
+		if e.poison_timer > 0.0:
+			var st_s := " ×%d" % e.poison_stacks if e.poison_stacks > 1 else ""
+			statuses.append("Яд%s (%d ур./с, %sс)" % [st_s, roundi(e.poison_dps * maxi(1, e.poison_stacks)), String.num(e.poison_timer, 1)])
+		if e.burn_timer > 0.0:
+			statuses.append("Горение (%d ур./с, %sс)" % [roundi(e.burn_dps), String.num(e.burn_timer, 1)])
+		if e.mark_timer > 0.0:
+			statuses.append("Метка +%d%% (%sс)" % [roundi((e.mark_factor - 1.0) * 100.0), String.num(e.mark_timer, 1)])
+		if e.fracture_stacks > 0:
+			statuses.append("Раскол ×%d (+%d%% физ.)" % [e.fracture_stacks, roundi(e.fracture_stacks * e.fracture_bonus * 100.0)])
+		if e.slow_timer > 0.0 or e.aura_slow_timer > 0.0:
+			statuses.append("Замедление")
+		if e.stun_timer > 0.0:
+			statuses.append("Оглушение (%sс)" % String.num(e.stun_timer, 1))
+		if e.antiheal_timer > 0.0:
+			statuses.append("Антихил (-%d%%)" % roundi((1.0 - e.antiheal_mult) * 100.0))
+		if e.shield_active > 0.0 or e.nix_invulnerable:
+			statuses.append("Неуязвимость")
+		if not statuses.is_empty():
+			elines.append("Эффекты:\n" + ", ".join(statuses))
+		info_label.text = "\n".join(elines)
+		return
+
 	if not MatchState.placed_runes.has(_selected_cell):
 		info_panel.visible = true
 		target_btn.visible = false
 		delete_btn.visible = false
-		info_label.text = "ТАВЕРНА\nЗдоровье: %d / %d HP\n\nВыберите башню или стену\nдля свойств и действий." % [MatchState.tavern_hp, MatchState.max_tavern_hp]
+		info_label.text = "ТАВЕРНА\nЗдоровье: %d / %d HP\n\nВыберите башню, стену или\nпротивника для просмотра свойств." % [MatchState.tavern_hp, MatchState.max_tavern_hp]
 		info_panel.tooltip_text = "Здоровье таверны: %d / %d HP" % [MatchState.tavern_hp, MatchState.max_tavern_hp]
 		return
+
 	info_panel.visible = true
 	delete_btn.visible = true
 	delete_btn.disabled = MatchState.wave_in_progress

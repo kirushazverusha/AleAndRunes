@@ -1463,6 +1463,17 @@ const ENDLESS_WAVE_SETTINGS := {
 	}
 }
 
+const ENEMY_ABILITY_NAMES := {
+	"fast": "быстрый бег", "evasive": "уклонение", "tank": "живучесть", "armor": "броня",
+	"enrage": "ярость", "boss": "босс", "flying": "полёт", "regen": "регенерация",
+	"hex": "проклятие", "wooden_shield": "деревянный щит", "split_rats": "крысиная стая",
+	"stun_immune": "защита от оглушения", "slow_immune": "защита от замедления",
+	"periodic_shield": "периодический щит", "poison_resist": "сопротивление яду",
+	"phys_resist_25": "сопротивление физ. урону 25%",
+	"magic_resist_25": "сопротивление магии 25%", "projectile_dodge_25": "уклонение от снарядов 25%",
+	"nix_bond": "связь Никса", "aegir_tide": "прилив Эгира", "lindworm_scales": "чешуя Линдорма"
+}
+
 const ABILITY_SETTINGS := {
 	"wooden_shield": {
 		"damage_multiplier": 0.6
