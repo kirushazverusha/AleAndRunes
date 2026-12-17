@@ -613,7 +613,7 @@ const RUNES_CONFIG := {
 	"Совело": {
 		"kind": "sowilo",
 		"sprite": "rune-sowilo.png",
-		"color": Color("#ffbe46"),
+		"color": Color("#ffcf46"),
 		"attack_mode": "projectile",
 		"damage_school": "magic",
 		"effect": "multishot",
@@ -677,7 +677,40 @@ const RUNES_CONFIG := {
 			5: {"damage": 125, "range": 1.9, "attack_speed": 0.9, "execute_threshold": 0.35, "execute_multiplier": 2.0},
 		}
 	},
+	"Хагалаз": {
+		"kind": "hagalaz",
+		"sprite": "tower-hagalaz.png",
+		"color": Color("#e68c3c"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": "splash",
+		"effect_desc": "Физический выстрел с уроном по площади.",
+		"levels": {
+			1: {"damage": 8, "range": 1.6, "attack_speed": 0.85, "splash_radius": 1.15, "splash_factor": 0.5},
+			2: {"damage": 14, "range": 1.8, "attack_speed": 0.90, "splash_radius": 1.25, "splash_factor": 0.55},
+			3: {"damage": 24, "range": 2.0, "attack_speed": 0.95, "splash_radius": 1.35, "splash_factor": 0.6},
+			4: {"damage": 40, "range": 2.2, "attack_speed": 1.00, "splash_radius": 1.45, "splash_factor": 0.65},
+			5: {"damage": 64, "range": 2.4, "attack_speed": 1.05, "splash_radius": 1.55, "splash_factor": 0.7},
+		}
+	},
+	"Ансуз": {
+		"kind": "ansuz",
+		"sprite": "tower-ansuz.png",
+		"color": Color("#5a6ee6"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": "mark",
+		"effect_desc": "Быстрый импульс, накладывающий Метку уязвимости (+15% урона).",
+		"levels": {
+			1: {"damage": 4, "range": 1.8, "attack_speed": 1.35, "mark_duration": 180, "mark_damage_factor": 1.15},
+			2: {"damage": 8, "range": 2.0, "attack_speed": 1.45, "mark_duration": 180, "mark_damage_factor": 1.15},
+			3: {"damage": 14, "range": 2.2, "attack_speed": 1.55, "mark_duration": 210, "mark_damage_factor": 1.18},
+			4: {"damage": 22, "range": 2.4, "attack_speed": 1.65, "mark_duration": 240, "mark_damage_factor": 1.20},
+			5: {"damage": 35, "range": 2.6, "attack_speed": 1.75, "mark_duration": 240, "mark_damage_factor": 1.22},
+		}
+	},
 }
+
 
 const WAVE_LEVEL_CHANCES := [
 	{"min": 1, "max": 3, "chances": [[1, 100]]},
@@ -691,111 +724,51 @@ const WAVE_LEVEL_CHANCES := [
 ]
 
 const RECIPES := {
+	# === 1. ВЕТКА СОВЕЛО (Шторм и Мультиатака) ===
 	"mjoelnir": {
 		"name": "Мьёльнир",
+		"tier": 2,
 		"rune_types": ["Совело", "Совело", "Совело"],
 		"rune_level": 1,
-		"damage": 24,
+		"damage": 22,
 		"range": 2.1,
-		"attack_speed": 1.35,
+		"attack_speed": 1.3,
+		"projectile_count": 2,
 		"color": Color("#ffdc50"),
 		"attack_mode": "projectile",
 		"damage_school": "magic",
-		"effect": "chain_lightning",
+		"effect": ["multishot", "chain_lightning"],
 		"chain_count": 2,
-		"chain_range": 1.5,
+		"chain_range": 1.6,
 		"chain_decay": 0.65
 	},
-	"fimbulwinter": {
-		"name": "Фимбулвинтер",
-		"rune_types": ["Иса", "Иса", "Иса"],
-		"rune_level": 1,
-		"damage": 26.0,
-		"range": 2.3,
-		"attack_speed": 0,
-		"color": Color("#78c8ff"),
-		"attack_mode": "aura",
-		"damage_school": "magic",
-		"effect": "aura_slow",
-		"aura_slow_factor": 0.5
-	},
-	"jormungandr": {
-		"name": "Яд Ёрмунганда",
-		"rune_types": ["Эйваз", "Эйваз", "Эйваз"],
-		"rune_level": 1,
-		"damage": 16,
-		"range": 2.1,
-		"attack_speed": 1.25,
-		"color": Color("#78dc78"),
-		"attack_mode": "projectile",
-		"damage_school": "hybrid",
-		"effect": "poison",
-		"poison_dps": 12,
-		"poison_duration": 600
-	},
-	"gridrvel": {
-		"name": "Гридрвель",
-		"rune_types": ["Уруз", "Альгиз", "Альгиз"],
-		"rune_level": 1,
-		"damage": 38,
-		"range": 2.8,
-		"attack_speed": 1.38,
-		"color": Color("#c878f0"),
-		"attack_mode": "projectile",
-		"damage_school": "physical",
-		"effect": "stun",
-		"stun_chance": 0.35,
-		"stun_duration": 45
-	},
-	"plasma": {
-		"name": "Плазма",
-		"rune_types": ["Уруз", "Иса", "Совело"],
-		"rune_level": 1,
-		"damage": 48,
-		"range": 2.8,
-		"attack_speed": 1.5,
-		"color": Color("#ff78dc"),
+	"thor_chariot": {
+		"name": "Колесница Тора",
+		"tier": 3,
+		"ingredients": [["recipe", "mjoelnir"], ["rune", "Совело", 3], ["rune", "Альгиз", 3]],
+		"damage": 58,
+		"range": 2.6,
+		"attack_speed": 1.45,
+		"projectile_count": 3,
+		"color": Color("#ffe878"),
 		"attack_mode": "projectile",
 		"damage_school": "magic",
-		"effect": "slow",
-		"slow_factor": 0.75,
-		"slow_duration": 90
+		"effect": ["multishot", "chain_lightning", "chain_stun"],
+		"chain_count": 3,
+		"chain_range": 2.0,
+		"chain_decay": 0.75,
+		"stun_chance": 0.25,
+		"stun_duration": 36
 	},
-	"ice_hammer": {
-		"name": "Ледяной молот",
-		"rune_types": ["Уруз", "Уруз", "Иса"],
-		"rune_level": 1,
-		"damage": 100,
-		"range": 2.8,
-		"attack_speed": 0.55,
-		"color": Color("#96c8ff"),
-		"attack_mode": "projectile",
-		"damage_school": "magic",
-		"effect": ["slow", "splash"],
-		"slow_factor": 0.5,
-		"slow_duration": 120,
-		"splash_radius": 1.4
-	},
-	"squall": {
-		"name": "Шквал",
-		"rune_types": ["Совело", "Совело", "Альгиз"],
-		"rune_level": 1,
-		"damage": 20,
-		"range": 2.8,
-		"attack_speed": 2.2,
-		"color": Color("#f0f08c"),
-		"attack_mode": "projectile",
-		"damage_school": "magic",
-		"effect": "stun",
-		"stun_chance": 0.2,
-		"stun_duration": 24
-	},
+
+	# === 2. ВЕТКА ХАГАЛАЗ (Артиллерия и Раскол) ===
 	"stonebreaker": {
 		"name": "Камнелом",
-		"rune_types": ["Уруз", "Уруз", "Уруз"],
+		"tier": 2,
+		"rune_types": ["Хагалаз", "Хагалаз", "Хагалаз"],
 		"rune_level": 1,
-		"damage": 44,
-		"range": 2.5,
+		"damage": 42,
+		"range": 2.4,
 		"attack_speed": 0.95,
 		"color": Color("#dc965a"),
 		"attack_mode": "projectile",
@@ -808,97 +781,282 @@ const RECIPES := {
 		"fracture_limit": 3,
 		"fracture_duration": 240
 	},
-	"fenrir_hunt": {
-		"name": "Охота Фенрира",
-		"rune_types": ["Уруз", "Уруз", "Эйваз"],
-		"rune_level": 1,
-		"damage": 42,
-		"range": 2.2,
+	"muspelheim_hammer": {
+		"name": "Молот Муспельхейма",
+		"tier": 3,
+		"ingredients": [["recipe", "stonebreaker"], ["rune", "Хагалаз", 3], ["rune", "Эйваз", 3]],
+		"damage": 120,
+		"range": 2.9,
 		"attack_speed": 1.0,
-		"color": Color("#dc7878"),
+		"color": Color("#ff6e32"),
 		"attack_mode": "projectile",
 		"damage_school": "physical",
-		"effect": "execute",
-		"execute_threshold": 0.35,
-		"execute_multiplier": 2.0
+		"effect": ["splash", "armor_pierce", "fire_zone"],
+		"splash_radius": 2.2,
+		"splash_factor": 0.85,
+		"armor_pierce": 0.5,
+		"fire_zone_dps": 38,
+		"fire_zone_duration": 180
 	},
-	"rune_mark": {
-		"name": "Метка Норн",
-		"rune_types": ["Иса", "Эйваз", "Альгиз"],
-		"rune_level": 1,
-		"damage": 6,
-		"range": 2.3,
-		"attack_speed": 0,
-		"color": Color("#be6ee6"),
-		"attack_mode": "aura",
-		"damage_school": "magic",
-		"effect": "mark",
-		"mark_duration": 180,
-		"mark_damage_factor": 1.2
-	},
-	"fire_shield": {
-		"name": "Огненный щит",
-		"rune_types": ["Уруз", "Эйваз", "Альгиз"],
-		"rune_level": 2,
-		"damage": 35,
-		"range": 2.3,
-		"attack_speed": 0,
-		"color": Color("#ff8c3c"),
-		"attack_mode": "aura",
-		"damage_school": "magic",
-		"effect": "aura_damage"
-	},
+
+	# === 3. ВЕТКА УРУЗ (Снайпер и Криты) ===
 	"gungnir": {
 		"name": "Гунгнир",
-		"rune_types": ["Уруз", "Совело", "Альгиз"],
+		"tier": 2,
+		"rune_types": ["Уруз", "Уруз", "Уруз"],
 		"rune_level": 2,
-		"damage": 85,
+		"damage": 82,
 		"range": 3.0,
 		"attack_speed": 1.05,
 		"color": Color("#ffd26e"),
 		"attack_mode": "projectile",
 		"damage_school": "physical",
 		"effect": ["crit", "armor_pierce"],
-		"crit_chance": 0.2,
-		"crit_mult": 2.0,
+		"crit_chance": 0.25,
+		"crit_mult": 2.5,
 		"armor_pierce": 0.6
 	},
-	"svartalf_twilight": {
-		"name": "Сумерки Свартальфа",
-		"rune_types": ["Уруз", "Эйваз", "Эйваз"],
-		"rune_level": 2,
-		"damage": 45,
-		"range": 2.4,
-		"attack_speed": 1.3,
-		"color": Color("#a573d2"),
+	"odin_spear": {
+		"name": "Копьё Одина",
+		"tier": 3,
+		"ingredients": [["recipe", "gungnir"], ["rune", "Уруз", 4], ["rune", "Турисаз", 3]],
+		"damage": 195,
+		"range": 3.8,
+		"attack_speed": 1.1,
+		"color": Color("#ff9e44"),
 		"attack_mode": "projectile",
-		"damage_school": "hybrid",
-		"effect": ["poison", "mark"],
-		"poison_dps": 24,
-		"poison_duration": 720,
-		"mark_duration": 240,
-		"mark_damage_factor": 1.25
+		"damage_school": "physical",
+		"effect": ["crit", "high_hp_crit", "armor_pierce", "overkill_pierce"],
+		"crit_chance": 0.25,
+		"crit_mult": 2.5,
+		"high_hp_threshold": 0.70,
+		"armor_pierce": 0.65
 	},
-	"nidhogg_eye": {
-		"name": "Око Нидхёгга",
-		"rune_types": ["Иса", "Иса", "Эйваз"],
-		"rune_level": 2,
-		"damage": 28,
-		"range": 2.5,
+
+	# === 4. ВЕТКА ТУРИСАЗ (Палач и Добивание) ===
+	"fenrir_hunt": {
+		"name": "Охота Фенрира",
+		"tier": 2,
+		"ingredients": [["rune", "Турисаз", 1], ["rune", "Турисаз", 1], ["rune", "Хагалаз", 1]],
+		"damage": 40,
+		"range": 2.2,
+		"attack_speed": 1.25,
+		"color": Color("#dc7878"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": ["execute", "burn"],
+		"execute_threshold": 0.40,
+		"execute_multiplier": 2.5,
+		"burn_dps": 14,
+		"burn_duration": 180
+	},
+	"wild_hunt": {
+		"name": "Дикая Охота",
+		"tier": 3,
+		"ingredients": [["recipe", "fenrir_hunt"], ["rune", "Турисаз", 3], ["rune", "Совело", 3]],
+		"damage": 95,
+		"range": 2.6,
+		"attack_speed": 1.35,
+		"color": Color("#ff5050"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": ["execute", "reset_cd_on_kill", "burn"],
+		"execute_threshold": 0.45,
+		"execute_multiplier": 3.0,
+		"burn_dps": 28,
+		"burn_duration": 210
+	},
+
+	# === 5. ВЕТКА ИСА (Вечная мерзлота и Контроль) ===
+	"fimbulwinter": {
+		"name": "Фимбулвинтер",
+		"tier": 2,
+		"rune_types": ["Иса", "Иса", "Иса"],
+		"rune_level": 1,
+		"damage": 24.0,
+		"range": 2.4,
 		"attack_speed": 0,
-		"color": Color("#5fe1b9"),
+		"color": Color("#78c8ff"),
 		"attack_mode": "aura",
 		"damage_school": "magic",
-		"effect": ["aura_slow", "poison"],
-		"aura_slow_factor": 0.45,
+		"effect": ["aura_slow", "mark"],
+		"aura_slow_factor": 0.5,
+		"mark_duration": 60,
+		"mark_damage_factor": 1.15
+	},
+	"niflheim_heart": {
+		"name": "Сердце Нифльхейма",
+		"tier": 3,
+		"ingredients": [["recipe", "fimbulwinter"], ["rune", "Иса", 3], ["rune", "Ансуз", 3]],
+		"damage": 55.0,
+		"range": 2.8,
+		"attack_speed": 0,
+		"color": Color("#5ae6ff"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": ["aura_slow", "aura_pulse_freeze"],
+		"aura_slow_factor": 0.4,
+		"freeze_interval": 4.0,
+		"freeze_duration": 1.0,
+		"freeze_grace": 2.0
+	},
+
+	# === 6. ВЕТКА ЭЙВАЗ (Чума и Разложение) ===
+	"jormungandr": {
+		"name": "Яд Ёрмунганда",
+		"tier": 2,
+		"rune_types": ["Эйваз", "Эйваз", "Эйваз"],
+		"rune_level": 1,
+		"damage": 18,
+		"range": 2.2,
+		"attack_speed": 1.3,
+		"color": Color("#78dc78"),
+		"attack_mode": "projectile",
+		"damage_school": "hybrid",
+		"effect": "poison",
 		"poison_dps": 16,
-		"poison_duration": 180
+		"poison_duration": 480,
+		"poison_spread_range": 1.6
+	},
+	"nidhogg_breath": {
+		"name": "Дыхание Нидхёгга",
+		"tier": 3,
+		"ingredients": [["recipe", "jormungandr"], ["rune", "Эйваз", 3], ["rune", "Иса", 3]],
+		"damage": 42,
+		"range": 2.6,
+		"attack_speed": 1.4,
+		"color": Color("#3ce68c"),
+		"attack_mode": "projectile",
+		"damage_school": "hybrid",
+		"effect": ["poison", "antiheal"],
+		"poison_dps": 28,
+		"poison_duration": 480,
+		"poison_max_stacks": 3,
+		"antiheal_mult": 0.0
+	},
+
+	# === 7. ВЕТКА АНСУЗ (Проклятие и Уязвимость) ===
+	"rune_mark": {
+		"name": "Метка Норн",
+		"tier": 2,
+		"rune_types": ["Ансуз", "Ансуз", "Ансуз"],
+		"rune_level": 1,
+		"damage": 16,
+		"range": 2.4,
+		"attack_speed": 1.35,
+		"color": Color("#7d8cff"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": ["chain_lightning", "mark"],
+		"chain_count": 2,
+		"chain_range": 1.8,
+		"chain_decay": 0.8,
+		"mark_duration": 240,
+		"mark_damage_factor": 1.2,
+		"mark_resist_shred": 0.15
+	},
+	"odin_eye_tower": {
+		"name": "Око Одина",
+		"tier": 3,
+		"ingredients": [["recipe", "rune_mark"], ["rune", "Ансуз", 4], ["rune", "Альгиз", 3]],
+		"damage": 48,
+		"range": 3.0,
+		"attack_speed": 1.4,
+		"color": Color("#5564ff"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": "mark",
+		"mark_duration": 300,
+		"mark_damage_factor": 1.35,
+		"mark_resist_shred": 0.2,
+		"mark_no_dodge": true,
+		"mark_death_explosion_pct": 0.15
+	},
+
+	# === 8. ВЕТКА АЛЬГИЗ (Поддержка и Синергия) ===
+	"yggdrasil": {
+		"name": "Древо Иггдрасиль",
+		"tier": 2,
+		"rune_types": ["Альгиз", "Альгиз", "Альгиз"],
+		"rune_level": 2,
+		"range": 2.4,
+		"color": Color("#be6ee6"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": "aura_speed",
+		"aura_attack_speed": 0.25,
+		"aura_range_bonus": 0.15
+	},
+	"valhalla_hall": {
+		"name": "Чертог Вальгаллы",
+		"tier": 3,
+		"ingredients": [["recipe", "yggdrasil"], ["rune", "Альгиз", 4], ["rune", "Уруз", 3]],
+		"range": 2.8,
+		"color": Color("#e096ff"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": "aura_speed",
+		"aura_attack_speed": 0.35,
+		"aura_range_bonus": 0.20,
+		"aura_damage_bonus": 0.25
+	},
+
+	# === ГИБРИДНЫЕ БАШНИ, ПВО И СЕКРЕТНЫЙ ТИР 4 ===
+	"hel_swamp": {
+		"name": "Болото Хель",
+		"tier": 2,
+		"ingredients": [["rune", "Эйваз", 1], ["rune", "Иса", 1], ["rune", "Ансуз", 1]],
+		"damage": 14,
+		"range": 2.4,
+		"attack_speed": 0,
+		"color": Color("#46b482"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": ["poison", "antiheal"],
+		"poison_dps": 14,
+		"poison_duration": 180,
+		"antiheal_mult": 0.75
+	},
+	"valkyrie_net": {
+		"name": "Сеть Валькирий",
+		"tier": 2,
+		"ingredients": [["rune", "Иса", 1], ["rune", "Турисаз", 1], ["rune", "Альгиз", 1]],
+		"damage": 32,
+		"range": 3.0,
+		"attack_speed": 1.3,
+		"color": Color("#78d2f0"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": ["anti_air", "slow"],
+		"anti_air_mult": 2.0,
+		"air_only_slow": true,
+		"slow_factor": 0.45,
+		"slow_duration": 150
+	},
+	"valkyrie_spear": {
+		"name": "Копьё Валькирии",
+		"tier": 3,
+		"ingredients": [["recipe", "valkyrie_net"], ["rune", "Совело", 3], ["rune", "Турисаз", 3]],
+		"damage": 75,
+		"range": 3.4,
+		"attack_speed": 1.45,
+		"color": Color("#96f0ff"),
+		"attack_mode": "projectile",
+		"damage_school": "physical",
+		"effect": ["anti_air", "slow", "chain_lightning"],
+		"anti_air_mult": 2.4,
+		"air_only_slow": true,
+		"slow_factor": 0.4,
+		"slow_duration": 180,
+		"chain_count": 3,
+		"chain_range": 2.0,
+		"chain_decay": 0.75
 	},
 	"skadi_bow": {
 		"name": "Лук Скади",
-		"rune_types": ["Иса", "Иса", "Альгиз"],
-		"rune_level": 1,
-		"damage": 57.2,
+		"tier": 2,
+		"ingredients": [["rune", "Иса", 2], ["rune", "Уруз", 2], ["rune", "Турисаз", 1]],
+		"damage": 62,
 		"range": 3.5,
 		"attack_speed": 1.15,
 		"color": Color("#8ce1ff"),
@@ -909,24 +1067,83 @@ const RECIPES := {
 		"slow_duration": 120,
 		"armor_pierce": 0.4
 	},
+	"fire_shield": {
+		"name": "Огненный щит",
+		"tier": 2,
+		"ingredients": [["rune", "Хагалаз", 2], ["rune", "Эйваз", 2], ["rune", "Альгиз", 1]],
+		"damage": 32,
+		"range": 2.3,
+		"attack_speed": 0,
+		"color": Color("#ff8c3c"),
+		"attack_mode": "aura",
+		"damage_school": "magic",
+		"effect": ["aura_damage", "burn"],
+		"burn_dps": 18,
+		"burn_duration": 150
+	},
+	"svartalf_twilight": {
+		"name": "Сумерки Свартальфа",
+		"tier": 2,
+		"ingredients": [["rune", "Эйваз", 2], ["rune", "Ансуз", 2], ["rune", "Уруз", 1]],
+		"damage": 45,
+		"range": 2.4,
+		"attack_speed": 1.3,
+		"color": Color("#a573d2"),
+		"attack_mode": "projectile",
+		"damage_school": "hybrid",
+		"effect": ["poison", "mark"],
+		"poison_dps": 24,
+		"poison_duration": 480,
+		"mark_duration": 240,
+		"mark_damage_factor": 1.25
+	},
+	"ice_hammer": {
+		"name": "Ледяной молот",
+		"tier": 2,
+		"ingredients": [["rune", "Хагалаз", 2], ["rune", "Иса", 2], ["rune", "Уруз", 1]],
+		"damage": 96,
+		"range": 2.7,
+		"attack_speed": 0.6,
+		"color": Color("#96c8ff"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": ["slow", "splash"],
+		"slow_factor": 0.5,
+		"slow_duration": 120,
+		"splash_radius": 1.5
+	},
+	"squall": {
+		"name": "Шквал",
+		"tier": 3,
+		"ingredients": [["rune", "Совело", 3], ["rune", "Альгиз", 3], ["rune", "Ансуз", 2]],
+		"damage": 38,
+		"range": 2.9,
+		"attack_speed": 2.6,
+		"color": Color("#f0f08c"),
+		"attack_mode": "projectile",
+		"damage_school": "magic",
+		"effect": "stun",
+		"stun_chance": 0.22,
+		"stun_duration": 24
+	},
 	"ragnarok": {
 		"name": "Рагнарёк",
-		"rune_types": ["Мьёльнир", "Камнелом", "Уруз", "Совело"],
-		"rune_level": 5,
-		"ingredients": [["recipe", "mjoelnir"], ["recipe", "stonebreaker"], ["rune", "Уруз", 5], ["rune", "Совело", 5]],
-		"damage": 420,
-		"range": 3.6,
-		"attack_speed": 1.4,
+		"tier": 4,
+		"secret": true,
+		"ingredients": [["recipe", "odin_spear"], ["recipe", "fire_shield"], ["recipe", "stonebreaker"]],
+		"damage": 460,
+		"range": 3.7,
+		"attack_speed": 1.35,
 		"color": Color("#ff5f78"),
 		"attack_mode": "projectile",
 		"damage_school": "magic",
-		"effect": ["chain_lightning", "splash", "stun"],
-		"chain_count": 5,
-		"chain_range": 2.4,
-		"chain_decay": 0.85,
-		"splash_radius": 1.6,
-		"stun_chance": 0.3,
-		"stun_duration": 45
+		"effect": ["splash", "burn", "crit"],
+		"splash_radius": 2.2,
+		"splash_factor": 0.9,
+		"burn_dps": 55,
+		"burn_duration": 240,
+		"crit_chance": 0.20,
+		"crit_mult": 2.5
 	}
 }
 
@@ -1066,6 +1283,54 @@ static func fracture_description(stats: Dictionary) -> String:
 	return "Раскол: +%d%% к входящему физ. урону за заряд (до %d, %s с)" % [
 		roundi(stats.fracture_bonus * 100), stats.fracture_limit, String.num(stats.fracture_duration / 60.0, 1)]
 
+static func get_recipe_parent_keys(recipe_key: String) -> Array[String]:
+	var parents: Array[String] = []
+	var rec: Dictionary = RECIPES.get(recipe_key, {})
+	if rec.has("ingredients"):
+		for item in rec["ingredients"]:
+			if item is Array and item.size() >= 2 and str(item[0]) == "recipe":
+				parents.append(str(item[1]))
+	return parents
+
+static func get_sorted_recipe_keys() -> Array[String]:
+	var children_by_parent: Dictionary = {}
+	var roots: Array[String] = []
+
+	for rkey: String in RECIPES.keys():
+		var parents := get_recipe_parent_keys(rkey)
+		if parents.is_empty():
+			roots.append(rkey)
+		else:
+			# Привязываем эволюцию к её основному (первому) рецепту-предку
+			var main_parent: String = parents[0]
+			if not children_by_parent.has(main_parent):
+				children_by_parent[main_parent] = []
+			children_by_parent[main_parent].append(rkey)
+
+	var result: Array[String] = []
+	var visited: Dictionary = {}
+	var visit := func(node_key: String, self_ref: Callable) -> void:
+		if visited.has(node_key):
+			return
+		visited[node_key] = true
+		result.append(node_key)
+		for child_key: String in children_by_parent.get(node_key, []):
+			self_ref.call(child_key, self_ref)
+
+	for root_key: String in roots:
+		visit.call(root_key, visit)
+	for rkey: String in RECIPES.keys():
+		if not visited.has(rkey):
+			visit.call(rkey, visit)
+	return result
+
+static func get_recipes_by_tier(target_tier: int) -> Array[String]:
+	var res: Array[String] = []
+	for rkey: String in get_sorted_recipe_keys():
+		if int(RECIPES[rkey].get("tier", 2)) == target_tier:
+			res.append(rkey)
+	return res
+
 static func get_effects(stats: Dictionary) -> Array:
 	# Both historical field names are supported; plural takes precedence.
 	var value: Variant = stats.get("effects", stats.get("effect", []))
@@ -1074,6 +1339,78 @@ static func get_effects(stats: Dictionary) -> Array:
 	if value is String and not value.is_empty():
 		return [value]
 	return []
+
+static func describe_recipe_effects(rec: Dictionary) -> PackedStringArray:
+	var effs := get_effects(rec)
+	var parts := PackedStringArray()
+	for eff in effs:
+		match str(eff):
+			"multishot":
+				parts.append("Мультиатака: %d цели одновременно" % int(rec.get("projectile_count", 2)))
+			"chain_lightning":
+				parts.append("Цепная молния: до %d прыжков (рад. %s)" % [int(rec.get("chain_count", 2)), str(rec.get("chain_range", 1.8))])
+			"chain_stun":
+				parts.append("Молния оглушает на %sс (шанс %d%%)" % [str(snappedf(float(rec.get("stun_duration", 36)) / 60.0, 0.05)), roundi(float(rec.get("stun_chance", 0.25)) * 100.0)])
+			"splash":
+				parts.append("Взрыв: %d%% урона в радиусе %s" % [roundi(float(rec.get("splash_factor", 0.5)) * 100.0), str(rec.get("splash_radius", 1.5))])
+			"fracture":
+				parts.append(fracture_description(rec))
+			"fire_zone":
+				parts.append("Огненная земля: поджигает область (%s маг. ур./с на %sс)" % [str(rec.get("fire_zone_dps", 30)), str(snappedf(float(rec.get("fire_zone_duration", 180)) / 60.0, 0.1))])
+			"burn":
+				parts.append("Горение: %s маг. урона/с на %sс" % [str(rec.get("burn_dps", 14)), str(snappedf(float(rec.get("burn_duration", 180)) / 60.0, 0.1))])
+			"crit":
+				parts.append("Крит: %d%% (×%s)" % [roundi(float(rec.get("crit_chance", 0.2)) * 100.0), str(rec.get("crit_mult", 2.0))])
+			"high_hp_crit":
+				parts.append("100%% крит по врагам с >%d%% HP" % roundi(float(rec.get("high_hp_threshold", 0.7)) * 100.0))
+			"overkill_pierce":
+				parts.append("Избыточный урон при убийстве пронзает следующего врага")
+			"execute":
+				parts.append("Добивание врагов <%d%% HP (×%s)" % [roundi(float(rec.get("execute_threshold", 0.35)) * 100.0), str(rec.get("execute_multiplier", 2.0))])
+			"reset_cd_on_kill":
+				parts.append("Мгновенный сброс перезарядки при убийстве")
+			"slow":
+				var target_tag := " (только летающих)" if bool(rec.get("air_only_slow", false)) else ""
+				parts.append("Замедление на %d%%%s (%sс)" % [roundi((1.0 - float(rec.get("slow_factor", 0.5))) * 100.0), target_tag, str(snappedf(float(rec.get("slow_duration", 120)) / 60.0, 0.1))])
+			"aura_slow":
+				parts.append("Аура замедления на %d%%" % roundi((1.0 - float(rec.get("aura_slow_factor", 0.5))) * 100.0))
+			"aura_pulse_freeze":
+				parts.append("Заморозка всех в ауре на %sс каждые %sс (иммунитет %sс)" % [str(rec.get("freeze_duration", 1.0)), str(rec.get("freeze_interval", 4.0)), str(rec.get("freeze_grace", 2.0))])
+			"poison":
+				var st_max := int(rec.get("poison_max_stacks", 1))
+				var st_txt := " (до %d стаков)" % st_max if st_max > 1 else ""
+				var sp_txt := " + перенос яда при смерти" if float(rec.get("poison_spread_range", 0.0)) > 0.0 else ""
+				parts.append("Яд: %s ур./с на %sс%s%s" % [str(rec.get("poison_dps", 12)), str(snappedf(float(rec.get("poison_duration", 180)) / 60.0, 0.1)), st_txt, sp_txt])
+			"antiheal":
+				var mult := float(rec.get("antiheal_mult", 0.75))
+				parts.append("Полностью отключает лечение врагов" if mult <= 0.0 else "Снижает лечение врагов на %d%%" % roundi((1.0 - mult) * 100.0))
+			"mark":
+				var extra := PackedStringArray()
+				if float(rec.get("mark_resist_shred", 0.0)) > 0.0:
+					extra.append("-%d%% брони и маг. резиста" % roundi(float(rec.get("mark_resist_shred", 0.0)) * 100.0))
+				if bool(rec.get("mark_no_dodge", false)):
+					extra.append("отключает уклонение")
+				if float(rec.get("mark_death_explosion_pct", 0.0)) > 0.0:
+					extra.append("взрыв %d%% макс. HP при смерти" % roundi(float(rec.get("mark_death_explosion_pct", 0.0)) * 100.0))
+				var ext_s := " (" + ", ".join(extra) + ")" if not extra.is_empty() else ""
+				parts.append("Метка +%d%% урона на %sс%s" % [roundi((float(rec.get("mark_damage_factor", 1.2)) - 1.0) * 100.0), str(snappedf(float(rec.get("mark_duration", 180)) / 60.0, 0.1)), ext_s])
+			"armor_pierce":
+				parts.append("Пробивание %d%% брони и щитов" % roundi(float(rec.get("armor_pierce", 0.5)) * 100.0))
+			"stun":
+				parts.append("Оглушение на %sс (шанс %d%%)" % [str(snappedf(float(rec.get("stun_duration", 30)) / 60.0, 0.05)), roundi(float(rec.get("stun_chance", 0.25)) * 100.0)])
+			"anti_air":
+				parts.append("ПВО: ×%s урона по летающим целям" % str(rec.get("anti_air_mult", 2.0)))
+			"aura_speed":
+				var b := PackedStringArray(["+%d%% скорости атак" % roundi(float(rec.get("aura_attack_speed", 0.25)) * 100.0)])
+				if float(rec.get("aura_range_bonus", 0.0)) > 0.0:
+					b.append("+%d%% радиуса" % roundi(float(rec.get("aura_range_bonus", 0.0)) * 100.0))
+				if float(rec.get("aura_damage_bonus", 0.0)) > 0.0:
+					b.append("+%d%% урона" % roundi(float(rec.get("aura_damage_bonus", 0.0)) * 100.0))
+				parts.append("Аура союзникам: " + ", ".join(b))
+			"aura_damage":
+				parts.append("Постоянная боевая аура урона по области")
+	return parts
+
 
 func _ready() -> void:
 	_load_enemies()

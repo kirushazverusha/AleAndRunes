@@ -13,6 +13,8 @@ var target_mode: String = "Авто"
 var cooldown: float = 0.0
 var disabled_timer: float = 0.0
 var cached_aura_bonus: float = 0.0
+var cached_aura_range_bonus: float = 0.0
+var cached_aura_damage_bonus: float = 0.0
 var is_hovered: bool = false
 var is_selected: bool = false
 var show_all_auras: bool = false
@@ -125,14 +127,13 @@ func get_stats() -> Dictionary:
 	else:
 		base = MatchState.recipe_stats[recipe_key].duplicate()
 
-	# Модификаторы от редкой карты "Руна Берсерка" и погоды
-	var dmg_mult := 1.0
+	var dmg_mult := 1.0 + cached_aura_damage_bonus
 	if MatchState.desperation_damage_bonus > 0.0 and MatchState.max_tavern_hp > 0:
 		var missing_ratio := clampf(1.0 - float(MatchState.tavern_hp) / float(MatchState.max_tavern_hp), 0.0, 1.0)
 		dmg_mult += MatchState.desperation_damage_bonus * missing_ratio
 
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
-	var rng_mult: float = float(w_cfg.get("tower_range_mult", 1.0))
+	var rng_mult: float = float(w_cfg.get("tower_range_mult", 1.0)) * (1.0 + cached_aura_range_bonus)
 	if base.get("attack_mode", "projectile") == "aura":
 		dmg_mult *= float(w_cfg.get("dot_aura_mult", 1.0))
 
@@ -143,7 +144,9 @@ func get_stats() -> Dictionary:
 	return base
 
 func recalculate_aura_bonus() -> void:
-	var bonus := 0.0
+	var spd_bonus := 0.0
+	var rng_bonus := 0.0
+	var dmg_bonus := 0.0
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	var rng_mult: float = float(w_cfg.get("tower_range_mult", 1.0))
 
@@ -151,13 +154,28 @@ func recalculate_aura_bonus() -> void:
 		if other_cell == cell:
 			continue
 		var d: Dictionary = MatchState.placed_runes[other_cell]
+		var st: Dictionary = {}
 		if d.get("type") == "tower" and d.get("rune") == "Альгиз":
-			var st: Dictionary = MatchState.rune_stats["Альгиз"]["levels"][int(d.get("level", 1))]
-			var rng_px: float = float(st.get("range", 1.5)) * rng_mult * GameData.CELL_SIZE
-			var other_pos := (Vector2(other_cell) + Vector2(0.5, 0.5)) * float(GameData.CELL_SIZE)
-			if position.distance_squared_to(other_pos) <= rng_px * rng_px:
-				bonus += float(st.get("aura_attack_speed", 0.0)) * MatchState.aura_speed_multiplier
-	cached_aura_bonus = bonus
+			st = MatchState.rune_stats["Альгиз"]["levels"][int(d.get("level", 1))]
+		elif d.get("type") == "recipe_tower":
+			st = MatchState.recipe_stats.get(str(d.get("recipe", "")), {})
+		if st.is_empty():
+			continue
+		var aura_spd: float = float(st.get("aura_attack_speed", 0.0))
+		var aura_rng: float = float(st.get("aura_range_bonus", 0.0))
+		var aura_dmg: float = float(st.get("aura_damage_bonus", 0.0))
+		if aura_spd <= 0.0 and aura_rng <= 0.0 and aura_dmg <= 0.0:
+			continue
+		var rng_px: float = float(st.get("range", 1.5)) * rng_mult * GameData.CELL_SIZE
+		var other_pos := (Vector2(other_cell) + Vector2(0.5, 0.5)) * float(GameData.CELL_SIZE)
+		if position.distance_squared_to(other_pos) <= rng_px * rng_px:
+			spd_bonus += aura_spd * MatchState.aura_speed_multiplier
+			rng_bonus += aura_rng * MatchState.aura_speed_multiplier
+			dmg_bonus += aura_dmg * MatchState.aura_speed_multiplier
+	cached_aura_bonus = spd_bonus
+	cached_aura_range_bonus = rng_bonus
+	cached_aura_damage_bonus = dmg_bonus
+
 
 func _get_hex_debuff() -> float:
 	var factor := 1.0
@@ -209,24 +227,24 @@ func _process(delta: float) -> void:
 	if dt <= 0.0:
 		return
 	cooldown -= dt
+	var effs: Array = GameData.get_effects(stats)
+	var prefer_air: bool = "anti_air" in effs
 	var rng_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
 	var shot_count: int = maxi(1, int(stats.get("projectile_count", 1)))
 	while cooldown <= 0.0:
-		var targets := _find_targets(rng_px, shot_count)
+		var targets := _find_targets(rng_px, shot_count, prefer_air)
 		if targets.is_empty():
-			# Idle time must not accumulate attacks for the next target.
 			cooldown = 0.0
 			return
 		AudioManager.play_attack(src_type, src_key)
 		for tgt in targets:
 			emit_signal("shoot_requested", global_position, tgt, float(stats.get("damage", 0)), src_type, src_key, stats.get("damage_school", "physical"), stats)
-		# Preserve the elapsed fraction, including multiple volleys in a long frame.
 		cooldown += 1.0 / atk_spd
 
 
 func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: String) -> void:
 	var effs: Array = GameData.get_effects(stats)
-	if "aura_speed" in effs:
+	if "aura_speed" in effs and float(stats.get("damage", 0.0)) <= 0.0 and not ("aura_slow" in effs) and not ("poison" in effs):
 		return
 	var rng_px: float = float(stats.get("range", 1.5)) * GameData.CELL_SIZE
 	var tick_dmg: float = float(stats.get("damage", 0.0)) * dt
@@ -243,6 +261,13 @@ func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: Stri
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	var dot_mult: float = float(w_cfg.get("dot_aura_mult", 1.0))
 
+	var pulse_freeze := false
+	if "aura_pulse_freeze" in effs:
+		cooldown -= dt
+		if cooldown <= 0.0:
+			pulse_freeze = true
+			cooldown = float(stats.get("freeze_interval", 4.0))
+
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e := node as Enemy
 		if e == null or not e.alive:
@@ -251,16 +276,22 @@ func _process_aura(dt: float, stats: Dictionary, src_type: String, src_key: Stri
 			if "aura_slow" in effs:
 				e.apply_aura_slow(float(stats.get("aura_slow_factor", 0.55)))
 			if "mark" in effs:
-				e.apply_mark(float(stats.get("mark_duration", 180)) / 60.0, float(stats.get("mark_damage_factor", 1.2)))
+				e.apply_mark(float(stats.get("mark_duration", 180)) / 60.0, float(stats.get("mark_damage_factor", 1.2)), float(stats.get("mark_resist_shred", 0.0)), bool(stats.get("mark_no_dodge", false)), float(stats.get("mark_death_explosion_pct", 0.0)))
 			if "poison" in effs:
-				e.apply_poison(float(stats.get("poison_dps", 10)) * dot_mult, float(stats.get("poison_duration", 180)) / 60.0, src_type, src_key)
+				e.apply_poison(float(stats.get("poison_dps", 10)) * dot_mult, float(stats.get("poison_duration", 180)) / 60.0, src_type, src_key, int(stats.get("poison_max_stacks", 1)), float(stats.get("poison_spread_range", 0.0)))
+			if "burn" in effs:
+				e.apply_burn(float(stats.get("burn_dps", 12)) * dot_mult, float(stats.get("burn_duration", 120)) / 60.0, src_type, src_key)
+			if "antiheal" in effs:
+				e.apply_antiheal(float(stats.get("antiheal_mult", 0.75)), 0.25)
+			if pulse_freeze:
+				e.apply_stun(float(stats.get("freeze_duration", 1.0)), float(stats.get("freeze_grace", 2.0)))
 			if tick_dmg > 0.0:
 				var dealt := e.take_damage(tick_dmg, school, "aura")
 				if dealt > 0.0:
 					emit_signal("aura_damage_dealt", e, dealt, src_type, src_key)
 
 
-func _find_targets(rng_px: float, count: int = 1) -> Array[Enemy]:
+func _find_targets(rng_px: float, count: int = 1, prefer_air: bool = false) -> Array[Enemy]:
 	var candidates: Array[Enemy] = []
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var e := node as Enemy
@@ -270,6 +301,11 @@ func _find_targets(rng_px: float, count: int = 1) -> Array[Enemy]:
 		return []
 
 	candidates.sort_custom(func(a: Enemy, b: Enemy) -> bool:
+		if prefer_air:
+			var a_fly := "flying" in a.abilities
+			var b_fly := "flying" in b.abilities
+			if a_fly != b_fly:
+				return a_fly
 		if target_mode == "Ближайший":
 			return a.global_position.distance_to(global_position) < b.global_position.distance_to(global_position)
 		elif target_mode == "Сильнейший":

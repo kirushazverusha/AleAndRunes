@@ -31,11 +31,25 @@ var aura_slow_timer: float = 0.0
 var aura_slow_factor: float = 1.0
 var poison_timer: float = 0.0
 var poison_dps: float = 0.0
+var poison_stacks: int = 0
+var poison_max_stacks: int = 1
+var poison_spread_range: float = 0.0
 var poison_source_type: String = ""
 var poison_source_key: String = ""
+var burn_timer: float = 0.0
+var burn_dps: float = 0.0
+var burn_source_type: String = ""
+var burn_source_key: String = ""
 var stun_timer: float = 0.0
+var stun_immune_timer: float = 0.0
+var stun_grace_after: float = 0.0
 var mark_timer: float = 0.0
 var mark_factor: float = 1.0
+var mark_resist_shred: float = 0.0
+var mark_no_dodge: bool = false
+var mark_death_explosion_pct: float = 0.0
+var antiheal_timer: float = 0.0
+var antiheal_mult: float = 1.0
 var fracture_stacks := 0
 var fracture_timer := 0.0
 var fracture_bonus := 0.0
@@ -278,21 +292,44 @@ func apply_aura_slow(factor: float) -> void:
 	aura_slow_factor = minf(aura_slow_factor, factor)
 	aura_slow_timer = 0.1
 
-func apply_poison(dps: float, duration_sec: float, src_type: String, src_key: String) -> void:
-	if dps >= poison_dps:
+func apply_poison(dps: float, duration_sec: float, src_type: String, src_key: String, max_stacks: int = 1, spread_cells: float = 0.0) -> void:
+	if dps >= poison_dps or poison_stacks <= 0:
 		poison_source_type = src_type
 		poison_source_key = src_key
-	poison_dps = maxf(poison_dps, dps)
+	poison_max_stacks = maxi(poison_max_stacks, max_stacks)
+	if poison_timer > 0.0 and poison_max_stacks > 1:
+		poison_stacks = mini(poison_max_stacks, poison_stacks + 1)
+		poison_dps = maxf(poison_dps, dps)
+	else:
+		poison_stacks = 1
+		poison_dps = maxf(poison_dps, dps)
+	poison_spread_range = maxf(poison_spread_range, spread_cells)
 	poison_timer = maxf(poison_timer, duration_sec)
 
-func apply_stun(duration_sec: float) -> void:
-	if "stun_immune" in abilities:
+func apply_burn(dps: float, duration_sec: float, src_type: String, src_key: String) -> void:
+	if dps >= burn_dps:
+		burn_source_type = src_type
+		burn_source_key = src_key
+	burn_dps = maxf(burn_dps, dps)
+	burn_timer = maxf(burn_timer, duration_sec)
+
+func apply_stun(duration_sec: float, grace_sec: float = 0.0) -> void:
+	if "stun_immune" in abilities or stun_immune_timer > 0.0:
 		return
+	if stun_timer <= 0.0:
+		stun_grace_after = grace_sec
 	stun_timer = maxf(stun_timer, duration_sec)
 
-func apply_mark(duration_sec: float, factor: float = 1.2) -> void:
+func apply_mark(duration_sec: float, factor: float = 1.2, resist_shred: float = 0.0, no_dodge: bool = false, death_blast_pct: float = 0.0) -> void:
 	mark_timer = maxf(mark_timer, duration_sec)
 	mark_factor = maxf(mark_factor, factor)
+	mark_resist_shred = maxf(mark_resist_shred, resist_shred)
+	mark_no_dodge = mark_no_dodge or no_dodge
+	mark_death_explosion_pct = maxf(mark_death_explosion_pct, death_blast_pct)
+
+func apply_antiheal(factor: float, duration_sec: float = 0.25) -> void:
+	antiheal_mult = minf(antiheal_mult, clampf(factor, 0.0, 1.0))
+	antiheal_timer = maxf(antiheal_timer, duration_sec)
 
 func apply_fracture(stats: Dictionary) -> void:
 	if not alive:
@@ -325,23 +362,46 @@ func _process(delta: float) -> void:
 		fracture_timer = maxf(0.0, fracture_timer - dt)
 		if fracture_timer <= 0.0:
 			fracture_stacks = 0
+	if antiheal_timer > 0.0:
+		antiheal_timer = maxf(0.0, antiheal_timer - dt)
+		if antiheal_timer <= 0.0:
+			antiheal_mult = 1.0
+	else:
+		antiheal_mult = 1.0
+
 	if poison_timer > 0.0:
 		# Do not apply a full tick after the status has expired during
 		# this frame (important at higher game speeds).
 		var active_poison_time := minf(dt, poison_timer)
 		poison_timer = maxf(0.0, poison_timer - dt)
-		var dealt := take_damage(poison_dps * active_poison_time, "poison", "poison")
+		var dealt := take_damage(poison_dps * float(maxi(1, poison_stacks)) * active_poison_time, "poison", "poison")
 		if dealt > 0.0:
 			emit_signal("poison_damage_dealt", self, dealt, poison_source_type, poison_source_key)
 		if poison_timer <= 0.0:
 			poison_dps = 0.0
+			poison_stacks = 0
+			poison_max_stacks = 1
+			poison_spread_range = 0.0
 			poison_source_type = ""
 			poison_source_key = ""
 		if not alive:
 			return
 
-	if "regen" in abilities and hp < max_hp:
-		hp = minf(max_hp, hp + max_hp * float(get_ability_cfg("regen").get("hp_percent_per_sec", 0.01)) * dt)
+	if burn_timer > 0.0:
+		var active_burn_time := minf(dt, burn_timer)
+		burn_timer = maxf(0.0, burn_timer - dt)
+		var b_dealt := take_damage(burn_dps * active_burn_time, "magic", "direct")
+		if b_dealt > 0.0:
+			emit_signal("poison_damage_dealt", self, b_dealt, burn_source_type, burn_source_key)
+		if burn_timer <= 0.0:
+			burn_dps = 0.0
+			burn_source_type = ""
+			burn_source_key = ""
+		if not alive:
+			return
+
+	if "regen" in abilities and hp < max_hp and antiheal_mult > 0.0:
+		hp = minf(max_hp, hp + max_hp * float(get_ability_cfg("regen").get("hp_percent_per_sec", 0.01)) * antiheal_mult * dt)
 		_update_hp_ui()
 
 	if "periodic_shield" in abilities:
@@ -361,21 +421,28 @@ func _process(delta: float) -> void:
 			var e := node as Enemy
 			if e and e.alive and e.type_key in ward_list:
 				found = true
-				if "nix_bond" in abilities and e.hp < e.max_hp:
-					e.hp = minf(e.max_hp, e.hp + float(get_ability_cfg("nix_bond").get("heal_per_sec", 1.0)) * dt)
+				if "nix_bond" in abilities and e.hp < e.max_hp and e.antiheal_mult > 0.0:
+					e.hp = minf(e.max_hp, e.hp + float(get_ability_cfg("nix_bond").get("heal_per_sec", 1.0)) * e.antiheal_mult * dt)
 					e._update_hp_ui()
 		nix_invulnerable = found
 
-	# Status durations continue to elapse while the enemy is stunned. Capture
-	# the state first so a stun that expires during this frame still blocks
-	# movement for the remainder of the frame.
+	if stun_immune_timer > 0.0:
+		stun_immune_timer = maxf(0.0, stun_immune_timer - dt)
+
 	var was_stunned := stun_timer > 0.0
 	stun_timer = maxf(0.0, stun_timer - dt)
+	if was_stunned and stun_timer <= 0.0 and stun_grace_after > 0.0:
+		stun_immune_timer = stun_grace_after
+		stun_grace_after = 0.0
 
 	if mark_timer > 0.0:
 		mark_timer = maxf(0.0, mark_timer - dt)
 		if mark_timer <= 0.0:
 			mark_factor = 1.0
+			mark_resist_shred = 0.0
+			mark_no_dodge = false
+			mark_death_explosion_pct = 0.0
+
 
 	if aura_slow_timer > 0.0:
 		aura_slow_timer = maxf(0.0, aura_slow_timer - dt)
@@ -452,7 +519,23 @@ func _die() -> void:
 	if not alive:
 		return
 	alive = false
+	if mark_timer > 0.0 and mark_death_explosion_pct > 0.0:
+		var blast_dmg: float = max_hp * mark_death_explosion_pct
+		var blast_rng: float = 1.6 * GameData.CELL_SIZE
+		for node in get_tree().get_nodes_in_group("enemies"):
+			var other := node as Enemy
+			if other != null and other != self and other.alive and other.global_position.distance_to(global_position) <= blast_rng:
+				var dealt := other.take_damage(blast_dmg, "magic", "splash")
+				if dealt > 0.0:
+					emit_signal("poison_damage_dealt", other, dealt, "recipe", "odin_eye_tower")
+	if poison_timer > 0.0 and poison_spread_range > 0.0:
+		var spread_px: float = poison_spread_range * GameData.CELL_SIZE
+		for node in get_tree().get_nodes_in_group("enemies"):
+			var other := node as Enemy
+			if other != null and other != self and other.alive and other.global_position.distance_to(global_position) <= spread_px:
+				other.apply_poison(poison_dps, poison_timer, poison_source_type, poison_source_key, poison_max_stacks, 0.0)
 	AudioManager.play_sfx("death", 200, 0.6)
+
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 	if not is_shadow_clone and w_cfg.has("split_copies"):
 		var offsets := [Vector2(-10, -8), Vector2(10, -8), Vector2(0, 10)]

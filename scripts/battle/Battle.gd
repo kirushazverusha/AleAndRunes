@@ -602,6 +602,49 @@ func _on_tower_shoot(start_pos: Vector2, tgt: Enemy, dmg: float, src_type: Strin
 	p.critical_hit.connect(_on_critical_hit)
 	p.splash_triggered.connect(_on_splash.bind(p.combat_stats))
 	p.lightning_triggered.connect(_on_lightning)
+	p.fire_zone_requested.connect(_on_fire_zone_requested)
+	if "reset_cd_on_kill" in GameData.get_effects(stats):
+		var shooter_cell := _world_to_cell(_world_root.to_local(start_pos))
+		p.killed_enemy.connect(func(_e: Enemy):
+			var t: Tower = _tower_nodes.get(shooter_cell)
+			if is_instance_valid(t):
+				t.cooldown = 0.0
+		)
+
+func _on_fire_zone_requested(pos: Vector2, radius_cells: float, dps: float, duration_sec: float, src_type: String, src_key: String) -> void:
+	var r_px: float = radius_cells * CELL
+	var zone := Node2D.new()
+	zone.position = fx_layer.to_local(pos)
+	var ring := Line2D.new()
+	ring.width = 3.0
+	ring.default_color = Color("#ff6e32", 0.75)
+	var pts := PackedVector2Array()
+	for i in range(25):
+		var ang := i * TAU / 24.0
+		pts.append(Vector2(cos(ang), sin(ang)) * r_px)
+	ring.points = pts
+	zone.add_child(ring)
+	fx_layer.add_child(zone)
+
+	var timer := Timer.new()
+	timer.wait_time = 0.25
+	timer.autostart = true
+	zone.add_child(timer)
+	var elapsed := 0.0
+	timer.timeout.connect(func():
+		if not MatchState.wave_in_progress:
+			zone.queue_free()
+			return
+		var dt := 0.25 * MatchState.game_speed
+		elapsed += dt
+		if elapsed >= duration_sec:
+			zone.queue_free()
+			return
+		for node in enemies_layer.get_children():
+			var e := node as Enemy
+			if e != null and e.alive and e.global_position.distance_to(pos) <= r_px:
+				e.apply_burn(dps, 0.4, src_type, src_key)
+	)
 
 func _on_lightning(points: PackedVector2Array, col: Color) -> void:
 	if not preload("res://scripts/ui/CombatVisuals.gd").effects_enabled:
@@ -1076,6 +1119,8 @@ func _craft_recipe(rkey: String) -> void:
 func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vector2i) -> void:
 	if _pinned_recipe == rkey:
 		_pin_recipe("")
+	if not NetworkManager.is_coop_client():
+		SaveManager.discover_secret_recipe(rkey)
 	if MatchState.first_recipe_key.is_empty():
 		MatchState.first_recipe_key = rkey
 		MatchState.first_recipe_wave = MatchState.wave_number
@@ -1520,7 +1565,8 @@ func _update_info_panel() -> void:
 		target_btn.disabled = MatchState.wave_in_progress
 		target_btn.tooltip_text = "Понижение доступно между волнами" if target_btn.disabled else "Уменьшает уровень руны на 1 (удобно для рецептов)"
 	var st := t.get_stats()
-	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else st.name
+	var tier_tag: String = " [Т%d]" % int(st.get("tier", 2)) if ttype == "recipe_tower" else ""
+	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else str(st.name) + tier_tag
 	var is_aura: bool = st.attack_mode == "aura"
 
 	var lines := PackedStringArray([title])
@@ -1529,26 +1575,15 @@ func _update_info_panel() -> void:
 		lines.append("Стихия: %s" % str(GameData.get_tower_element(ttype, elem_id).get("name", "")))
 	lines.append("Радиус: %s" % str(st.range))
 
-	if st.has("damage"):
+	if st.has("damage") and float(st.get("damage", 0.0)) > 0.0:
 		var school: String = {"physical": "Физический", "magic": "Магический", "hybrid": "Гибридный"}.get(st.damage_school, "")
 		lines.append("%s урон%s: %s" % [school, "/с" if is_aura else "", String.num(st.damage, 2)])
 	if not is_aura:
 		var speed := float(st.attack_speed) * (1.0 + t.cached_aura_bonus) * t._get_hex_debuff()
 		lines.append("Атак в секунду: %s" % String.num(speed, 2))
-	if st.has("aura_attack_speed"):
-		lines.append("Аура: +%d%% к скорости атак" % roundi(st.aura_attack_speed * MatchState.aura_speed_multiplier * 100))
-	elif st.has("effect"):
-		var effects := PackedStringArray()
-		for effect in (st.effect if st.effect is Array else [st.effect]):
-			if effect == "splash" and st.has("splash_factor"):
-				effects.append("взрыв %d%% (радиус %s)" % [roundi(st.splash_factor * 100), st.splash_radius])
-			elif effect == "armor_pierce":
-				effects.append("пробивание брони %d%%" % roundi(st.armor_pierce * 100))
-			elif effect == "fracture":
-				effects.append(GameData.fracture_description(st))
-			else:
-				effects.append(str(EFFECT_NAMES.get(effect, effect)))
-		lines.append("Эффект: " + ", ".join(effects))
+	var desc_parts := GameData.describe_recipe_effects(st)
+	if not desc_parts.is_empty():
+		lines.append("\n".join(desc_parts))
 	info_label.text = "\n".join(lines)
 
 	if ttype == "tower":

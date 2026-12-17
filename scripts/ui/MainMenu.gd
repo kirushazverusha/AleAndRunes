@@ -663,12 +663,18 @@ func _open_bestiary(tab: String) -> void:
 			runes_list.append(d)
 		_add_entries("Руны (ур. 1–5)", runes_list, "rune")
 
-		var rec_list: Array[Dictionary] = []
-		for rkey: String in GameData.RECIPES.keys():
-			var d: Dictionary = GameData.RECIPES[rkey].duplicate()
-			d["key"] = rkey
-			rec_list.append(d)
-		_add_entries("Рецепты башен", rec_list, "recipe")
+		for tier_cfg: Array in [[2, "Рецепты Тир 2"], [3, "Рецепты Тир 3"], [4, "Мифические артефакты (Тир 4)"]]:
+			var tier_num: int = int(tier_cfg[0])
+			var sec_name: String = str(tier_cfg[1])
+			var tier_list: Array[Dictionary] = []
+			for rkey: String in GameData.get_recipes_by_tier(tier_num):
+				if bool(GameData.RECIPES[rkey].get("secret", false)) and not SaveManager.is_secret_recipe_discovered(rkey):
+					continue
+				var d: Dictionary = GameData.RECIPES[rkey].duplicate()
+				d["key"] = rkey
+				tier_list.append(d)
+			if not tier_list.is_empty():
+				_add_entries(sec_name, tier_list, "recipe")
 
 	elif tab == "cards":
 		var common_cards: Array[Dictionary] = []
@@ -753,38 +759,9 @@ func _bestiary_element_line(kind: String, key: String) -> String:
 
 
 func _format_recipe_effects(rec: Dictionary) -> String:
-	var eff_val: Variant = rec.get("effect", "")
-	var effs: Array = eff_val if eff_val is Array else [eff_val]
-	var parts := PackedStringArray()
-	for eff in effs:
-		match str(eff):
-			"splash":
-				parts.append("Взрыв: %d%% урона в радиусе %s" % [roundi(float(rec.get("splash_factor", 0.5)) * 100), rec.get("splash_radius", 1.5)])
-			"fracture":
-				parts.append(GameData.fracture_description(rec))
-			"stun":
-				parts.append("Оглушение на %sс (шанс %d%%)" % [str(snappedf(float(rec.get("stun_duration", 60)) / 60.0, 0.05)), int(roundf(float(rec.get("stun_chance", 1.0)) * 100.0))])
-			"slow":
-				parts.append("Замедление на %d%% (%sс)" % [int(roundf((1.0 - float(rec.get("slow_factor", 0.5))) * 100.0)), str(snappedf(float(rec.get("slow_duration", 120)) / 60.0, 0.1))])
-			"aura_slow":
-				parts.append("Аура замедления на %d%%" % int(roundf((1.0 - float(rec.get("aura_slow_factor", 0.55))) * 100.0)))
-			"aura_speed":
-				parts.append("Аура скорости атаки союзникам +%d%%" % int(roundf(float(rec.get("aura_attack_speed", 0.3)) * 100.0)))
-			"aura_damage":
-				parts.append("Постоянная аура урона по области")
-			"poison":
-				parts.append("Яд %s урона/с на %sс" % [str(rec.get("poison_dps", 10)), str(snappedf(float(rec.get("poison_duration", 180)) / 60.0, 0.1))])
-			"crit":
-				parts.append("Крит %d%% (×%s)" % [int(roundf(float(rec.get("crit_chance", 0.2)) * 100.0)), str(rec.get("crit_mult", 2.0))])
-			"execute":
-				parts.append("Добивание врагов <%d%% HP (×%s)" % [int(roundf(float(rec.get("execute_threshold", 0.35)) * 100.0)), str(rec.get("execute_multiplier", 2.0))])
-			"mark":
-				parts.append("Метка +%d%% входящего урона (%sс)" % [int(roundf((float(rec.get("mark_damage_factor", 1.2)) - 1.0) * 100.0)), str(snappedf(float(rec.get("mark_duration", 180)) / 60.0, 0.1))])
-			"armor_pierce":
-				parts.append("Пробивание %d%% брони и щитов" % int(roundf(float(rec.get("armor_pierce", 1.0)) * 100.0)))
-			"chain_lightning":
-				parts.append("Цепная молния до %d целей (рад. %s)" % [int(rec.get("chain_count", 3)), str(rec.get("chain_range", 2.0))])
+	var parts := GameData.describe_recipe_effects(rec)
 	return "\n".join(parts) if not parts.is_empty() else "Базовая атака"
+
 
 func _show_entry(tex: Texture2D, description: String) -> void:
 	_bestiary_rune_key = ""
