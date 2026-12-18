@@ -30,11 +30,21 @@ static func budget(wave: int, power: float) -> int:
 	var adapted := adaptive_budget(roundi(reference * GameData.WAVE_LOAD[wave]), power, reference)
 	return roundi(adapted * GameData.CAMPAIGN_BUDGET_MULT)
 
+static func campaign_roster(wave: int) -> Dictionary:
+	# Цена и генератор должны учитывать одну и ту же обязательную свиту.
+	var fixed: Dictionary = GameData.WAVE_CONFIG.get(wave, {}).duplicate()
+	for leader: String in GameData.ENEMY_COMPANION_RULES:
+		if fixed.has(leader):
+			for companion: String in GameData.ENEMY_COMPANION_RULES[leader]:
+				if not fixed.has(companion):
+					fixed[companion] = 1
+	return fixed
+
 static func fixed_hp_factor(wave: int, target: int, weather: Dictionary) -> float:
 	if target <= 0 or not GameData.WAVE_CONFIG.has(wave):
 		return 1.0
 	var minimum := 0
-	var fixed: Dictionary = GameData.WAVE_CONFIG[wave]
+	var fixed := campaign_roster(wave)
 	for key: String in fixed:
 		minimum += int(fixed[key]) * enemy_cost(key, wave, weather)
 	return minf(1.0, float(target) / maxi(1, minimum))

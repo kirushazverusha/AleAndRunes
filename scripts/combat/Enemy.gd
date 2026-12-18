@@ -15,6 +15,7 @@ var wave_number: int = 1
 var checkpoint_index: int = -1
 var path_points: PackedVector2Array = PackedVector2Array()
 
+var is_elite := false
 var base_speed: float = 60.0
 var speed: float = 60.0
 var slow_resist: float = 0.0
@@ -393,6 +394,8 @@ func _process(delta: float) -> void:
 
 	var raw_slow := minf(slow_factor, aura_slow_factor)
 	var final_slow := 1.0 - (1.0 - raw_slow) * (1.0 - slow_resist)
+	if is_elite:
+		final_slow = lerpf(final_slow, 1.0, GameData.WAVE_FEEDBACK.elite_slow_resistance)
 
 	var enrage_mult := 1.0
 	if "enrage" in abilities:
@@ -446,7 +449,9 @@ func _update_hp_ui() -> void:
 		hp_bar.max_value = max_hp
 		hp_bar.value = maxf(0.0, hp)
 	if hp_label:
-		hp_label.text = str(int(ceilf(maxf(0.0, hp))))
+		hp_label.text = ("★ " if is_elite else "") + str(int(ceilf(maxf(0.0, hp))))
+		if is_elite:
+			hp_label.add_theme_color_override("font_color", Color("#ffcf66"))
 
 func _die() -> void:
 	if not alive:

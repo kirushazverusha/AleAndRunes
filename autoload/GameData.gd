@@ -997,17 +997,38 @@ const POWER_7S := [
 	0, 77, 154, 874, 951, 1028, 1335, 1422, 1535, 1733, 1896,
 	2040, 2669, 2944, 3283, 3512, 3713, 3882, 4227, 4546, 4806,
 	5596, 5966, 6266, 6574, 6814, 7421, 8198, 8804, 9831, 9975,
+	10565, 10900, 11200, 11500, 11800, 12100, 12400, 12700, 13000, 13300,
 ]
 const WAVE_LOAD := [
 	0.0, 2.4, 1.8, 0.8, 1.5, 2.0, 2.1, 2.4, 2.6, 2.8, 2.6,
 	3.0, 2.8, 3.0, 3.1, 3.3, 3.5, 3.8, 4.0, 4.2, 5.8,
 	3.5, 3.8, 4.0, 4.2, 4.4, 3.7, 4.0, 4.2, 4.4, 12.0,
+	3.5, 3.9, 4.1, 4.3, 4.5, 3.8, 4.2, 4.4, 4.6, 10.5,
 ]
 const HP_REFERENCE_WAVE := 17
 const POWER_HP_EXPONENT := 0.85
 const HP_GROWTH_AFTER_PROFILE := 1.05
 const ADAPTATION_EXPONENT := 0.25
 const CAMPAIGN_BUDGET_MULT := 1.10
+const WAVE_FEEDBACK := {
+	"minimum": 0.75, "maximum": 1.30, "max_step": 0.08,
+	"target": 0.30, "alpha": 0.35, "gain": 0.12,
+	"damage_weight": 2.5, "leak_weight": 1.5,
+	"critical_hp": 0.25, "clear_seconds": 40.0,
+	"boost_from_wave": 6, "boost_cap": 0.12, "streak_length": 5,
+	"streak_maximum": 1.80, "dominance_window": 5,
+	"dominance_tiers": [[10, 0.25, 2.20], [15, 0.20, 2.60]],
+	"depth_steps": [0.12, 0.09, 0.06, 0.04, 0.02, 0.01, 0.0, -0.02],
+	"near_leak": 0.85, "near_leak_factor": 0.5,
+	"hp_bonus": 0.25, "speed_bonus": 0.10, "elite_share": 0.15,
+	"elite_slow_resistance": 0.25,
+	"relief_bands": [[0.20, 1.0], [0.35, 0.97], [0.50, 0.93], [1.01, 0.90]],
+	"leak_relief": 0.85,
+	"boss_rhythm": {30: 0.82, 40: 0.82},
+	"density_from_wave": 11,
+	"density_bands": [[0.15, 0.70], [0.25, 0.80], [0.35, 0.90]],
+	"rhythm": [1.0, 0.92, 1.0, 1.10, 1.0, 1.16, 0.90, 1.03, 1.14, 0.95],
+}
 const THREAT_MODIFIERS := {
 	"regen": 1.10, "slow_immune": 1.10, "stun_immune": 1.05, "enrage": 1.15,
 	"hex": 1.12, "periodic_shield": 1.20, "nix_bond": 1.20, "aegir_tide": 1.25,

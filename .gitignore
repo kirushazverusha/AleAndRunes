@@ -5,7 +5,15 @@
 graphify-out
 AGENTS.md
 AGENT.md
-docs/research/
+docs/research/*
+!docs/research/FEEDBACK_1_30.md
+!docs/research/feedback_runs.csv
+!docs/research/density_runs.csv
+!docs/research/DOMINANCE_1_30.md
+!docs/research/dominance_runs.json
+# Godot imports the simulation report as localization data.
+docs/wave_rhythm_runs.csv.import
+docs/wave_rhythm_runs.*.translation
 # Python tools used to compare the original Pygame implementation.
 __pycache__/
 *.py[cod]
