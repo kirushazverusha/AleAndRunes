@@ -2,6 +2,9 @@ extends Node
 
 # Каждый CAMPAIGN содержит [стратегия, seed, волны]. Формат строки волны:
 # [номер, HP после регена, прорывы, из них боссы, длина очереди, башни, погода, бюджет].
+# --feedback-report добавляет коэффициент до боя, прогноз, секунды зачистки,
+# среднюю глубину (-1 без результата), серию и интервал выхода в секундах.
+# Для исключённых волн прогноз и время равны -1, при поражении время равно -1.
 
 const CELLS := preload("res://tests/godot/BudgetResearch.gd").CELLS
 const ROUTES := {
@@ -17,6 +20,40 @@ var leaks := 0
 var bosses := 0
 var speed := 5.0
 var swap_layout := false
+var feedback_report := false
+var legacy := false
+var wave_limit := 30
+var trial_rhythm := 0.0
+
+class TrialBalance extends "res://scripts/battle/AdaptiveBalanceController.gd":
+	var boss_rhythm := 1.0
+
+	func rhythm_factor(wave: int) -> float:
+		return boss_rhythm if wave == 30 else super(wave)
+var replay: Array[Dictionary] = []
+
+# До введения уровней доминирования. Штраф за потери и плотность не менялись.
+class LegacyBalance extends "res://scripts/battle/AdaptiveBalanceController.gd":
+	func rhythm_factor(wave: int) -> float:
+		return float(CFG.rhythm[wave % 10]) if wave > 10 else 1.0
+
+	func record_wave(result: Dictionary) -> void:
+		var before := feedback_factor
+		super(result)
+		dominance = 0.0
+		_ceiling = minf(_ceiling, 1.8)
+		if result.wave < 11:
+			perfect_wins = 0
+			streak = 0
+		if result.leaked_enemies == 0 and result.tavern_damage == 0:
+			var fill := clampf(float(result.actual_wave_cost) / result.target_budget, 0.0, 1.0)
+			var speed_factor := 1.0 - clampf(result.clear_time / 40.0, 0.0, 1.0)
+			var shallow := clampf((0.70 - result.mean_depth) / 0.45, 0.0, 1.0)
+			var step := streak * 0.012 * shallow * fill * (0.75 + 0.25 * speed_factor)
+			feedback_factor = minf(1.80, before * (1.0 + step))
+		history.back().feedback_factor = feedback_factor
+		history.back().step = feedback_factor / before - 1.0
+		history.back().streak = streak
 
 class TrialBattle extends "res://scripts/battle/Battle.gd":
 	var hand_seed := 0
@@ -47,12 +84,28 @@ func _ready() -> void:
 	swap_layout = "--swap-layout" in args
 	var start := 0
 	var routes := ROUTES.keys()
+	feedback_report = "--feedback-report" in args
+	legacy = "--legacy" in args
 	for arg in args:
+		if arg.begins_with("--waves="): wave_limit = int(arg.trim_prefix("--waves="))
 		if arg.begins_with("--count="): count = int(arg.trim_prefix("--count="))
 		if arg.begins_with("--start="): start = int(arg.trim_prefix("--start="))
 		if arg.begins_with("--route="): routes = [arg.trim_prefix("--route=")]
 		if arg.begins_with("--speed="): speed = float(arg.trim_prefix("--speed="))
-	if count < 1 or start < 0 or speed not in GameData.SPEED_LEVELS or routes[0] not in ROUTES:
+		if arg.begins_with("--boss-rhythm="): trial_rhythm = float(arg.trim_prefix("--boss-rhythm="))
+		if arg.begins_with("--journal="):
+			var path := arg.trim_prefix("--journal=")
+			for line in FileAccess.get_file_as_string(path).split("\n", false):
+				var row: Dictionary = JSON.parse_string(line)
+				if row.event == "start" and row.wave == replay.size() + 1 and not row.custom:
+					replay.append(row)
+			if replay.size() < 30 or replay.size() > GameData.MAX_WAVES:
+				push_error("Expected at least 30 campaign wave starts")
+				get_tree().quit(2)
+				return
+	if not replay.is_empty():
+		routes = ["player"]
+	if wave_limit < 1 or wave_limit > GameData.MAX_WAVES or count < 1 or start < 0 or speed not in GameData.SPEED_LEVELS or (replay.is_empty() and routes[0] not in ROUTES):
 		push_error("Invalid campaign research arguments")
 		get_tree().quit(2)
 		return
@@ -98,21 +151,64 @@ func _place(battle: Node, route: String, wave: int) -> void:
 			battle._apply_recipe_craft(key,cells,cells[0])
 			break
 
+func _restore(battle: Node, row: Dictionary) -> void:
+	battle._pending_cards.clear()
+	for key in row.cards:
+		var card: String = {"speed_percent":"speed_boost", "tavern_regen":"tavern_regen",
+			"range":"range_boost", "damage_percent":"damage_boost", "max_hp":"max_hp"}.get(key, "")
+		while MatchState.card_bonuses.get(key, 0) < row.cards[key]:
+			var previous := float(MatchState.card_bonuses.get(key, 0))
+			MatchState.apply_card_bonus(card)
+			if previous == MatchState.card_bonuses.get(key, 0):
+				push_error("Unsupported card bonus " + key)
+				get_tree().quit(2)
+				return
+	var board := {}
+	for key: String in row.board:
+		var coords := key.trim_prefix("(").trim_suffix(")").split(",")
+		var cell := Vector2i(int(coords[0]), int(coords[1]))
+		board[cell] = row.board[key]
+	for cell: Vector2i in battle._tower_nodes.keys():
+		if board.get(cell) != MatchState.placed_runes.get(cell):
+			battle._tower_nodes[cell].free()
+			battle._tower_nodes.erase(cell)
+	MatchState.placed_runes.clear()
+	MatchState.placed_runes.merge(board)
+	for cell: Vector2i in board:
+		var item: Dictionary = board[cell]
+		if item.type != "wall" and not battle._tower_nodes.has(cell):
+			battle._spawn_tower_node(cell, item.type, item.get("recipe", item.rune), int(item.level))
+	battle._update_path_preview()
+	battle._recalculate_all_auras()
+	MatchState.tower_placed = true
+
 func _run(route: String,id: int) -> void:
 	seed(100000 + id)
 	SaveManager.data = SaveManager.make_empty_save()
 	MatchState.difficulty = "normal"
-	MatchState.patron_god = "none"
+	MatchState.patron_god = "none" if replay.is_empty() else replay[0].patron
+	if not replay.is_empty():
+		MatchState.difficulty = replay[0].difficulty
+		for row in replay:
+			for key in row.queue:
+				if key not in SaveManager.data.unlocked_monsters:
+					SaveManager.data.unlocked_monsters.append(key)
 	MatchState.reset_for_new_run()
 	var battle := preload("res://scenes/battle/Battle.tscn").instantiate()
 	battle.set_script(TrialBattle)
+	if legacy:
+		battle._adaptive_balance = LegacyBalance.new()
+	elif trial_rhythm > 0.0:
+		var trial := TrialBalance.new()
+		trial.boss_rhythm = trial_rhythm
+		battle._adaptive_balance = trial
 	battle.hand_seed = 400000 + id*100
 	battle.hide()
 	add_child(battle)
 	MatchState.game_speed = speed
 	var rows := []
-	for wave in range(1,31):
-		if not battle._pending_cards.is_empty():
+	for wave in range(1, wave_limit + 1):
+		if replay.is_empty() and not battle._pending_cards.is_empty():
 			var pick: String = battle._pending_cards[0][0]
 			for card in battle._pending_cards:
 				if card[0] in ["tavern_regen","damage_boost","range_boost","thor_wrath","odin_eye"]:
@@ -120,13 +216,17 @@ func _run(route: String,id: int) -> void:
 					break
 			battle._apply_selected_card(pick)
 		seed(200000 + id*100 + wave)
-		_place(battle,route,wave)
+		if replay.is_empty():
+			_place(battle,route,wave)
+		else:
+			# Beyond the journal keep the last board and bonuses, roll new weather.
+			_restore(battle, replay[mini(wave, replay.size())-1])
 		await get_tree().process_frame
 		if not MatchState.tower_placed or not is_equal_approx(get_process_delta_time(),1.0/60.0):
 			push_error("Invalid placement or missing --fixed-fps 60 at wave %d" % wave)
 			get_tree().quit(2)
 			return
-		if (id % 2 == 0) != swap_layout and wave <= 5:
+		if replay.is_empty() and (id % 2 == 0) != swap_layout and wave <= 5:
 			for y in range(4,-1,-1):
 				if MatchState.walls_placed >= MatchState.max_walls: break
 				if not MatchState.placed_runes.has(Vector2i(10,y)):
@@ -134,7 +234,14 @@ func _run(route: String,id: int) -> void:
 		leaks = 0
 		bosses = 0
 		seed(300000 + id*100 + wave)
+		if wave <= replay.size():
+			battle._prepared_wave = wave
+			battle._prepared_seed = randi()
+			battle._prepared_weather = replay[wave-1].weather
+			battle._prepared_queue.clear()
 		battle._launch_wave_now()
+		var factor: float = battle._adaptive_balance.feedback_factor
+		var predicted: int = battle._wave_stats.get("predicted_budget", -1)
 		var count: int = battle._spawn_queue.size()
 		if count == 0:
 			push_error("Empty campaign queue at wave %d" % wave)
@@ -150,6 +257,14 @@ func _run(route: String,id: int) -> void:
 			get_tree().quit(2)
 			return
 		rows.append([wave,MatchState.tavern_hp,leaks,bosses,count,battle._tower_nodes.size(),weather,battle._prepared_budget])
+		if feedback_report:
+			var tail := -1.0
+			if predicted > 0 and MatchState.tavern_hp > 0:
+				tail = battle._adaptive_balance.history.back().clear_time
+			var depth := -1.0
+			if tail >= 0.0:
+				depth = battle._adaptive_balance.history.back().mean_depth
+			rows.back().append_array([factor, predicted, tail, depth, battle._adaptive_balance.streak, battle._spawn_interval])
 		if MatchState.tavern_hp <= 0: break
 	print("CAMPAIGN ",JSON.stringify([route,id,rows]))
 	battle.free()

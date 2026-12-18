@@ -57,6 +57,10 @@ var _prepared_event: Variant = null
 var _wave_hp_factor := 1.0
 var _prepared_queue: Array[String] = []
 var _prepared_weather: Variant = null
+var _adaptive_balance := preload("res://scripts/battle/AdaptiveBalanceController.gd").new()
+var _wave_start_tavern_hp: int = 0
+var _wave_stats: Dictionary = {}
+var _run_journal := preload("res://scripts/battle/RunJournal.gd").new()
 var _wave_preview_btn: Button
 var _spawn_timer: float = 0.0
 var _spawn_interval: float = 1.0
@@ -84,6 +88,8 @@ var _reroll_btn: Button
 var _mp: MultiplayerBattleController
 var _is_game_over: bool = false
 var _debug_btn: Button
+const WaveBalancePanel := preload("res://scripts/ui/WaveBalancePanel.gd")
+var _balance_panel: WaveBalancePanel
 var _enemy_hp_label: Label
 var _versus_timer_label: Label
 var _versus_btn: Button
@@ -316,6 +322,10 @@ func _process(delta: float) -> void:
 		return
 
 	var dt := delta * MatchState.game_speed
+	if not _wave_stats.is_empty():
+		_wave_stats.duration_seconds += dt
+		if _spawn_queue.is_empty():
+			_wave_stats.clear_time += dt
 	if MatchState.active_weather == "storm":
 		_weather_timer -= dt
 		if _weather_timer <= 0.0:
@@ -329,7 +339,10 @@ func _process(delta: float) -> void:
 			var etype: String = _spawn_queue.pop_front()
 			var start_pos := Vector2(GameData.SPAWN_CELL.x * CELL + CELL * 0.5, GameData.SPAWN_CELL.y * CELL + CELL * 0.5)
 			_spawn_enemy(etype, start_pos, -1)
-			_spawn_timer = _spawn_interval
+			if _wave_stats.get("interval_factor", 1.0) < 1.0:
+				_spawn_timer += _spawn_interval
+			else:
+				_spawn_timer = _spawn_interval
 
 	if _spawn_queue.is_empty() and enemies_layer.get_child_count() == 0:
 		_on_wave_finished()
@@ -340,7 +353,27 @@ func _build_debug_dropdown() -> void:
 		["Открыть карты  [C]", _toggle_debug_cards],
 		["Создать волну", func() -> void: _debug_menu_box.visible = false; _open_wave_builder()],
 		["Вызвать событие  [E]", _toggle_debug_events],
+		["Баланс волны  [B / И]", _toggle_balance_panel],
+		["Журналы забегов", _open_run_logs],
 	])
+
+func _open_run_logs() -> void:
+	_debug_menu_box.hide()
+	var folder := ProjectSettings.globalize_path(_run_journal.directory)
+	if DirAccess.make_dir_recursive_absolute(folder) != OK or OS.shell_open(folder) != OK:
+		_show_msg("Не удалось открыть папку журналов")
+
+func _toggle_balance_panel() -> void:
+	if NetworkManager.is_mp:
+		return
+	_debug_menu_box.hide()
+	if not is_instance_valid(_balance_panel):
+		_balance_panel = WaveBalancePanel.new()
+		add_child(_balance_panel)
+	else:
+		_balance_panel.visible = not _balance_panel.visible
+	if _balance_panel.visible:
+		_balance_panel.refresh()
 
 func _toggle_recipe_book() -> void:
 	if is_instance_valid(_recipe_book_panel):
@@ -455,18 +488,43 @@ func _open_pause_menu() -> void:
 	var pause := PauseMenu.new()
 	pause.name = "PauseOverlay"
 	pause.restart_requested.connect(func():
+		_finish_wave_stats("interrupted")
 		MatchState.reset_for_new_run()
 		var bonuses: Dictionary = SaveManager.get_upgrade_bonuses()
 		MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), SaveManager.get_unlocked_runes_list())
 		get_tree().reload_current_scene()
 	)
 	pause.main_menu_requested.connect(func():
+		_finish_wave_stats("interrupted")
 		if NetworkManager.is_mp:
 			NetworkManager.disconnect_net()
 		get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")
 	)
 	add_child(pause)
 
+func _input(event: InputEvent) -> void:
+	if _is_game_over:
+		return
+	if (event is InputEventKey and event.pressed and not event.echo and not NetworkManager.is_mp
+			and event.get_modifiers_mask() == 0 and (event.physical_keycode == KEY_B or event.keycode == KEY_B)):
+		_toggle_balance_panel()
+		get_viewport().set_input_as_handled()
+		return
+	var wave_preview := get_node_or_null("WavePreviewOverlay")
+	if wave_preview != null:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			wave_preview.queue_free()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB and _mp.is_versus():
+		if is_instance_valid(_opponent_view):
+			_opponent_view.queue_free()
+			_opponent_view = null
+		elif MatchState.wave_in_progress:
+			_opponent_view = OpponentField.new()
+			add_child(_opponent_view)
+			_opponent_view.update_snapshot(_opponent_snapshot)
+		return
 func _toggle_opponent_view() -> void:
 	if is_instance_valid(_opponent_view):
 		_opponent_view.queue_free()
@@ -838,6 +896,17 @@ func _update_versus_timer_ui() -> void:
 	var paused_tag := "" if (_mp.local_ready or _mp.peer_ready) else " (ПАУЗА)"
 	_versus_timer_label.text = "Таймер: %02d:%02d%s" % [secs / 60, secs % 60, paused_tag]
 
+# Чистый расчёт для панели и запуска. Не выбирает погоду и не расходует случайные числа.
+func _wave_budget_info(next_wave: int) -> Dictionary:
+	var predicted := _get_adaptive_wave_budget(next_wave)
+	var budget := predicted
+	var base := -1
+	if predicted > 0 and _debug_forced_weather == null:
+		base = WavePowerModelAPI.budget(next_wave, 0.0)
+		budget = _adaptive_balance.apply_to_budget(predicted, base, next_wave)
+	return {"wave": next_wave, "budget": budget, "base_budget": base, "predicted_budget": predicted,
+		"interval_factor": _adaptive_balance.interval_factor(next_wave) if base > 0 else 1.0}
+
 func get_next_wave_plan() -> Dictionary:
 	var next_wave := MatchState.wave_number + 1
 	if _prepared_wave != next_wave:
@@ -849,7 +918,8 @@ func get_next_wave_plan() -> Dictionary:
 		if next_wave >= 11 and randf() < GameData.WEATHER_CHANCE:
 			_prepared_weather = str(GameData.WEATHER_EVENTS.keys().pick_random())
 	var weather: Variant = _debug_forced_weather if _debug_forced_weather != null else _prepared_weather
-	var budget := _get_adaptive_wave_budget(next_wave)
+	var plan := _wave_budget_info(next_wave)
+	var budget: int = plan.budget
 	if budget != _prepared_budget or _prepared_queue.is_empty() or weather != _prepared_event:
 		_prepared_event = weather
 		_prepared_budget = budget
@@ -866,7 +936,8 @@ func get_next_wave_plan() -> Dictionary:
 	else:
 		queue = preload("res://scripts/battle/OpeningBalance.gd").adjust(queue, next_wave, MatchState.placed_runes)
 	var hp_factor := WavePowerModelAPI.fixed_hp_factor(next_wave, budget, GameData.WEATHER_EVENTS.get(str(weather), {}))
-	return {"wave": next_wave, "queue": queue, "weather": weather, "hp_factor": hp_factor, "budget": budget}
+	plan.merge({"queue": queue, "weather": weather, "hp_factor": hp_factor})
+	return plan
 
 func _get_adaptive_wave_budget(wave_num: int) -> int:
 	if NetworkManager.is_mp or wave_num >= GameData.POWER_7S.size() or not _debug_override_wave.is_empty() or GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false):
@@ -891,6 +962,7 @@ func _launch_wave_now() -> void:
 	if NetworkManager.is_coop_client():
 		return
 	var solo_plan: Dictionary = get_next_wave_plan() if not NetworkManager.is_mp else {}
+	var custom := not _debug_override_wave.is_empty() or _debug_forced_weather != null
 	_wave_hp_factor = float(solo_plan.get("hp_factor", 1.0))
 	_mp.reset_turn_state()
 	MatchState.wave_number += 1
@@ -926,8 +998,28 @@ func _launch_wave_now() -> void:
 			_spawn_queue = preload("res://scripts/battle/OpeningBalance.gd").adjust(_spawn_queue, MatchState.wave_number, MatchState.placed_runes)
 
 	_debug_override_wave.clear()
+	_wave_stats = {}
+	_adaptive_balance.begin_wave()
+	if not solo_plan.is_empty() and not _spawn_queue.is_empty():
+		var spent := 0
+		if solo_plan.base_budget > 0:
+			var weather_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(solo_plan.weather), {})
+			for key in _spawn_queue:
+				spent += WavePowerModelAPI.enemy_cost(key, MatchState.wave_number, weather_cfg)
+		_wave_start_tavern_hp = MatchState.tavern_hp
+		_wave_stats = {"wave": MatchState.wave_number, "base_budget": solo_plan.base_budget,
+			"interval_factor": solo_plan.interval_factor, "duration_seconds": 0.0,
+			"modifiers": _adaptive_balance.modifiers(MatchState.wave_number) if solo_plan.base_budget > 0 else {},
+			"eligible_count": 0, "elite_count": 0, "bosses": [], "max_depth": 0.0,
+			"spawn_hp": 0.0, "depths": [], "alive": 0, "peak_alive": 0,
+			"predicted_budget": solo_plan.predicted_budget, "target_budget": solo_plan.budget,
+			"actual_wave_cost": roundi(spent * _wave_hp_factor), "planned_count": _spawn_queue.size(),
+			"spawned_count": 0, "leaked_enemies": 0, "clear_time": 0.0, "depth_sum": 0.0}
 	_spawn_timer = 0.0
 	_spawn_interval = float(GameData.WAVE_SPAWN_INTERVALS.get(MatchState.wave_number, 60)) / 60.0
+	_spawn_interval *= float(solo_plan.get("interval_factor", 1.0))
+	if not _wave_stats.is_empty():
+		_run_journal.start(_wave_stats, _spawn_queue, _spawn_interval, _wave_hp_factor, _adaptive_balance, custom)
 	MatchState.wave_in_progress = true
 	MatchState.selected_rune_index = -1
 	_recalculate_all_auras()
@@ -948,41 +1040,107 @@ func _launch_wave_now() -> void:
 func _show_boss_banner(boss_key: String) -> void:
 	BossFxLayer.show_intro(self, boss_key)
 
-func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int, as_shadow_clone: bool = false) -> void:
+func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int, as_shadow_clone: bool = false, summoned := false) -> void:
+	if not _wave_stats.is_empty():
+		_wave_stats.spawned_count += 1
 	var e := ENEMY_SCENE.instantiate() as Enemy
 	e.is_shadow_clone = as_shadow_clone
 	if as_shadow_clone:
 		var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get(str(MatchState.active_weather), {})
 		e.event_incoming_mult = float(w_cfg.get("split_incoming_mult", 0.75))
 	enemies_layer.add_child(e)
-	e.setup(etype, MatchState.wave_number, pos, cp_idx, _wave_hp_factor)
+	var mods: Dictionary = _wave_stats.get("modifiers", {})
+	var boss := etype in GameData.boss_types
+	if not mods.is_empty() and not boss and not as_shadow_clone and not summoned:
+		_wave_stats.eligible_count += 1
+		# Spread elites through the queue without consuming the weather/combat RNG.
+		if floori(_wave_stats.eligible_count * mods.elite_share) > _wave_stats.elite_count:
+			e.is_elite = true
+			_wave_stats.elite_count += 1
+	e.setup(etype, MatchState.wave_number, pos, cp_idx, _wave_hp_factor * float(mods.get("hp", 1.0)))
+	e.base_speed *= float(mods.get("speed", 1.0))
+	e.speed = e.base_speed
+	if not _wave_stats.is_empty():
+		_wave_stats.spawn_hp += e.hp
+		_wave_stats.alive += 1
+		_wave_stats.peak_alive = maxi(_wave_stats.alive, _wave_stats.peak_alive)
+		if boss:
+			var entry := {"type": etype, "spawn_seconds": _wave_stats.duration_seconds, "outcome": "alive"}
+			_wave_stats.bosses.append(entry)
+			e.set_meta("boss_stats", entry)
 	if as_shadow_clone:
 		e.abilities.erase("split_rats")
 		e.scale = Vector2(0.82, 0.82)
 		e.modulate = Color(0.85, 0.72, 1.0, 0.95)
 	e.reached_tavern.connect(_on_enemy_reached_tavern)
+	if not _wave_stats.is_empty():
+		e.died.connect(_record_enemy_depth)
 	e.poison_damage_dealt.connect(_on_aura_damage)
 	e.spawn_minion_requested.connect(func(mk, mpos, mcp):
 		var clone_mode := (str(MatchState.active_weather) == "shadow_split")
-		_spawn_enemy(mk, mpos, mcp, clone_mode)
+		_spawn_enemy(mk, mpos, mcp, clone_mode, true)
 	)
 
 
-func _on_enemy_reached_tavern(_e: Enemy) -> void:
+func _record_enemy_depth(enemy: Enemy, leaked := false) -> void:
+	if _wave_stats.is_empty():
+		return
+	var depth := 1.0 if leaked else _adaptive_balance.depth(enemy)
+	_wave_stats.depth_sum += depth
+	_wave_stats.depths.append(depth)
+	_wave_stats.max_depth = maxf(_wave_stats.max_depth, depth)
+	_wave_stats.alive -= 1
+	if enemy != null and enemy.has_meta("boss_stats"):
+		var entry: Dictionary = enemy.get_meta("boss_stats")
+		entry.depth = depth
+		entry.lifetime_seconds = _wave_stats.duration_seconds - entry.spawn_seconds
+		entry.outcome = "leaked" if leaked else "killed"
+
+func _on_enemy_reached_tavern(enemy: Enemy) -> void:
+	if not _wave_stats.is_empty():
+		_wave_stats.leaked_enemies += 1
+		_record_enemy_depth(enemy, true)
 	AudioManager.play_sfx("tavern_hit", 100, 0.9)
 	MatchState.damage_tavern(GameData.TAVERN_DAMAGE_PER_ENEMY)
 	_refresh_ui()
 
+func _exit_tree() -> void:
+	_finish_wave_stats("interrupted")
+
+func _finish_wave_stats(outcome: String) -> void:
+	if not _wave_stats.is_empty():
+		if outcome in ["defeat", "interrupted"]:
+			for child in enemies_layer.get_children():
+				if child is Enemy and child.alive and child.has_meta("boss_stats"):
+					var entry: Dictionary = child.get_meta("boss_stats")
+					if entry.outcome == "alive":
+						entry.depth = _adaptive_balance.depth(child)
+						entry.lifetime_seconds = _wave_stats.duration_seconds - entry.spawn_seconds
+		_wave_stats.depths.sort()
+		var count: int = _wave_stats.depths.size()
+		_wave_stats.p90_depth = _wave_stats.depths[ceili(count * 0.9) - 1] if count else 0.0
+		_wave_stats.erase("depths")
+		_wave_stats.max_tavern_hp = MatchState.max_tavern_hp
+		_wave_stats.mean_depth = _wave_stats.depth_sum / maxi(1, _wave_stats.spawned_count)
+		_wave_stats.tavern_hp = MatchState.tavern_hp
+		_wave_stats.tavern_damage = maxi(0, _wave_start_tavern_hp - MatchState.tavern_hp)
+		if _wave_stats.base_budget > 0 and outcome in ["cleared", "victory"]:
+			_adaptive_balance.record_wave(_wave_stats)
+		_run_journal.finish(_wave_stats, outcome, _adaptive_balance)
+		_wave_stats = {}
+
 func _on_wave_finished() -> void:
+	var endless: bool = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false)
+	var victory := not endless and MatchState.wave_number >= GameData.MAX_WAVES
+	_finish_wave_stats("victory" if victory else "cleared")
 	MatchState.wave_in_progress = false
 	MatchState.completed_waves = MatchState.wave_number
 	if _mp.is_coop() and NetworkManager.is_host:
 		NetworkManager.send_command({"act": "coop_wave_finished", "wave": MatchState.wave_number, "damage": MatchState.total_damage, "hp": MatchState.tavern_hp})
-	var endless: bool = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false)
 	if endless:
 		var run_stats: Dictionary = SaveManager.data["stats"]
 		run_stats["best_endless_wave"] = maxi(int(run_stats.get("best_endless_wave", 0)), MatchState.completed_waves)
-	if not endless and MatchState.wave_number >= GameData.MAX_WAVES:
+	if victory:
 		_on_game_over(true)
 		return
 
@@ -1175,6 +1333,9 @@ func _on_game_over(won: bool) -> void:
 	if _is_game_over:
 		return
 	_is_game_over = true
+	_finish_wave_stats("victory" if won else "defeat")
+	if is_instance_valid(_balance_panel):
+		_balance_panel.hide()
 	var top_sources: Array = []
 	for source in MatchState.damage_by_source.keys():
 		top_sources.append({"name": str(source), "damage": int(MatchState.damage_by_source[source])})
@@ -1305,6 +1466,16 @@ func _on_game_over(won: bool) -> void:
 			NetworkManager.disconnect_net()
 		get_tree().change_scene_to_file("res://scenes/main_menu/MainMenu.tscn")
 	)
+	end_panel.add_child(back_btn)
+	if not _run_journal.path.is_empty() and _run_journal.enabled:
+		var logs_btn := Button.new()
+		logs_btn.name = "RunLogs"
+		logs_btn.text = "Журналы забегов"
+		logs_btn.position = Vector2(144, 860)
+		logs_btn.size = Vector2(280, 56)
+		UiTheme.style_button(logs_btn, true)
+		logs_btn.pressed.connect(_open_run_logs)
+		end_panel.add_child(logs_btn)
 
 func _show_god_cards_popup(offered: Array = []) -> void:
 	if get_node_or_null("GodCardsOverlay") != null:

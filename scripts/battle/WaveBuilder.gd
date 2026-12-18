@@ -6,7 +6,7 @@ const Power := preload("res://scripts/battle/WavePowerModel.gd")
 # Боссы и их обязательная свита оплачиваются первыми. Оставшийся
 # бюджет расходуется только на доступные группы вместе со спутниками.
 static func campaign_queue(wave: int, allowed: Array, target: int, weather: Dictionary, rng: RandomNumberGenerator) -> Array[String]:
-	var fixed: Dictionary = GameData.WAVE_CONFIG.get(wave, {})
+	var fixed := Power.campaign_roster(wave)
 	var regular: Array[String] = []
 	var bosses: Array[String] = []
 	var pool: Array[String] = []

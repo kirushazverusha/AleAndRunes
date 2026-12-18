@@ -35,6 +35,7 @@ func _ready() -> void:
 	_test_recipes_and_merges()
 	_test_waves()
 	_test_campaign_power()
+	_test_run_journal()
 	var results := preload("res://tests/godot/BuildComparison.gd")._summarize_wave10([
 		{"route": "a", "wave": 10, "lost": true, "hp": 0},
 		{"route": "a", "wave": 10, "lost": false, "hp": 30}])
@@ -351,7 +352,241 @@ func _test_recipes_and_merges() -> void:
 	check(RuneManager.get_merge_cells(placed, Vector2i(2, 1)).is_empty(), "Level-five runes cannot merge")
 	check(Pathfinder.is_path_valid({}), "Empty board reaches all checkpoints")
 
+func _test_run_journal() -> void:
+	AudioManager.enabled = false
+	MatchState.reset_for_new_run()
+	var battle = preload("res://scenes/battle/Battle.tscn").instantiate()
+	add_child(battle)
+	var journal = battle._run_journal
+	check(not journal.enabled, "Simulation logs stay out of player runs")
+	journal.directory = "res://.godot/journal-tests"
+	journal.enabled = true
+	MatchState.wave_number = 11
+	MatchState.damage_by_source["Иса"] = 20.0
+	MatchState.total_damage = 20.0
+	var plan: Dictionary = battle.get_next_wave_plan()
+	check(journal.path.is_empty(), "Preview does not create a journal")
+	battle._launch_wave_now()
+	var path: String = journal.path
+	check(FileAccess.file_exists(path), "Start is immediately persisted")
+	if not FileAccess.file_exists(path):
+		battle.free()
+		MatchState.reset_for_new_run()
+		return
+	MatchState.active_weather = null
+	var spawn := (Vector2(GameData.SPAWN_CELL) + Vector2(0.5, 0.5)) * GameData.CELL_SIZE
+	battle._spawn_enemy("hel", spawn, -1)
+	battle._wave_stats.duration_seconds = 3.0
+	battle.enemies_layer.get_child(0).take_damage(10000000.0)
+	MatchState.damage_by_source["Иса"] = 65.0
+	MatchState.total_damage = 65.0
+	battle._spawn_queue.clear()
+	battle._on_wave_finished()
+	MatchState.wave_number = 30
+	MatchState.tavern_hp = 10
+	battle._launch_wave_now()
+	battle._wave_stats.spawned_count = 1
+	battle._on_enemy_reached_tavern(null)
+	check(battle.has_node("Results/RunLogs"), "Open journals from the results screen")
+	battle.free()
+	var lines := FileAccess.get_file_as_string(path).strip_edges().split("\n")
+	check(lines.size() == 4, "One start and outcome per wave, including defeat")
+	if lines.size() == 4:
+		var start: Dictionary = JSON.parse_string(lines[0])
+		var cleared: Dictionary = JSON.parse_string(lines[1])
+		var late: Dictionary = JSON.parse_string(lines[2])
+		var lost: Dictionary = JSON.parse_string(lines[3])
+		check(start.wave == 12 and start.target_budget == plan.budget and start.queue == plan.queue, "Journal matches launched wave")
+		check(is_equal_approx(start.boost_percent, (float(plan.budget) / plan.base_budget - 1.0) * 100.0), "Journal matches panel percentage")
+		check(cleared.event == "cleared" and cleared.damage_by_source["Иса"] == 45 and cleared.damage == 45, "Damage delta per wave")
+		check(cleared.bosses.size() == 1 and cleared.bosses[0].outcome == "killed" and cleared.bosses[0].lifetime_seconds == 3.0, "Boss lifetime recorded")
+		check(cleared.peak_alive == 1 and cleared.max_depth < 0.001 and lost.max_depth == 1.0, "Depth and simultaneous enemies recorded")
+		check(late.wave == 31 and late.adaptive and late.target_budget > 0 and late.has("boost_percent"), "Late waves journal their adaptive budget")
+		check(lost.event == "defeat" and lost.hp_before_regen == 0 and lost.leaked_enemies == 1 and lost.tavern_damage == 10, "Fatal leak recorded once")
+	MatchState.reset_for_new_run()
+
+func _test_dominance() -> void:
+	MatchState.reset_for_new_run()
+	var battle = preload("res://scenes/battle/Battle.tscn").instantiate()
+	add_child(battle)
+	var model = battle._adaptive_balance
+	var result := {"wave": 5, "max_tavern_hp": 100, "tavern_hp": 100, "tavern_damage": 0,
+		"spawned_count": 20, "leaked_enemies": 0, "target_budget": 1000, "actual_wave_cost": 1000,
+		"clear_time": 0.0, "mean_depth": 0.08, "max_depth": 0.2}
+	model.record_wave(result)
+	check(model.perfect_wins == 0, "Opening is protected through wave five")
+	for wave in range(6, 21):
+		result.wave = wave
+		model.record_wave(result)
+		if wave == 6:
+			check(model.perfect_wins == 1 and model.feedback_factor > 1.0, "Sixth wave starts the streak")
+		if wave == 10:
+			check(is_equal_approx(model.history.back().step, 0.12), "Very shallow wins can add twelve percent")
+		if wave == 15:
+			check(model.budget_ceiling() == 2.2 and model.modifiers(16).hp == 1.125, "Ten dominant wins unlock half bonuses")
+	check(model.budget_ceiling() == 2.6 and model.modifiers(21).hp == 1.25, "Fifteen dominant wins unlock full bonuses")
+	check(model.rhythm_factor(21) == 1.0, "Shallow win cancels relief")
+	MatchState.wave_number = 20
+	battle._launch_wave_now()
+	MatchState.active_weather = null
+	var spawn := (Vector2(GameData.SPAWN_CELL) + Vector2(0.5, 0.5)) * GameData.CELL_SIZE
+	for i in 20:
+		battle._spawn_enemy("small_rat", spawn, -1)
+	battle._spawn_enemy("hel", spawn, -1)
+	check(battle._wave_stats.elite_count == 3 and battle.enemies_layer.get_child(6).is_elite, "Elite distribution")
+	check(not battle.enemies_layer.get_child(20).is_elite and battle._wave_stats.eligible_count == 20, "Boss cannot be elite")
+	result.wave = 21
+	result.max_depth = 0.95
+	model.record_wave(result)
+	check(model.modifiers(22).hp == 1.0, "Near leak suspends modifiers")
+	result.wave = 22
+	result.leaked_enemies = 1
+	model.record_wave(result)
+	check(model.budget_ceiling() == 2.6 and model.modifiers(23).elite_share == 0.0 and model.perfect_wins == 0, "A leak preserves cap only")
+	result.wave = 25
+	model.record_wave(result)
+	check(model.rhythm_factor(26) == 0.85, "Leak before relief eases the next wave")
+	battle.free()
+	MatchState.reset_for_new_run()
+
+func _test_feedback() -> void:
+	_test_dominance()
+	var adaptive := preload("res://scripts/battle/AdaptiveBalanceController.gd").new()
+	var result := {"wave": 1, "max_tavern_hp": 100, "tavern_hp": 100, "tavern_damage": 0,
+		"spawned_count": 20, "leaked_enemies": 0, "target_budget": 1000,
+		"actual_wave_cost": 1000, "clear_time": 25.0, "mean_depth": 0.25}
+	adaptive.record_wave(result)
+	check(adaptive.feedback_factor == 1.0, "Opening wins do not boost the next wave")
+	check(adaptive.interval_factor(2) == 1.0, "Opening keeps normal spacing")
+	check(adaptive.apply_to_budget(1000, 1000, 30) == 820 and adaptive.apply_to_budget(1000, 1000, 20) == 1000, "Only wave 30 gets the three-boss rhythm")
+	check(adaptive.apply_to_budget(900, 1000, 30) == 750, "Boss rhythm respects the budget floor")
+	check(adaptive.apply_to_budget(1000, 1000, 15) > 1000 and adaptive.apply_to_budget(1000, 1000, 16) < 1000, "Peak followed by relief")
+	result.wave = 11
+	result.clear_time = 0.0
+	adaptive.record_wave(result)
+	var first_step: float = adaptive.history.back().step
+	check(is_equal_approx(first_step, 0.012), "First perfect clear gives up to 1.2 percent")
+	adaptive.record_wave(result)
+	check(first_step > 0 and adaptive.history.back().step > first_step, "Perfect streak accelerates")
+	result.mean_depth = 0.85
+	adaptive.record_wave(result)
+	check(is_equal_approx(adaptive.history.back().step, -0.02), "Deep clear eases pressure")
+	check(adaptive.interval_factor(12) == 1.0, "Deep clear keeps normal spacing")
+	result.mean_depth = 0.25
+	adaptive.record_wave(result)
+	check(adaptive.streak == 4 and adaptive.apply_to_budget(2000, 1000, 20) == 1300, "Four wins keep normal boss cap")
+	adaptive.record_wave(result)
+	check(is_equal_approx(adaptive.history.back().step, 0.06), "Fifth win gives up to six percent")
+	check(adaptive.apply_to_budget(2000, 1000, 20) == 1800, "Five wins unlock boss cap")
+	check(adaptive.apply_to_budget(1000, 1000, 20) < 1300, "Unlock is not a forced boost")
+	result.clear_time = 1.0
+	for i in 30:
+		adaptive.record_wave(result)
+	check(adaptive.apply_to_budget(1150, 1000) == 1800, "Combined upper limit")
+	result.tavern_hp = 80
+	result.tavern_damage = 20
+	result.leaked_enemies = 2
+	adaptive.record_wave(result)
+	check(adaptive.feedback_factor < 1.80 and adaptive.apply_to_budget(1150, 1000) == 1800, "Leak lowers pressure but keeps unlocked cap")
+	check(adaptive.streak == 0, "Leaks break the streak")
+	check(adaptive.interval_factor(12) == 1.0, "Leaks cancel faster spawns")
+	var spacing := preload("res://scripts/battle/AdaptiveBalanceController.gd").new()
+	var clean := result.duplicate()
+	clean.merge({"wave": 11, "tavern_hp": 20, "tavern_damage": 0, "leaked_enemies": 0, "mean_depth": 0.1}, true)
+	spacing.record_wave(clean)
+	check(spacing.interval_factor(12) == 1.0, "Critical HP prevents compression even after a clean win")
+	clean.tavern_hp = 100
+	for i in 6:
+		clean.wave += 1
+		spacing.record_wave(clean)
+	check(spacing.perfect_wins == 7 and spacing.streak == 5, "Panel counts victories beyond boost cap")
+	check(spacing.interval_factor(18) < 1.0 and spacing.interval_factor(19) == 1.0, "Only the next wave uses depth")
+	result.tavern_hp = 20
+	result.tavern_damage = 80
+	result.leaked_enemies = 8
+	var previous := adaptive.feedback_factor
+	adaptive.record_wave(result)
+	check(is_equal_approx(adaptive.feedback_factor, previous * 0.92), "Critical recovery respects step limit")
+	for i in 30:
+		adaptive.record_wave(result)
+	check(adaptive.apply_to_budget(900, 1000) == 750 and adaptive.history.size() == 8, "Combined floor and bounded history")
+	check(adaptive.apply_to_budget(3000, 1000, 30) == 1800, "Boss keeps unlocked cap after repeated losses")
+
+	MatchState.reset_for_new_run()
+	var battle = preload("res://scenes/battle/Battle.tscn").instantiate()
+	add_child(battle)
+	MatchState.wave_number = 5
+	MatchState.tavern_regen = 5
+	battle._launch_wave_now()
+	var spent := 0
+	for key in battle._spawn_queue:
+		spent += WavePowerModelAPI.enemy_cost(key, 6)
+	battle._spawn_queue.clear()
+	var spawn := (Vector2(GameData.SPAWN_CELL) + Vector2(0.5, 0.5)) * GameData.CELL_SIZE
+	battle._spawn_enemy("small_rat", spawn, -1)
+	var enemy: Enemy = battle.enemies_layer.get_child(0)
+	check(battle._adaptive_balance.depth(enemy) < 0.001, "Spawn depth is zero")
+	enemy.position = enemy.position.lerp(enemy.path_points[0], 0.5)
+	var partial: float = battle._adaptive_balance.depth(enemy)
+	check(partial > 0.0 and partial < 1.0, "Partial segment counts toward depth")
+	enemy.take_damage(100000.0)
+	battle._wave_stats.spawned_count += 2
+	battle._on_enemy_reached_tavern(null)
+	battle._on_enemy_reached_tavern(null)
+	battle._on_wave_finished()
+	var stats: Dictionary = battle._adaptive_balance.history.back()
+	check(is_equal_approx(stats.mean_depth, (2.0 + partial) / 3.0), "Death records depth and leaks count as full path")
+	check(stats.actual_wave_cost == spent and spent > 0, "Record launched threat")
+	check(stats.tavern_damage == 20 and stats.tavern_hp + 5 == MatchState.tavern_hp, "Measure damage before healing")
+	var plan: Dictionary = battle.get_next_wave_plan()
+	check(plan.budget < plan.predicted_budget and plan == battle.get_next_wave_plan(), "Heavy wave reduces stable preview")
+	battle._debug_override_wave.assign(["small_rat"])
+	battle._launch_wave_now()
+	battle._spawn_queue.clear()
+	battle._on_wave_finished()
+	check(battle._adaptive_balance.history.size() == 1, "Debug queue excluded")
+	MatchState.wave_number = 9
+	var boss: Dictionary = battle.get_next_wave_plan()
+	check(boss.budget < boss.predicted_budget and boss.base_budget > 0, "First boss receives accumulated relief")
+	MatchState.wave_number = 19
+	check(battle._adaptive_balance.apply_to_budget(2000, 1000) == 1300, "New battle starts with normal cap")
+	for wave in range(15, 20):
+		battle._adaptive_balance.record_wave({"wave": wave, "max_tavern_hp": 100, "tavern_hp": 100,
+			"tavern_damage": 0, "spawned_count": 10, "leaked_enemies": 0, "target_budget": 1000,
+			"actual_wave_cost": 1000, "clear_time": 10.0, "mean_depth": 0.25})
+	battle._adaptive_balance.feedback_factor = 1.6
+	var key_event := InputEventKey.new()
+	key_event.keycode = KEY_F8
+	key_event.pressed = true
+	battle._input(key_event)
+	check(battle._balance_panel == null, "F8 is reserved for the editor")
+	key_event.keycode = KEY_B
+	var prepared: int = battle._prepared_wave
+	battle._input(key_event)
+	var panel = battle._balance_panel
+	check(panel.visible and panel.total.text.contains("+60.0%"), "B shows final budget increase")
+	check(battle._prepared_wave == prepared, "Debug preview never rolls a new queue")
+	boss = battle.get_next_wave_plan()
+	check(is_equal_approx(boss.interval_factor, 0.90), "Depth 25 percent accelerates the next boss")
+	check(boss.budget > boss.base_budget * 1.3, "Full streak strengthens wave 20")
+	for key in GameData.WAVE_CONFIG[20]:
+		check(boss.queue.count(key) >= GameData.WAVE_CONFIG[20][key], "Boss roster preserved")
+	battle._launch_wave_now()
+	check(battle._spawn_queue == boss.queue and battle._adaptive_balance.streak == 5, "Boss launch preserves preview and streak")
+	panel.refresh()
+	check(is_equal_approx(battle._spawn_interval, boss.interval_factor) and panel.details.text.contains("Потрачено"), "Panel shows launched wave and preview interval")
+	key_event.keycode = KEY_NONE
+	key_event.physical_keycode = KEY_B
+	battle._input(key_event)
+	check(not panel.visible, "Physical B closes the panel across layouts")
+	battle._spawn_queue.clear()
+	battle._on_wave_finished()
+	check(battle._adaptive_balance.history.back().wave == 20 and battle._adaptive_balance.streak == 5, "Perfect boss continues streak")
+	battle.free()
+	MatchState.reset_for_new_run()
+
 func _test_waves() -> void:
+	_test_feedback()
 	check(WavePowerModelAPI.adaptive_budget(100, 50.0, 50.0) == 100, "Adaptive budget keeps reference power unchanged")
 	check(WavePowerModelAPI.adaptive_budget(100, 1000.0, 50.0) == 115, "Adaptive budget caps the upper adjustment")
 	check(WavePowerModelAPI.adaptive_budget(100, 1.0, 1000.0) == 90, "Adaptive budget caps the lower adjustment")
@@ -468,7 +703,10 @@ func _test_campaign_power() -> void:
 	check(WavePowerModelAPI.adaptive_budget(1000, 150, 100) == 1107, "Power adaptation uses a fourth root")
 	check(is_equal_approx(WavePowerModelAPI.hp_scale(17), pow(1.17,9) * pow(1.21,2)), "Preserve HP through anchor")
 	check(WavePowerModelAPI.hp_scale(30) < 15.0, "Late HP follows achievable tower growth")
-	check(is_equal_approx(WavePowerModelAPI.hp_scale(31) / WavePowerModelAPI.hp_scale(30), 1.05), "No HP cliff after calibration")
+	check(GameData.POWER_7S.size() == GameData.MAX_WAVES + 1, "Power profile covers the entire campaign")
+	for wave in range(31, GameData.MAX_WAVES + 1):
+		var growth := WavePowerModelAPI.hp_scale(wave) / WavePowerModelAPI.hp_scale(wave - 1)
+		check(growth >= 1.0 and growth <= 1.051, "Smooth late campaign HP at wave %d" % wave)
 	NetworkManager.is_mp = true
 	check(is_equal_approx(WavePowerModelAPI.hp_scale(30), pow(1.17,9) * pow(1.21,15)), "Multiplayer retains original HP")
 	NetworkManager.is_mp = false
@@ -480,7 +718,7 @@ func _test_campaign_power() -> void:
 	rng.seed = 923
 	var allowed := SaveManager.get_unlocked_monsters_list()
 	check(WaveBuilder.campaign_queue(9, ["nix"], 1000, {}, rng).is_empty(), "Campaign respects locked companions")
-	for wave in range(1,31):
+	for wave in range(1, GameData.MAX_WAVES + 1):
 		var reference := float(GameData.POWER_7S[wave])
 		var base := roundi(reference * GameData.WAVE_LOAD[wave])
 		for power in [0.0, reference * 0.1, reference, reference * 3.0]:
@@ -519,13 +757,19 @@ func _test_wave_preview() -> void:
 	NetworkManager.is_mp = false
 	AudioManager.enabled = false
 	SaveManager.data = SaveManager.make_empty_save()
-	for wave in [6, 10, 20, 21, 30, 31]:
+	for wave in [6, 10, 20, 21, 30, 31, 35, 39, 40]:
 		MatchState.reset_for_new_run()
 		var battle = preload("res://scenes/battle/Battle.tscn").instantiate()
 		add_child(battle)
 		MatchState.wave_number = wave - 1
 		var plan: Dictionary = battle.get_next_wave_plan()
 		check(plan.wave == wave, "Preview uses requested wave")
+		if wave > 30:
+			check(plan.base_budget > 0 and plan.budget > 0, "Adaptive late preview")
+		if wave == 40:
+			check(plan.queue.count("hel") == 2 and plan.queue.count("dragon") == 2 and plan.queue.count("aegir") == 1, "Final roster has five bosses")
+			check("nix" in plan.queue and "fossegrim" in plan.queue, "Aegir has both companions in final preview")
+			check(battle._get_adaptive_wave_budget(41) == -1, "No campaign adaptation past the final wave")
 		if wave == 21:
 			battle._try_place_wall(Vector2i(9,5))
 			MatchState.hand_runes[0] = {"type":"Уруз", "level":1}
