@@ -516,15 +516,9 @@ func _input(event: InputEvent) -> void:
 			wave_preview.queue_free()
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB and _mp.is_versus():
-		if is_instance_valid(_opponent_view):
-			_opponent_view.queue_free()
-			_opponent_view = null
-		elif MatchState.wave_in_progress:
-			_opponent_view = OpponentField.new()
-			add_child(_opponent_view)
-			_opponent_view.update_snapshot(_opponent_snapshot)
-		return
+	if _input_ctrl != null:
+		_input_ctrl.handle_input(event)
+
 func _toggle_opponent_view() -> void:
 	if is_instance_valid(_opponent_view):
 		_opponent_view.queue_free()
@@ -533,10 +527,6 @@ func _toggle_opponent_view() -> void:
 		_opponent_view = OpponentField.new()
 		add_child(_opponent_view)
 		_opponent_view.update_snapshot(_opponent_snapshot)
-
-func _input(event: InputEvent) -> void:
-	if _input_ctrl != null:
-		_input_ctrl.handle_input(event)
 
 func _try_place_wall(cell: Vector2i) -> void:
 	if MatchState.walls_placed >= MatchState.max_walls:
