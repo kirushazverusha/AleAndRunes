@@ -9,7 +9,10 @@ static func resolve_defended_damage(enemy: Enemy, amount: float, school: String,
 	if ("nix_bond" in enemy.abilities or "aegir_tide" in enemy.abilities) and enemy.nix_invulnerable:
 		return 0.0
 
-	if delivery == "projectile":
+	var shred: float = enemy.mark_resist_shred if enemy.mark_timer > 0.0 else 0.0
+	var no_dodge: bool = enemy.mark_no_dodge and enemy.mark_timer > 0.0
+
+	if delivery == "projectile" and not no_dodge:
 		if "evasive" in enemy.abilities and randf() < float(enemy.get_ability_cfg("evasive").get("dodge_chance", 0.20)):
 			return 0.0
 		if "projectile_dodge_25" in enemy.abilities and randf() < float(enemy.get_ability_cfg("projectile_dodge_25").get("dodge_chance", 0.25)):
@@ -17,20 +20,22 @@ static func resolve_defended_damage(enemy: Enemy, amount: float, school: String,
 
 	if "wooden_shield" in enemy.abilities and school == "physical" and delivery == "projectile":
 		var shield_mult: float = float(enemy.get_ability_cfg("wooden_shield").get("damage_multiplier", 0.60))
-		amount *= 1.0 - (1.0 - shield_mult) * (1.0 - clampf(armor_pierce, 0.0, 1.0))
+		amount *= 1.0 - (1.0 - shield_mult) * (1.0 - clampf(armor_pierce + shred, 0.0, 1.0))
 
 	if "armor" in enemy.abilities and delivery != "poison":
-		var reduction: float = (1.0 - float(enemy.get_ability_cfg("armor").get("damage_multiplier", 0.70))) * maxf(0.0, 1.0 - armor_pierce)
+		var reduction: float = (1.0 - float(enemy.get_ability_cfg("armor").get("damage_multiplier", 0.70))) * maxf(0.0, 1.0 - armor_pierce - shred)
 		amount *= (1.0 - reduction)
 
 	if "flying" in enemy.abilities and delivery == "aura":
 		amount *= float(enemy.get_ability_cfg("flying").get("aura_damage_multiplier", 0.50))
 
 	if "phys_resist_25" in enemy.abilities and school == "physical":
-		amount *= float(enemy.get_ability_cfg("phys_resist_25").get("damage_multiplier", 0.75))
+		var r_phys: float = (1.0 - float(enemy.get_ability_cfg("phys_resist_25").get("damage_multiplier", 0.75))) * maxf(0.0, 1.0 - shred)
+		amount *= (1.0 - r_phys)
 
 	if "magic_resist_25" in enemy.abilities and school == "magic":
-		amount *= float(enemy.get_ability_cfg("magic_resist_25").get("damage_multiplier", 0.75))
+		var r_mag: float = (1.0 - float(enemy.get_ability_cfg("magic_resist_25").get("damage_multiplier", 0.75))) * maxf(0.0, 1.0 - shred)
+		amount *= (1.0 - r_mag)
 
 	if "lindworm_scales" in enemy.abilities:
 		var scales: Dictionary = enemy.get_ability_cfg("lindworm_scales")

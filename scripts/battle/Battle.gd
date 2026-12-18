@@ -14,8 +14,11 @@ const WavePowerModelAPI := preload("res://scripts/battle/WavePowerModel.gd")
 
 
 var _map_template: MapTemplate
+var _world_root: Node2D
+var _input_ctrl: BattleInputController
 var FIELD_POS := Vector2(148.0, 58.0)
 var CELL := 77
+
 
 const STATS_H := DamageStatsPanel.STATS_H
 # Atlas order is part of the save/network-facing card presentation.
@@ -63,6 +66,7 @@ var _spawn_timer: float = 0.0
 var _spawn_interval: float = 1.0
 var _weather_timer: float = 0.0
 var _selected_cell := Vector2i(-1, -1)
+var _selected_enemy: Enemy
 var _tower_nodes: Dictionary = {}   # Vector2i -> Tower
 var _tower_fx: Node2D
 var _wall_nodes: Dictionary = {}    # Vector2i -> Node2D
@@ -99,21 +103,40 @@ var _patron_fx
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
+	var field_backdrop := ColorRect.new()
+	field_backdrop.color = Color("#0b1118")
+	field_backdrop.z_index = -50
+	field_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	field_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	field_container.add_child(field_backdrop)
+
+	_world_root = Node2D.new()
+	_world_root.name = "WorldRoot"
+	field_container.add_child(_world_root)
+	for layer_node in [towers_layer, enemies_layer, projectiles_layer, fx_layer]:
+		if is_instance_valid(layer_node):
+			layer_node.reparent(_world_root, false)
+
 	_map_template = field_container.get_node_or_null("MapDefault") as MapTemplate
-	if _map_template == null and ResourceLoader.exists(GameData.DEFAULT_MAP_PATH):
+	if _map_template != null:
+		_map_template.reparent(_world_root, false)
+	elif ResourceLoader.exists(GameData.DEFAULT_MAP_PATH):
 		var map_scene := load(GameData.DEFAULT_MAP_PATH) as PackedScene
 		if map_scene != null:
 			_map_template = map_scene.instantiate() as MapTemplate
 			if _map_template != null:
 				_map_template.position = Vector2.ZERO
 				_map_template.z_index = -10
-				field_container.add_child(_map_template)
-				field_container.move_child(_map_template, 0)
+				_world_root.add_child(_map_template)
+				_world_root.move_child(_map_template, 0)
 	if _map_template != null:
 		GameData.apply_map_template(_map_template)
 		CELL = GameData.CELL_SIZE
 		_map_template.fit_background()
+		navigation.apply_map(_map_template)
 	FIELD_POS = field_container.position
+	_input_ctrl = BattleInputController.new(self, field_container, _world_root)
+
 	_tower_fx = TowerFxLayer.new()
 	_tower_fx.name = "TowerFx"
 	fx_layer.add_child(_tower_fx)
@@ -218,13 +241,14 @@ func _ready() -> void:
 	AudioManager.play_music("battle")
 	_draw_grid_markers()
 	_atmosphere = BattleAtmosphere.new()
-	_atmosphere.position = FIELD_POS
+	_atmosphere.position = Vector2.ZERO
 	if _map_template != null:
 		_atmosphere.configure_from_map(_map_template)
 	else:
 		_atmosphere.set_illustrated(ResourceLoader.exists("res://assets/images/map-background.png"))
-	add_child(_atmosphere)
+	_world_root.add_child(_atmosphere)
 
+	_input_ctrl.clamp_view()
 	_refresh_ui()
 
 func _draw_grid_markers() -> void:
@@ -232,13 +256,10 @@ func _draw_grid_markers() -> void:
 	_path_line.width = 3.0
 	_path_line.default_color = Color(0.38, 0.78, 0.85, 0.42)
 	_path_line.z_index = -6
-	field_container.add_child(_path_line)
-	field_container.add_child(navigation)
+	_world_root.add_child(_path_line)
+	_world_root.add_child(navigation)
 	if not field_container.resized.is_connected(navigation.sync_tavern_layout):
 		field_container.resized.connect(navigation.sync_tavern_layout)
-
-	for i in range(GameData.CHECKPOINTS.size() - 1):
-		_add_cell_marker(GameData.CHECKPOINTS[i], Color(0.25, 0.65, 0.7, 0.45), str(i + 1))
 
 	_update_path_preview()
 
@@ -256,23 +277,6 @@ func _update_path_preview() -> void:
 	_path_line.points = full_pts
 	navigation.set_route(full_pts)
 
-
-func _add_cell_marker(cell: Vector2i, col: Color, title: String) -> void:
-	var rect := Panel.new()
-	rect.position = navigation.center(cell) - Vector2(15, 15)
-	rect.size = Vector2(30, 30)
-	rect.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#102531"), col, 2, 15, 0))
-	rect.z_index = -5
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lbl := Label.new()
-	lbl.text = title
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size = rect.size
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.add_child(lbl)
-	field_container.add_child(rect)
-
 func _world_to_cell(local_pos: Vector2) -> Vector2i:
 	if _map_template != null:
 		return _map_template.world_to_cell(local_pos)
@@ -282,7 +286,15 @@ func _cell_center(cell: Vector2i) -> Vector2:
 	return Vector2(cell.x * CELL + CELL * 0.5, cell.y * CELL + CELL * 0.5)
 
 func _process(delta: float) -> void:
-	navigation.hovered = _tower_nodes.get(_world_to_cell(get_global_mouse_position() - field_container.global_position))
+	_input_ctrl.process_frame(delta)
+	navigation.hovered = _tower_nodes.get(_world_to_cell(_world_root.to_local(get_global_mouse_position())))
+	if _selected_enemy != null:
+		if not is_instance_valid(_selected_enemy) or not _selected_enemy.alive:
+			_selected_enemy = null
+			navigation.selected_enemy = null
+			_update_info_panel()
+		elif MatchState.wave_in_progress:
+			_update_info_panel()
 
 	var alt_held: bool = Input.is_key_pressed(KEY_ALT)
 	navigation.show_all_auras = alt_held
@@ -513,79 +525,18 @@ func _input(event: InputEvent) -> void:
 			add_child(_opponent_view)
 			_opponent_view.update_snapshot(_opponent_snapshot)
 		return
+func _toggle_opponent_view() -> void:
 	if is_instance_valid(_opponent_view):
-		return
-	# Modal controls must consume clicks before field placement is considered.
-	if get_node_or_null("GodCardsOverlay") != null:
-		return
-	if is_instance_valid(_recipe_book_panel) or is_instance_valid(_debug_tower_panel) or is_instance_valid(_debug_event_panel) or is_instance_valid(_wave_builder_panel) or is_instance_valid(_versus_panel):
-		if not (event is InputEventKey):
-			return
-		if event is InputEventKey and event.keycode == KEY_SPACE:
-			return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE:
-			if get_node_or_null("PauseOverlay") != null:
-				return
-			if _debug_menu_box.visible:
-				_debug_menu_box.visible = false
-				return
-			if is_instance_valid(_debug_tower_panel):
-				_toggle_debug_towers()
-				return
-			if is_instance_valid(_debug_event_panel):
-				_toggle_debug_events()
-				return
-			if is_instance_valid(_recipe_book_panel):
-				_toggle_recipe_book()
-				return
-			if is_instance_valid(_wave_builder_panel):
-				_wave_builder_panel.queue_free()
-				return
-			if is_instance_valid(_versus_panel):
-				_versus_panel.queue_free()
-				_versus_panel = null
-				return
-			var cards_ov := get_node_or_null("GodCardsOverlay")
-			if cards_ov:
-				cards_ov.queue_free()
-				return
-			_open_pause_menu()
-			return
+		_opponent_view.queue_free()
+		_opponent_view = null
+	elif MatchState.wave_in_progress:
+		_opponent_view = OpponentField.new()
+		add_child(_opponent_view)
+		_opponent_view.update_snapshot(_opponent_snapshot)
 
-		elif event.keycode == KEY_R:
-			_toggle_recipe_book()
-		elif event.keycode == KEY_D and not _mp.is_active():
-			_toggle_debug_towers()
-		elif event.keycode == KEY_C and not _mp.is_active():
-			_toggle_debug_cards()
-		elif event.keycode == KEY_E and not _mp.is_active():
-			_toggle_debug_events()
-		elif event.keycode == KEY_V:
-			_toggle_versus_builder()
-
-		elif event.keycode == KEY_SPACE:
-			_on_start_wave_pressed()
-		elif event.keycode == KEY_F:
-			_on_speed_pressed()
-
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
-			var idx: int = int(event.keycode) - int(KEY_1)
-			if idx < MatchState.hand_runes.size():
-				MatchState.selected_rune_index = -1 if MatchState.selected_rune_index == idx else idx
-				_refresh_ui()
-
-	if event is InputEventMouseButton and event.pressed:
-		var mb := event as InputEventMouseButton
-		var cell := _world_to_cell(mb.position - FIELD_POS)
-		var min_c := GameData.GRID_ORIGIN
-		var max_c := GameData.GRID_ORIGIN + Vector2i(GameData.GRID_COLS, GameData.GRID_ROWS)
-		if cell.x < min_c.x or cell.x >= max_c.x or cell.y < min_c.y or cell.y >= max_c.y:
-			return
-		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			_try_place_wall(cell)
-		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			_on_field_left_click(cell)
+func _input(event: InputEvent) -> void:
+	if _input_ctrl != null:
+		_input_ctrl.handle_input(event)
 
 func _try_place_wall(cell: Vector2i) -> void:
 	if MatchState.walls_placed >= MatchState.max_walls:
@@ -610,8 +561,18 @@ func _try_place_wall(cell: Vector2i) -> void:
 		if node is Enemy:
 			node.recalculate_path()
 	_refresh_ui()
+func _select_enemy(enemy: Enemy) -> void:
+	_selected_enemy = enemy
+	_selected_cell = Vector2i(-1, -1)
+	MatchState.selected_rune_index = -1
+	navigation.selected_enemy = enemy
+	_refresh_ui()
+
 func _on_field_left_click(cell: Vector2i) -> void:
+	_selected_enemy = null
+	navigation.selected_enemy = null
 	var has_obj := MatchState.placed_runes.has(cell)
+
 	var obj: Dictionary = MatchState.placed_runes.get(cell, {})
 
 	# Установка башни из Дебаг-панели [D]
@@ -699,12 +660,13 @@ func _spawn_wall_visual(cell: Vector2i) -> Node2D:
 		var spr := Sprite2D.new()
 		spr.texture = load(tex_path)
 		var tsize := spr.texture.get_size()
-		spr.scale = Vector2(float(CELL) / maxf(1.0, tsize.x), float(CELL) / maxf(1.0, tsize.y))
+		var wall_px: float = float(CELL) * 1.08
+		spr.scale = Vector2(wall_px / maxf(1.0, tsize.x), wall_px / maxf(1.0, tsize.y))
 		holder.add_child(spr)
 	else:
 		var rect := ColorRect.new()
-		rect.position = Vector2(-CELL * 0.5 + 6, -CELL * 0.5 + 6)
-		rect.size = Vector2(CELL - 12, CELL - 12)
+		rect.position = Vector2(-CELL * 0.5 + 3, -CELL * 0.5 + 3)
+		rect.size = Vector2(CELL - 6, CELL - 6)
 		rect.color = Color("#6e6e78")
 		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(rect)
@@ -718,6 +680,49 @@ func _on_tower_shoot(start_pos: Vector2, tgt: Enemy, dmg: float, src_type: Strin
 	p.critical_hit.connect(_on_critical_hit)
 	p.splash_triggered.connect(_on_splash.bind(p.combat_stats))
 	p.lightning_triggered.connect(_on_lightning)
+	p.fire_zone_requested.connect(_on_fire_zone_requested)
+	if "reset_cd_on_kill" in GameData.get_effects(stats):
+		var shooter_cell := _world_to_cell(_world_root.to_local(start_pos))
+		p.killed_enemy.connect(func(_e: Enemy):
+			var t: Tower = _tower_nodes.get(shooter_cell)
+			if is_instance_valid(t):
+				t.cooldown = 0.0
+		)
+
+func _on_fire_zone_requested(pos: Vector2, radius_cells: float, dps: float, duration_sec: float, src_type: String, src_key: String) -> void:
+	var r_px: float = radius_cells * CELL
+	var zone := Node2D.new()
+	zone.position = fx_layer.to_local(pos)
+	var ring := Line2D.new()
+	ring.width = 3.0
+	ring.default_color = Color("#ff6e32", 0.75)
+	var pts := PackedVector2Array()
+	for i in range(25):
+		var ang := i * TAU / 24.0
+		pts.append(Vector2(cos(ang), sin(ang)) * r_px)
+	ring.points = pts
+	zone.add_child(ring)
+	fx_layer.add_child(zone)
+
+	var timer := Timer.new()
+	timer.wait_time = 0.25
+	timer.autostart = true
+	zone.add_child(timer)
+	var elapsed := 0.0
+	timer.timeout.connect(func():
+		if not MatchState.wave_in_progress:
+			zone.queue_free()
+			return
+		var dt := 0.25 * MatchState.game_speed
+		elapsed += dt
+		if elapsed >= duration_sec:
+			zone.queue_free()
+			return
+		for node in enemies_layer.get_children():
+			var e := node as Enemy
+			if e != null and e.alive and e.global_position.distance_to(pos) <= r_px + e.hit_radius:
+				e.apply_burn(dps, 0.4, src_type, src_key)
+	)
 
 func _on_lightning(points: PackedVector2Array, col: Color) -> void:
 	if not preload("res://scripts/ui/CombatVisuals.gd").effects_enabled:
@@ -760,7 +765,7 @@ func _on_aura_damage(_enemy: Enemy, dealt: float, src_type: String, src_key: Str
 func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: String, exclude: Enemy, school: String, stats: Dictionary) -> void:
 	var r_px := radius_cells * CELL
 	var ring := Line2D.new()
-	ring.position = pos - FIELD_POS
+	ring.position = fx_layer.to_local(pos)
 	ring.width = 3.0
 	ring.default_color = GameData.RECIPES.get(recipe_key, {}).get("color", Color("#ffbe5a"))
 	var pts := PackedVector2Array()
@@ -778,8 +783,9 @@ func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: Strin
 	var splash_damage := dmg * float(stats.get("splash_factor", 0.5))
 	for node in enemies_layer.get_children():
 		var e := node as Enemy
-		if e and e.alive and e != exclude and e.global_position.distance_to(pos) <= r_px:
+		if e and e.alive and e != exclude and e.global_position.distance_to(pos) <= r_px + e.hit_radius:
 			var dealt := e.take_damage(splash_damage, school, "splash", pierce)
+
 			if dealt > 0.0:
 				if "fracture" in effects:
 					e.apply_fracture(stats)
@@ -1292,6 +1298,8 @@ func _craft_recipe(rkey: String) -> void:
 func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vector2i) -> void:
 	if _pinned_recipe == rkey:
 		_pin_recipe("")
+	if not NetworkManager.is_coop_client():
+		SaveManager.discover_secret_recipe(rkey)
 	if MatchState.first_recipe_key.is_empty():
 		MatchState.first_recipe_key = rkey
 		MatchState.first_recipe_wave = MatchState.wave_number
@@ -1721,13 +1729,53 @@ func _update_info_panel() -> void:
 		child.queue_free()
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_panel.tooltip_text = ""
+	if is_instance_valid(_selected_enemy) and _selected_enemy.alive:
+		info_panel.visible = true
+		target_btn.visible = false
+		delete_btn.visible = false
+		info_label.custom_minimum_size = Vector2(248, 0)
+		var e: Enemy = _selected_enemy
+		var elines := PackedStringArray([
+			"%s%s" % ["★ " if e.boss_visual else "", e.enemy_name],
+			"Здоровье: %d / %d HP" % [int(ceilf(maxf(0.0, e.hp))), int(roundf(e.max_hp))],
+			"Скорость: %s кл./с" % String.num(e.speed / maxf(1.0, float(CELL)), 2),
+		])
+		var ab_names := PackedStringArray()
+		for ab: String in e.abilities:
+			ab_names.append(str(GameData.ENEMY_ABILITY_NAMES.get(ab, ab)))
+		if not ab_names.is_empty():
+			elines.append("Способности:\n" + ", ".join(ab_names))
+		var statuses := PackedStringArray()
+		if e.poison_timer > 0.0:
+			var st_s := " ×%d" % e.poison_stacks if e.poison_stacks > 1 else ""
+			statuses.append("Яд%s (%d ур./с, %sс)" % [st_s, roundi(e.poison_dps * maxi(1, e.poison_stacks)), String.num(e.poison_timer, 1)])
+		if e.burn_timer > 0.0:
+			statuses.append("Горение (%d ур./с, %sс)" % [roundi(e.burn_dps), String.num(e.burn_timer, 1)])
+		if e.mark_timer > 0.0:
+			statuses.append("Метка +%d%% (%sс)" % [roundi((e.mark_factor - 1.0) * 100.0), String.num(e.mark_timer, 1)])
+		if e.fracture_stacks > 0:
+			statuses.append("Раскол ×%d (+%d%% физ.)" % [e.fracture_stacks, roundi(e.fracture_stacks * e.fracture_bonus * 100.0)])
+		if e.slow_timer > 0.0 or e.aura_slow_timer > 0.0:
+			statuses.append("Замедление")
+		if e.stun_timer > 0.0:
+			statuses.append("Оглушение (%sс)" % String.num(e.stun_timer, 1))
+		if e.antiheal_timer > 0.0:
+			statuses.append("Антихил (-%d%%)" % roundi((1.0 - e.antiheal_mult) * 100.0))
+		if e.shield_active > 0.0 or e.nix_invulnerable:
+			statuses.append("Неуязвимость")
+		if not statuses.is_empty():
+			elines.append("Эффекты:\n" + ", ".join(statuses))
+		info_label.text = "\n".join(elines)
+		return
+
 	if not MatchState.placed_runes.has(_selected_cell):
 		info_panel.visible = true
 		target_btn.visible = false
 		delete_btn.visible = false
-		info_label.text = "ТАВЕРНА\nЗдоровье: %d / %d HP\n\nВыберите башню или стену\nдля свойств и действий." % [MatchState.tavern_hp, MatchState.max_tavern_hp]
+		info_label.text = "ТАВЕРНА\nЗдоровье: %d / %d HP\n\nВыберите башню, стену или\nпротивника для просмотра свойств." % [MatchState.tavern_hp, MatchState.max_tavern_hp]
 		info_panel.tooltip_text = "Здоровье таверны: %d / %d HP" % [MatchState.tavern_hp, MatchState.max_tavern_hp]
 		return
+
 	info_panel.visible = true
 	delete_btn.visible = true
 	delete_btn.disabled = MatchState.wave_in_progress
@@ -1749,7 +1797,8 @@ func _update_info_panel() -> void:
 		target_btn.disabled = MatchState.wave_in_progress
 		target_btn.tooltip_text = "Понижение доступно между волнами" if target_btn.disabled else "Уменьшает уровень руны на 1 (удобно для рецептов)"
 	var st := t.get_stats()
-	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else st.name
+	var tier_tag: String = " [Т%d]" % int(st.get("tier", 2)) if ttype == "recipe_tower" else ""
+	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else str(st.name) + tier_tag
 	var is_aura: bool = st.attack_mode == "aura"
 
 	var lines := PackedStringArray([title])
@@ -1758,26 +1807,15 @@ func _update_info_panel() -> void:
 		lines.append("Стихия: %s" % str(GameData.get_tower_element(ttype, elem_id).get("name", "")))
 	lines.append("Радиус: %s" % str(st.range))
 
-	if st.has("damage"):
+	if st.has("damage") and float(st.get("damage", 0.0)) > 0.0:
 		var school: String = {"physical": "Физический", "magic": "Магический", "hybrid": "Гибридный"}.get(st.damage_school, "")
 		lines.append("%s урон%s: %s" % [school, "/с" if is_aura else "", String.num(st.damage, 2)])
 	if not is_aura:
 		var speed := float(st.attack_speed) * (1.0 + t.cached_aura_bonus) * t._get_hex_debuff()
 		lines.append("Атак в секунду: %s" % String.num(speed, 2))
-	if st.has("aura_attack_speed"):
-		lines.append("Аура: +%d%% к скорости атак" % roundi(st.aura_attack_speed * MatchState.aura_speed_multiplier * 100))
-	elif st.has("effect"):
-		var effects := PackedStringArray()
-		for effect in (st.effect if st.effect is Array else [st.effect]):
-			if effect == "splash" and st.has("splash_factor"):
-				effects.append("взрыв %d%% (радиус %s)" % [roundi(st.splash_factor * 100), st.splash_radius])
-			elif effect == "armor_pierce":
-				effects.append("пробивание брони %d%%" % roundi(st.armor_pierce * 100))
-			elif effect == "fracture":
-				effects.append(GameData.fracture_description(st))
-			else:
-				effects.append(str(EFFECT_NAMES.get(effect, effect)))
-		lines.append("Эффект: " + ", ".join(effects))
+	var desc_parts := GameData.describe_recipe_effects(st)
+	if not desc_parts.is_empty():
+		lines.append("\n".join(desc_parts))
 	info_label.text = "\n".join(lines)
 
 	if ttype == "tower":

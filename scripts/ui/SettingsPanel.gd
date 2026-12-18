@@ -4,18 +4,8 @@ signal imported
 
 const ROW_H := 44
 const VISIBLE_ROWS := 6
-const CONTROL_BINDINGS: Array[Array] = [
-	["ПКМ по клетке", "Поставить стену"],
-	["ЛКМ по клетке / руне", "Поставить башню на стену или выбрать объект"],
-	["Alt (удерживать)", "Показать ауры всех башен и рецептов"],
-	["Пробел (Space)", "Запустить следующую волну"],
-	["F", "Переключить скорость боя (x1 / x2 / x3 / x5)"],
-	["1 — 9", "Выбрать руну из руки"],
-	["R", "Открыть / закрыть книгу рун и рецептов"],
-	["V", "Собрать орду для соперника (режим Versus)"],
-	["Tab", "Посмотреть поле соперника во время волны (Versus)"],
-	["Esc", "Пауза / закрыть открытое окно"],
-]
+const CONTROL_BINDINGS := BattleInputController.CONTROL_BINDINGS
+
 
 var picker := Button.new()
 var choices := ScrollContainer.new()

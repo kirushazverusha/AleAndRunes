@@ -101,21 +101,39 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 
 	var pins := ButtonGroup.new()
 	pins.allow_unpress = true
-	var keys := GameData.RECIPES.keys()
-	if pinned in keys:
-		keys.erase(pinned)
-		keys.push_front(pinned)
+	var keys: Array[String] = GameData.get_sorted_recipe_keys()
+	if not pinned.is_empty() and pinned in keys:
+		var chain: Array[String] = [pinned]
+		var idx: int = keys.find(pinned) + 1
+		while idx < keys.size() and pinned in GameData.get_recipe_parent_keys(keys[idx]):
+			chain.append(keys[idx])
+			idx += 1
+		for k in chain:
+			keys.erase(k)
+		for i in range(chain.size() - 1, -1, -1):
+			keys.push_front(chain[i])
 	for rkey: String in keys:
-		# Карточка показывает текущие значения забега (карты и покровитель
-		# уже применены к MatchState.recipe_stats), а не исходный справочник.
 		var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
+		if bool(rec.get("secret", false)) and not SaveManager.is_secret_recipe_discovered(rkey):
+			continue
 		var unlocked: bool = SaveManager.is_recipe_unlocked(rkey)
 		var can_build: bool = unlocked and not RuneManager.get_recipe_cells(rkey, placed_runes).is_empty()
 
+		var is_evolution: bool = not GameData.get_recipe_parent_keys(rkey).is_empty()
+		var row_holder := HBoxContainer.new()
+		row_holder.add_theme_constant_override("separation", 0)
+		vbox.add_child(row_holder)
+		if is_evolution:
+			var indent := Control.new()
+			indent.custom_minimum_size = Vector2(36, 0)
+			row_holder.add_child(indent)
+
 		var row := PanelContainer.new()
-		row.custom_minimum_size = Vector2(1360, 79)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.custom_minimum_size = Vector2(1324 if is_evolution else 1360, 79)
 		row.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#142432"), UiTheme.COL_GOLD if can_build else Color("#314458"), 1, 6, 8))
-		vbox.add_child(row)
+		row_holder.add_child(row)
+
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 18)
@@ -128,11 +146,12 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 		rec_icon.texture = TowerVisual.icon_for_recipe(rkey) if unlocked else null
 		hbox.add_child(rec_icon)
 
+		var tier_prefix: String = "[Т%d] " % int(rec.get("tier", 2))
 		var name_lbl := Label.new()
 		name_lbl.custom_minimum_size = Vector2(260, 50)
 		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_lbl.add_theme_font_size_override("font_size", 20)
-		name_lbl.text = rec.get("name", rkey) if unlocked else "ЗАБЛОКИРОВАНО"
+		name_lbl.text = (tier_prefix + str(rec.get("name", rkey))) if unlocked else "ЗАБЛОКИРОВАНО"
 		name_lbl.modulate = rec.get("color", Color.WHITE) if unlocked else Color("#c86464")
 		hbox.add_child(name_lbl)
 
@@ -154,12 +173,12 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 				info_lbl.text = "Доступно в текущем забеге"
 		else:
 			var ing_str: String = GameData.format_recipe_ingredients_bbcode(rkey, placed_runes, true)
-			var dmg_txt: String = "Урон/с: %s" % str(rec.get("damage", 0)) if rec.get("attack_mode") == "aura" else "Урон: %s" % str(rec.get("damage", 0))
+			var dmg_val := float(rec.get("damage", 0.0))
+			var dmg_txt: String = "Поддержка" if dmg_val <= 0.0 else ("Урон/с: %s" % str(dmg_val) if rec.get("attack_mode") == "aura" else "Урон: %s" % str(dmg_val))
 			var hint := GameData.get_recipe_hint(rkey, placed_runes, hand_runes, MatchState.max_towers)
-			info_lbl.text = "%s   ·   Радиус: %s\nСборка: %s\n%s" % [dmg_txt, str(rec.get("range", 0)), ing_str, hint]
-			if "fracture" in GameData.get_effects(rec):
-				info_lbl.text += "\nВзрыв %d%% · радиус %s · пробивание брони %d%%" % [roundi(rec.splash_factor * 100), rec.splash_radius, roundi(rec.armor_pierce * 100)]
-				info_lbl.text += "\n[color=#ffbf79]%s[/color]" % GameData.fracture_description(rec)
+			var eff_lines := GameData.describe_recipe_effects(rec)
+			var eff_str := "\n[color=#b8d8e8]" + " · ".join(eff_lines) + "[/color]" if not eff_lines.is_empty() else ""
+			info_lbl.text = "%s   ·   Радиус: %s\nСборка: %s%s\n%s" % [dmg_txt, str(rec.get("range", 0)), ing_str, eff_str, hint]
 		hbox.add_child(info_lbl)
 
 		var status_lbl := Label.new()

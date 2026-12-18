@@ -265,12 +265,12 @@ texture_region_size = Vector2i(77, 77)
 15:15/0 = 0
 
 [sub_resource type="TileSet" id="TileSet_ckndw"]
-tile_size = Vector2i(77, 77)
+tile_size = Vector2i(64, 64)
 sources/0 = SubResource("TileSetAtlasSource_vbl40")
 
 [sub_resource type="Curve2D" id="Curve2D_cw0p5"]
 _data = {
-"points": PackedVector2Array(0, 0, 0, 0, 202, 73, 0, 0, 0, 0, 205, 466, 0, 0, 0, 0, 1237, 474, 0, 0, 0, 0, 1238, 72, 0, 0, 0, 0, 759, 73, 0, 0, 0, 0, 768, 956, 0, 0, 0, 0, 1426, 959)
+"points": PackedVector2Array(0, 0, 0, 0, 240, 177, 0, 0, 0, 0, 242, 586, 0, 0, 0, 0, 1350, 584, 0, 0, 0, 0, 1350, 195, 0, 0, 0, 0, 753, 196, 0, 0, 0, 0, 753, 871, 0, 0, 0, 0, 1360, 871)
 }
 point_count = 7
 

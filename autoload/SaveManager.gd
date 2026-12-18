@@ -38,6 +38,7 @@ func make_empty_save() -> Dictionary:
 		"unlocked_monsters": [],
 		"unlocked_runes": [],
 		"unlocked_recipes": [],
+		"discovered_secrets": [],
 	}
 
 func load_save() -> void:
@@ -152,6 +153,22 @@ func is_recipe_unlocked(rkey: String) -> bool:
 	if not GameData.UNLOCKABLE_RECIPES.has(rkey):
 		return true
 	return rkey in data.get("unlocked_recipes", [])
+
+func is_secret_recipe_discovered(rkey: String) -> bool:
+	var rec: Dictionary = GameData.RECIPES.get(rkey, {})
+	if not bool(rec.get("secret", false)):
+		return true
+	return rkey in data.get("discovered_secrets", [])
+
+func discover_secret_recipe(rkey: String) -> void:
+	var rec: Dictionary = GameData.RECIPES.get(rkey, {})
+	if not bool(rec.get("secret", false)):
+		return
+	var arr: Array = data.get("discovered_secrets", [])
+	if rkey not in arr:
+		arr.append(rkey)
+		data["discovered_secrets"] = arr
+		save_game()
 
 func get_total_waves_passed() -> int:
 	return int(data.get("stats", {}).get("total_waves_passed", 0))
