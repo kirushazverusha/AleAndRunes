@@ -28,7 +28,7 @@ func _draw() -> void:
 		if data.get("type") == "tower":
 			color = GameData.RUNES_CONFIG.get(data.get("rune", ""), {}).get("color", color)
 		elif data.get("type") == "recipe_tower":
-			color = GameData.RECIPES.get(data.get("recipe", ""), {}).get("color", color)
+			color = MatchState.recipe_stats.get(data.get("recipe", ""), {}).get("color", color)
 		draw_rect(Rect2(pos - Vector2(23, 23), Vector2(46, 46)), color)
 	for enemy: Dictionary in snapshot.get("enemies", []):
 		var pos: Vector2 = origin + enemy["position"]

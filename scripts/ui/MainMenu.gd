@@ -260,7 +260,7 @@ func _launch_battle_scene() -> void:
 	SaveManager.evaluate_achievements()
 	MatchState.reset_for_new_run()
 	var bonuses: Dictionary = SaveManager.get_upgrade_bonuses()
-	var allowed := SaveManager.get_unlocked_runes_list()
+	var allowed := GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list())
 	MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), allowed)
 	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 
@@ -650,15 +650,16 @@ func _open_bestiary(tab: String) -> void:
 			d["name"] = "Руна: " + rname
 			runes_list.append(d)
 		_add_entries("Руны (ур. 1–5)", runes_list, "rune")
+		var recipes_catalog: Dictionary = GameData.get_recipes_for_mode(MatchState.difficulty)
 
 		for tier_cfg: Array in [[2, "Рецепты Тир 2"], [3, "Рецепты Тир 3"], [4, "Мифические артефакты (Тир 4)"]]:
 			var tier_num: int = int(tier_cfg[0])
 			var sec_name: String = str(tier_cfg[1])
 			var tier_list: Array[Dictionary] = []
 			for rkey: String in GameData.get_recipes_by_tier(tier_num):
-				if bool(GameData.RECIPES[rkey].get("secret", false)) and not SaveManager.is_secret_recipe_discovered(rkey):
+				if bool(recipes_catalog[rkey].get("secret", false)) and not SaveManager.is_secret_recipe_discovered(rkey):
 					continue
-				var d: Dictionary = GameData.RECIPES[rkey].duplicate()
+				var d: Dictionary = recipes_catalog[rkey].duplicate()
 				d["key"] = rkey
 				tier_list.append(d)
 			if not tier_list.is_empty():

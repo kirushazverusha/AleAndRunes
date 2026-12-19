@@ -1,6 +1,12 @@
 extends Node2D
 
 const GOLD := Color("#ffd978")
+const TAVERN_FRAME_OFFSETS := [
+	Vector2.ZERO,
+	Vector2.ZERO,
+	Vector2.ZERO,
+	Vector2(0.0, -240.0),
+]
 var CELL: int:
 	get: return GameData.CELL_SIZE
 var SIZE: Vector2:
@@ -84,8 +90,18 @@ func sync_tavern_layout() -> void:
 	clearing.scale = k
 	clearing.position = clearing_pos * k
 	clearing.region_rect = Rect2(clearing_pos, Vector2(370, 340))
-	tavern.position = damage_pos * k
 	tavern.scale = (Vector2(300, 294) * 2.0 * k) / tavern.texture.get_size()
+	_position_tavern_frame(k)
+
+func _position_tavern_frame(field_scale: Vector2 = Vector2.ZERO) -> void:
+	if tavern == null:
+		return
+	if field_scale == Vector2.ZERO:
+		var field_sz := _field_size()
+		var tex_sz := clearing.texture.get_size()
+		field_scale = field_sz / Vector2(maxf(1.0, tex_sz.x), maxf(1.0, tex_sz.y))
+	var frame := clampi(tavern.frame, 0, TAVERN_FRAME_OFFSETS.size() - 1)
+	tavern.position = damage_pos * field_scale + TAVERN_FRAME_OFFSETS[frame] * tavern.scale
 
 func update_tavern() -> void:
 	var ratio := float(MatchState.tavern_hp) / maxi(1, MatchState.max_tavern_hp)
@@ -96,6 +112,7 @@ func update_tavern() -> void:
 	clearing.visible = stage > 0
 	tavern.visible = stage > 0
 	tavern.frame = maxi(0, stage - 1)
+	_position_tavern_frame()
 
 func center(cell: Vector2i) -> Vector2:
 	return (Vector2(cell) + Vector2(0.5, 0.5)) * _cell_px()
@@ -133,7 +150,7 @@ func refresh(cell: Vector2i) -> void:
 	recipes.clear()
 	var placed := MatchState.placed_runes
 	var ready: Array[String] = []
-	for key: String in GameData.RECIPES:
+	for key: String in MatchState.recipe_stats:
 		if SaveManager.is_recipe_unlocked(key) and not RuneManager.get_recipe_cells(key, placed).is_empty():
 			ready.append(key)
 	for c: Vector2i in placed:

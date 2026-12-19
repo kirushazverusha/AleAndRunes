@@ -1,6 +1,7 @@
 extends Node
 
 const DEFAULT_MAP_PATH := "res://scenes/maps/MapDefault.tscn"
+const LIGHT_RECIPE_DATA = preload("res://autoload/LightRecipes.gd")
 
 var GRID_COLS: int = 19
 var GRID_ROWS: int = 13
@@ -80,7 +81,7 @@ func is_elemental_mode_active(diff_key: String) -> bool:
 
 func get_tower_color(kind: String, id_or_rune: String) -> Color:
 	if kind == "recipe" or kind == "recipe_tower":
-		return RECIPES.get(id_or_rune, {}).get("color", Color("#ffd700"))
+		return get_active_recipes().get(id_or_rune, {}).get("color", Color("#ffd700"))
 	return RUNES_CONFIG.get(id_or_rune, {}).get("color", Color("#e1e6eb"))
 
 func get_tower_element(kind: String, id_or_rune: String) -> Dictionary:
@@ -109,9 +110,10 @@ func get_recipe_field_progress(recipe_key: String, placed_runes: Dictionary) -> 
 const RUNE_GRADES := ["", "I", "II", "III", "IV", "V"]
 
 func get_recipe_hint(recipe_key: String, placed_runes: Dictionary, hand_runes: Array = [], max_towers: int = -1) -> String:
-	if not RECIPES.has(recipe_key):
+	var recipes := get_active_recipes()
+	if not recipes.has(recipe_key):
 		return ""
-	var missing := RuneManager.get_recipe_requirements(RECIPES[recipe_key])
+	var missing := RuneManager.get_recipe_requirements(recipes[recipe_key])
 	var spare: Array[Dictionary] = []
 	var towers := 0
 	for data: Dictionary in placed_runes.values():
@@ -162,7 +164,7 @@ func get_recipe_hint(recipe_key: String, placed_runes: Dictionary, hand_runes: A
 				return _lower_hint(req, level, true)
 	var first: Array = missing[0]
 	if first[0] == "recipe":
-		return "Сначала соберите башню «%s»" % RECIPES[first[1]].name
+		return "Сначала соберите башню «%s»" % recipes[first[1]].name
 	return "Нужна руна %s %s" % [first[1], RUNE_GRADES[first[2]]]
 
 func _candidate_level(runes: Array, req: Array, key: String) -> int:
@@ -181,7 +183,8 @@ func _lower_hint(req: Array, level: int, from_hand: bool) -> String:
 		action, req[1], RUNE_GRADES[level], RUNE_GRADES[req[2]], steps, "" if steps == 1 else "а", loss]
 
 func _evaluate_recipe_items(recipe_key: String, placed_runes: Dictionary, check_field: bool) -> Dictionary:
-	var rec: Dictionary = RECIPES.get(recipe_key, {})
+	var recipes := get_active_recipes()
+	var rec: Dictionary = recipes.get(recipe_key, {})
 	if rec.is_empty():
 		return {"bbcode": "", "progress": Vector2i.ZERO}
 
@@ -196,7 +199,7 @@ func _evaluate_recipe_items(recipe_key: String, placed_runes: Dictionary, check_
 		var id_or_name: String = str(item[1])
 		var lvl: int = 0 if is_recipe else int(item[2])
 		var sig: String = id_or_name if is_recipe else "%s:%d" % [id_or_name, lvl]
-		var display_name: String = str(RECIPES.get(id_or_name, {}).get("name", id_or_name)) if is_recipe else id_or_name
+		var display_name: String = str(recipes.get(id_or_name, {}).get("name", id_or_name)) if is_recipe else id_or_name
 		var col_hex: String = get_tower_color("recipe" if is_recipe else "rune", id_or_name).to_html(false)
 		var text: String = "[color=#%s]%s[/color]" % [col_hex, display_name] if is_recipe else "[color=#%s]%s[/color] %d ур" % [col_hex, display_name, lvl]
 
@@ -321,6 +324,14 @@ const DIFFICULTY_MODES := {
 		"endless": false,
 		"elemental": true,
 		"unlock_waves": 10
+	},
+	"light": {
+		"name": "Лайт-кампания",
+		"desc": "Стандартная кампания, где доступны только руны для отдельной подборки рецептов.",
+		"enemy_speed_mult": 1.0,
+		"slow_resist": 0.0,
+		"silver_mult": 1.0,
+		"endless": false
 	}
 }
 
@@ -1147,6 +1158,35 @@ const RECIPES := {
 	}
 }
 
+func get_recipes_for_mode(mode_key: String) -> Dictionary:
+	if mode_key == "light":
+		return LIGHT_RECIPE_DATA.RECIPES
+	return RECIPES
+
+func get_active_recipes() -> Dictionary:
+	return get_recipes_for_mode(MatchState.difficulty)
+
+func get_allowed_runes_for_mode(mode_key: String, unlocked_runes: Array) -> Array:
+	if mode_key != "light":
+		return unlocked_runes
+	var recipe_runes: Array[String] = []
+	for recipe: Dictionary in get_recipes_for_mode(mode_key).values():
+		for rune_name in recipe.get("rune_types", []):
+			if str(rune_name) not in recipe_runes:
+				recipe_runes.append(str(rune_name))
+		for ingredient in recipe.get("ingredients", []):
+			if ingredient is Array and ingredient.size() >= 2 and str(ingredient[0]) == "rune":
+				if str(ingredient[1]) not in recipe_runes:
+					recipe_runes.append(str(ingredient[1]))
+	var result: Array = []
+	for rune_name in unlocked_runes:
+		if str(rune_name) in recipe_runes:
+			result.append(rune_name)
+	return result
+
+func get_allowed_runes_for_current_mode(unlocked_runes: Array) -> Array:
+	return get_allowed_runes_for_mode(MatchState.difficulty, unlocked_runes)
+
 const WAVE_CONFIG := {
 	10: {
 		"draugr": 5,
@@ -1306,7 +1346,8 @@ static func fracture_description(stats: Dictionary) -> String:
 
 static func get_recipe_parent_keys(recipe_key: String) -> Array[String]:
 	var parents: Array[String] = []
-	var rec: Dictionary = RECIPES.get(recipe_key, {})
+	var recipes := GameData.get_active_recipes()
+	var rec: Dictionary = recipes.get(recipe_key, {})
 	if rec.has("ingredients"):
 		for item in rec["ingredients"]:
 			if item is Array and item.size() >= 2 and str(item[0]) == "recipe":
@@ -1314,10 +1355,11 @@ static func get_recipe_parent_keys(recipe_key: String) -> Array[String]:
 	return parents
 
 static func get_sorted_recipe_keys() -> Array[String]:
+	var recipes := GameData.get_active_recipes()
 	var children_by_parent: Dictionary = {}
 	var roots: Array[String] = []
 
-	for rkey: String in RECIPES.keys():
+	for rkey: String in recipes.keys():
 		var parents := get_recipe_parent_keys(rkey)
 		if parents.is_empty():
 			roots.append(rkey)
@@ -1340,15 +1382,16 @@ static func get_sorted_recipe_keys() -> Array[String]:
 
 	for root_key: String in roots:
 		visit.call(root_key, visit)
-	for rkey: String in RECIPES.keys():
+	for rkey: String in recipes.keys():
 		if not visited.has(rkey):
 			visit.call(rkey, visit)
 	return result
 
 static func get_recipes_by_tier(target_tier: int) -> Array[String]:
+	var recipes := GameData.get_active_recipes()
 	var res: Array[String] = []
 	for rkey: String in get_sorted_recipe_keys():
-		if int(RECIPES[rkey].get("tier", 2)) == target_tier:
+		if int(recipes[rkey].get("tier", 2)) == target_tier:
 			res.append(rkey)
 	return res
 

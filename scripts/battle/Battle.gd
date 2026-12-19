@@ -157,7 +157,7 @@ func _ready() -> void:
 		var bonuses: Dictionary = SaveManager.get_upgrade_bonuses()
 		var extra: int = int(bonuses.get("extra_rune", 0))
 		var luck: int = int(bonuses.get("rune_luck", 0))
-		MatchState.hand_runes = RuneManager.generate_hand(1, extra, luck, SaveManager.get_unlocked_runes_list())
+		MatchState.hand_runes = RuneManager.generate_hand(1, extra, luck, GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list()))
 
 	UiTheme.style_carved_panel($HudTop)
 	UiTheme.style_carved_panel($HandPanel)
@@ -476,7 +476,7 @@ func _open_wave_builder() -> void:
 func _on_reroll_pressed() -> void:
 	if MatchState.reroll_used or MatchState.selected_rune_index < 0:
 		return
-	var allowed := SaveManager.get_unlocked_runes_list()
+	var allowed := GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list())
 	if RuneManager.reroll_hand_rune(MatchState.hand_runes, MatchState.selected_rune_index, allowed):
 		MatchState.reroll_used = true
 		AudioManager.play_sfx("coin", 0, 0.5)
@@ -491,7 +491,7 @@ func _open_pause_menu() -> void:
 		_finish_wave_stats("interrupted")
 		MatchState.reset_for_new_run()
 		var bonuses: Dictionary = SaveManager.get_upgrade_bonuses()
-		MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), SaveManager.get_unlocked_runes_list())
+		MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list()))
 		get_tree().reload_current_scene()
 	)
 	pause.main_menu_requested.connect(func():
@@ -757,7 +757,7 @@ func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: Strin
 	var ring := Line2D.new()
 	ring.position = fx_layer.to_local(pos)
 	ring.width = 3.0
-	ring.default_color = GameData.RECIPES.get(recipe_key, {}).get("color", Color("#ffbe5a"))
+	ring.default_color = MatchState.recipe_stats.get(recipe_key, {}).get("color", Color("#ffbe5a"))
 	var pts := PackedVector2Array()
 	for i in range(33):
 		var ang := i * TAU / 32.0
@@ -784,7 +784,7 @@ func _on_splash(pos: Vector2, radius_cells: float, dmg: float, recipe_key: Strin
 
 func _record_damage(amount: float, src_type: String, src_key: String, popup_pos: Vector2) -> void:
 	MatchState.total_damage += amount
-	var disp: String = src_key if src_type == "rune" else str(GameData.RECIPES.get(src_key, {}).get("name", src_key))
+	var disp: String = src_key if src_type == "rune" else str(MatchState.recipe_stats.get(src_key, {}).get("name", src_key))
 	MatchState.damage_by_source[disp] = MatchState.damage_by_source.get(disp, 0.0) + amount
 	if popup_pos != Vector2.ZERO:
 		var ft := FLOATING_TEXT_SCENE.instantiate() as FloatingText
@@ -1148,7 +1148,7 @@ func _on_wave_finished() -> void:
 
 	SaveManager.evaluate_achievements(MatchState.wave_number, MatchState.total_damage)
 	var b: Dictionary = SaveManager.get_upgrade_bonuses()
-	var allowed_r := SaveManager.get_unlocked_runes_list()
+	var allowed_r := GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list())
 	MatchState.hand_runes = RuneManager.generate_hand(
 		MatchState.wave_number,
 		int(b.get("extra_rune", 0)),
@@ -1421,7 +1421,7 @@ func _on_game_over(won: bool) -> void:
 	for source in top_sources:
 		lbl.text += "\n%s  ·  %d" % [source["name"], source["damage"]]
 	if not MatchState.first_recipe_key.is_empty():
-		var first_rec: Dictionary = GameData.RECIPES.get(MatchState.first_recipe_key, {})
+		var first_rec: Dictionary = MatchState.recipe_stats.get(MatchState.first_recipe_key, {})
 		lbl.text += "\n\nПервая сборка: %s (волна %d)" % [str(first_rec.get("name", MatchState.first_recipe_key)), MatchState.first_recipe_wave]
 	end_panel.add_child(lbl)
 
@@ -1435,7 +1435,7 @@ func _on_game_over(won: bool) -> void:
 		NetworkManager.disconnect_net()
 		MatchState.reset_for_new_run()
 		var bonuses: Dictionary = SaveManager.get_upgrade_bonuses()
-		MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), SaveManager.get_unlocked_runes_list())
+		MatchState.hand_runes = RuneManager.generate_hand(1, int(bonuses.get("extra_rune", 0)), int(bonuses.get("rune_luck", 0)), GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list()))
 		get_tree().change_scene_to_file("res://scenes/battle/Battle.tscn")
 	)
 	end_panel.add_child(retry_btn)
@@ -1817,12 +1817,12 @@ func _update_info_panel() -> void:
 			mbtn.pressed.connect(func(): _merge_selected_runes(merge_cells))
 			craft_box.add_child(mbtn)
 
-	for rkey: String in GameData.RECIPES.keys():
+	for rkey: String in MatchState.recipe_stats.keys():
 		if not SaveManager.is_recipe_unlocked(rkey):
 			continue
 		if not RuneManager.get_recipe_cells(rkey, MatchState.placed_runes, _selected_cell).is_empty():
 			var cbtn := Button.new()
-			var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
+			var rec: Dictionary = MatchState.recipe_stats[rkey]
 			var rec_damage := String.num(rec.damage, 2)
 			var rec_range := String.num(rec.range, 2)
 			var damage_label := "Урон/с" if rec.attack_mode == "aura" else "Урон"

@@ -73,7 +73,7 @@ func setup_recipe(grid_cell: Vector2i, rkey: String) -> void:
 	level = 1
 	if level_label:
 		level_label.visible = false
-	var rec: Dictionary = GameData.RECIPES.get(rkey, {})
+	var rec: Dictionary = MatchState.recipe_stats.get(rkey, {})
 	sprite.texture = TowerVisual.recipe_texture(rkey)
 	_fit_tower_sprite(rec.get("color", Color("#ffdc50")))
 	queue_redraw()

@@ -12,7 +12,7 @@ func _ready() -> void:
 	position.y = 10
 	for rname: String in GameData.RUNES_CONFIG.keys():
 		_color_cache[rname] = GameData.RUNES_CONFIG[rname].get("color", Color.WHITE)
-	for rec: Dictionary in GameData.RECIPES.values():
+	for rec: Dictionary in MatchState.recipe_stats.values():
 		_color_cache[str(rec.get("name", ""))] = rec.get("color", Color.WHITE)
 	queue_redraw()
 

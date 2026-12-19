@@ -113,7 +113,7 @@ static func open_recipe_book(parent: Control, placed_runes: Dictionary, hand_run
 		for i in range(chain.size() - 1, -1, -1):
 			keys.push_front(chain[i])
 	for rkey: String in keys:
-		var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
+		var rec: Dictionary = MatchState.recipe_stats[rkey]
 		if bool(rec.get("secret", false)) and not SaveManager.is_secret_recipe_discovered(rkey):
 			continue
 		var unlocked: bool = SaveManager.is_recipe_unlocked(rkey)
@@ -251,8 +251,8 @@ static func open_debug_tower_picker(parent: Control, on_picked: Callable) -> Pan
 			btn.pressed.connect(func(): on_picked.call(spec))
 			vbox.add_child(btn)
 
-	for rkey: String in GameData.RECIPES.keys():
-		var rec: Dictionary = MatchState.recipe_stats.get(rkey, GameData.RECIPES[rkey])
+	for rkey: String in MatchState.recipe_stats.keys():
+		var rec: Dictionary = MatchState.recipe_stats[rkey]
 		var btn := Button.new()
 		btn.text = rec.get("name", rkey)
 		btn.modulate = rec.get("color", Color.WHITE)

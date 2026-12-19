@@ -78,7 +78,7 @@ func reset_for_new_run() -> void:
 
 	# Копируем базовые статы рун и рецептов для модификации в рамках забега
 	rune_stats = GameData.RUNES_CONFIG.duplicate(true)
-	recipe_stats = GameData.RECIPES.duplicate(true)
+	recipe_stats = GameData.get_recipes_for_mode(difficulty).duplicate(true)
 	_apply_meta_bonuses()
 	_apply_patron_bonuses()
 	emit_signal("state_changed")

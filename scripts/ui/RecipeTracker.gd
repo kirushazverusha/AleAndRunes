@@ -45,7 +45,7 @@ func _place_label(label: Label, rect: Rect2, font_size: int, color: Color) -> vo
 func show_recipe(key: String, current: Vector2i, step: String) -> void:
 	progress = current
 	artwork.texture = TowerVisual.icon_for_recipe(key)
-	title.text = GameData.RECIPES[key].name
+	title.text = MatchState.recipe_stats[key].name
 	count.text = "%d/%d" % [current.x, current.y]
 	hint.text = step
 	hint.add_theme_color_override("font_color", Color("#8ce696") if current.x == current.y else UiTheme.COL_TEXT)

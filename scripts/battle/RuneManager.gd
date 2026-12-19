@@ -102,9 +102,9 @@ static func cell_token(data: Dictionary) -> Array:
 	return []
 
 static func get_recipe_cells(recipe_key: String, placed_runes: Dictionary, selected_cell := Vector2i(-1, -1)) -> Array[Vector2i]:
-	if not GameData.RECIPES.has(recipe_key):
+	if not MatchState.recipe_stats.has(recipe_key):
 		return []
-	var recipe: Dictionary = GameData.RECIPES[recipe_key]
+	var recipe: Dictionary = MatchState.recipe_stats[recipe_key]
 	var needed := get_recipe_requirements(recipe)
 
 	var field_items := []
@@ -167,9 +167,9 @@ static func get_merge_cells(placed_runes: Dictionary, selected_cell: Vector2i) -
 	return [selected_cell, candidates[0]]
 
 static func can_craft_cells(recipe_key: String, cells: Array[Vector2i], placed: Dictionary, target: Vector2i) -> bool:
-	if not GameData.RECIPES.has(recipe_key) or target not in cells:
+	if not MatchState.recipe_stats.has(recipe_key) or target not in cells:
 		return false
-	var requirements := get_recipe_requirements(GameData.RECIPES[recipe_key])
+	var requirements := get_recipe_requirements(MatchState.recipe_stats[recipe_key])
 	if cells.size() != requirements.size():
 		return false
 	var seen: Array[Vector2i] = []
