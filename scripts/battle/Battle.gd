@@ -518,21 +518,32 @@ func _on_reroll_pressed() -> void:
 		AudioManager.play_sfx("coin", 0, 0.5)
 		_refresh_ui()
 
-func _show_forge_choice(allowed: Array[String]) -> void:
+func _show_forge_choice(allowed: Array) -> void:
 	var idx := MatchState.selected_rune_index
+	if idx < 0 or idx >= MatchState.hand_runes.size():
+		return
 	var current := str(MatchState.hand_runes[idx].get("type", ""))
 	var options: Array[String] = []
 	for rune in allowed:
-		if rune != current and rune not in options:
-			options.append(rune)
+		var rune_name := str(rune)
+		if rune_name != current and rune_name not in options:
+			options.append(rune_name)
 			if options.size() >= 2: break
-	if options.is_empty():
-		_forge_mark = false
+	if options.size() < 2:
+		# The design promises two different open types. If the unlocked pool
+		# cannot provide them, keep the reward useful as an extra normal reroll.
+		if RuneManager.reroll_hand_rune(MatchState.hand_runes, idx, allowed):
+			_forge_mark = false
+			MatchState.reroll_used = true
+			AudioManager.play_sfx("coin", 0, 0.5)
+			_show_msg("Клеймо: доступен только один тип — руна перекована")
+			_refresh_ui()
 		return
 	var popup := Panel.new()
 	popup.name = "ForgeChoiceOverlay"
 	popup.position = Vector2(560, 180)
 	popup.size = Vector2(800, 220)
+	popup.z_index = 100
 	UiTheme.style_panel(popup, Color(0.04, 0.07, 0.11, 0.97), Color("#dab770"), 2)
 	add_child(popup)
 	var label := Label.new()
@@ -547,15 +558,25 @@ func _show_forge_choice(allowed: Array[String]) -> void:
 		btn.position = Vector2(45 + i * 360, 85)
 		btn.size = Vector2(320, 80)
 		UiTheme.style_button(btn, true)
-		var selected_type := options[i]
-		btn.pressed.connect(func():
-			MatchState.hand_runes[idx]["type"] = selected_type
-			MatchState.reroll_used = true
-			_forge_mark = false
-			popup.queue_free()
-			_refresh_ui()
-		)
+		var selected_type: String = options[i]
+		btn.pressed.connect(_apply_forge_choice.bind(popup, idx, selected_type))
 		popup.add_child(btn)
+
+func _apply_forge_choice(popup: Panel, idx: int, selected_type: String) -> void:
+	if idx < 0 or idx >= MatchState.hand_runes.size():
+		return
+	var rune := MatchState.hand_runes[idx]
+	if not rune is Dictionary:
+		return
+	rune["type"] = selected_type
+	MatchState.hand_runes[idx] = rune
+	MatchState.reroll_used = true
+	_forge_mark = false
+	AudioManager.play_sfx("coin", 0, 0.5)
+	if is_instance_valid(popup):
+		popup.queue_free()
+	# Do not rebuild the hand while the choice button is dispatching its signal.
+	call_deferred("_refresh_ui")
 func _open_pause_menu() -> void:
 	if get_node_or_null("PauseOverlay") != null:
 		return
@@ -1903,7 +1924,11 @@ func _refresh_ui() -> void:
 
 	if _reroll_btn:
 		_reroll_btn.disabled = MatchState.reroll_used or MatchState.selected_rune_index < 0
-		_reroll_btn.text = "Перековано" if MatchState.reroll_used else "Перековать"
+		if MatchState.reroll_used:
+			_reroll_btn.text = "Перековано"
+		else:
+			_reroll_btn.text = "Перековать"
+		_reroll_btn.tooltip_text = "Клеймо кузнеца: выбрать один из двух типов" if _forge_mark else "Заменить выбранную руну"
 
 	hand_status.text = "Башня: %s\nНа поле: %d/%d\nСтены: %d/%d" % [
 		"1/1" if MatchState.tower_placed else "0/1",
