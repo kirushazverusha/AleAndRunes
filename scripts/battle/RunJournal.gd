@@ -40,6 +40,13 @@ func _fail() -> void:
 	enabled = false
 	push_warning("Не удалось записать журнал забега в " + directory)
 
+func event(name: String, data: Dictionary = {}) -> void:
+	if not enabled:
+		return
+	var row := {"event": name}
+	row.merge(data)
+	_append(row)
+
 func start(stats: Dictionary, queue: Array[String], interval: float, hp_factor: float, model: RefCounted, custom: bool) -> void:
 	if not enabled:
 		return
@@ -54,6 +61,8 @@ func start(stats: Dictionary, queue: Array[String], interval: float, hp_factor: 
 		"cards": MatchState.card_bonuses, "hp": MatchState.tavern_hp, "max_hp": MatchState.max_tavern_hp,
 		"hp_factor": hp_factor, "interval_seconds": interval, "game_speed": MatchState.game_speed,
 		"tempo_percent": (1.0 / stats.interval_factor - 1.0) * 100.0, "adaptive": stats.base_budget > 0}
+	if stats.has("bet_offered"):
+		row.merge({"bet_offered": stats.bet_offered, "bet_extra_count": stats.get("bet_extra_count", 0), "bet_accepted": stats.get("bet_accepted", false)})
 	if stats.base_budget > 0:
 		var raw := roundi(stats.predicted_budget * model.feedback_factor * model.rhythm_factor(_wave))
 		row.merge({"modifiers": stats.modifiers, "budget_clipped": maxi(0, raw - stats.target_budget),
@@ -79,6 +88,8 @@ func finish(stats: Dictionary, outcome: String, model: RefCounted) -> void:
 		"duration_seconds": stats.duration_seconds, "max_depth": stats.max_depth, "p90_depth": stats.p90_depth,
 		"bosses": stats.bosses, "elite_count": stats.elite_count, "spawn_hp": stats.spawn_hp,
 		"peak_alive": stats.peak_alive}
+	if stats.has("bet_offered"):
+		row.merge({"bet_accepted": stats.get("bet_accepted", false), "bet_won": stats.get("bet_won", false), "bet_reward": stats.get("bet_reward", "")})
 	if outcome in ["cleared", "victory"]:
 		row.merge({"mean_depth": stats.mean_depth, "clear_seconds": stats.clear_time})
 		if stats.base_budget > 0:

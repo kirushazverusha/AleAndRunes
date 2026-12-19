@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://di5fjcw52tupu"
+
+[deps]
+
+files=["res://artifacts/mass_simulation_survivor/waves.route.translation", "res://artifacts/mass_simulation_survivor/waves.run.translation", "res://artifacts/mass_simulation_survivor/waves.wave.translation", "res://artifacts/mass_simulation_survivor/waves.tavern.translation", "res://artifacts/mass_simulation_survivor/waves.leaks.translation", "res://artifacts/mass_simulation_survivor/waves.bosses.translation", "res://artifacts/mass_simulation_survivor/waves.spawned.translation", "res://artifacts/mass_simulation_survivor/waves.towers.translation", "res://artifacts/mass_simulation_survivor/waves.weather.translation", "res://artifacts/mass_simulation_survivor/waves.budget.translation"]
+
+source_file="res://artifacts/mass_simulation_survivor/waves.csv"
+dest_files=["res://artifacts/mass_simulation_survivor/waves.route.translation", "res://artifacts/mass_simulation_survivor/waves.run.translation", "res://artifacts/mass_simulation_survivor/waves.wave.translation", "res://artifacts/mass_simulation_survivor/waves.tavern.translation", "res://artifacts/mass_simulation_survivor/waves.leaks.translation", "res://artifacts/mass_simulation_survivor/waves.bosses.translation", "res://artifacts/mass_simulation_survivor/waves.spawned.translation", "res://artifacts/mass_simulation_survivor/waves.towers.translation", "res://artifacts/mass_simulation_survivor/waves.weather.translation", "res://artifacts/mass_simulation_survivor/waves.budget.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

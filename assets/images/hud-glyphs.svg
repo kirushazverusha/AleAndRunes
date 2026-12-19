@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="20" viewBox="0 0 240 24" fill="#ffffff">
+  <!-- Rune book -->
+  <g fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round">
+    <path d="M12 6Q7 3 2 4V18Q7 17 12 20Q17 17 22 18V4Q17 3 12 6V20"/>
+    <path d="M7 15V7L10 10L7 12M15 9L19 8M15 13L19 12"/>
+  </g>
+  <!-- Scout banner -->
+  <g transform="translate(24)">
+    <path d="M3 5L5 1L7 5L6 7V22H4V7Z"/>
+    <path fill-rule="evenodd" d="M8 5C13 2 17 8 22 4L20 10L22 15C17 19 13 13 8 16ZM11 10L14 14L17 10L14 6Z"/>
+  </g>
+  <!-- War horn -->
+  <g transform="translate(48)">
+    <path d="M2 5L4 4Q8 15 16 7L20 16Q6 23 2 5Z"/>
+    <path d="M15 4L18 2L23 16L21 17Z"/>
+    <path fill="none" stroke="#fff" stroke-width="1.7" d="M5 10Q7 27 18 16"/>
+  </g>
+  <!-- Fast forward -->
+  <path transform="translate(72)" d="M2 4L12 12L2 20L5 12ZM12 4L22 12L12 20L15 12Z"/>
+  <!-- Smith's hammer -->
+  <g transform="translate(96) rotate(40 12 12)">
+    <path d="M10 10H14L13.5 22H10.5ZM3 3H21L22 9H2Z"/>
+    <path fill="none" stroke="#fff" stroke-width="1.5" d="M1 2V10M23 2V10"/>
+  </g>
+  <!-- Sight -->
+  <g transform="translate(120)">
+    <path fill="none" stroke="#fff" stroke-width="2" d="M1 12Q12 -1 23 12Q12 25 1 12Z"/>
+    <path d="M12 7L16 12L12 17L8 12ZM10 2H14L12 5ZM10 22H14L12 19Z"/>
+  </g>
+  <!-- Bearded axe -->
+  <g transform="translate(144)">
+    <path d="M3 20L16 3L19 5L6 22ZM6 3Q10 6 14 4L10 9L5 7ZM17 9L21 5Q24 13 17 19L16 14L12 13Z"/>
+  </g>
+  <!-- Lightning -->
+  <path transform="translate(168)" d="M12 1H20L13 10H20L5 23L10 14H4Z"/>
+  <!-- Cask -->
+  <g transform="translate(192)">
+    <path d="M6 3Q12 1 18 3L19 6H5ZM5 8H19Q21 12 19 16H5Q3 12 5 8ZM5 18H19L18 21Q12 23 6 21Z" fill-rule="evenodd"/>
+    <path stroke="#243441" stroke-width="1.5" fill="none" d="M10 3Q8 12 10 21M14 3Q16 12 14 21"/>
+  </g>
+  <!-- Storm flask -->
+  <g transform="translate(216)">
+    <path d="M8 2H16V5H8Z"/>
+    <path fill-rule="evenodd" d="M9 6H15V9C24 14 20 22 12 22S0 14 9 9ZM13 9L7 16H11L10 20L17 13H13Z"/>
+  </g>
+</svg>

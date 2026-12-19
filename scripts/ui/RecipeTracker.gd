@@ -1,5 +1,7 @@
 extends Button
 
+const Type := preload("res://scripts/ui/BattleType.gd")
+
 var artwork := TextureRect.new()
 var title := Label.new()
 var count := Label.new()
@@ -10,9 +12,9 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = "Открыть книгу рецептов [R]"
-	var frame := UiTheme.carved_box()
-	var hover := UiTheme.carved_box()
-	hover.modulate_color = Color.WHITE
+	var frame := preload("res://scripts/ui/BattleSidebar.gd").frame()
+	var hover := preload("res://scripts/ui/BattleSidebar.gd").frame()
+	hover.modulate_color = Color(0.72, 1.32, 1.62)
 	add_theme_stylebox_override("normal", frame)
 	add_theme_stylebox_override("pressed", frame)
 	add_theme_stylebox_override("hover", hover)
@@ -24,11 +26,13 @@ func _ready() -> void:
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(artwork)
 	var caption := Label.new()
+	Type.title(caption, 14)
 	caption.text = "РЕЦЕПТ  [R]"
-	_place_label(caption, Rect2(80, 14, 132, 22), 13, UiTheme.COL_GOLD)
+	_place_label(caption, Rect2(80, 14, 132, 22), 13, Color("#a0eae8"))
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place_label(count, Rect2(216, 14, 54, 22), 16, UiTheme.COL_GOLD)
-	_place_label(title, Rect2(80, 35, 194, 44), 17, Color("#fff1c8"))
+	_place_label(count, Rect2(216, 14, 54, 22), 16, Color("#a0eae8"))
+	title.add_theme_font_override("font", Type.serif())
+	_place_label(title, Rect2(80, 35, 194, 44), 17, Color("#e6f4f7"))
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place_label(hint, Rect2(21, 94, 250, 72), 16, UiTheme.COL_TEXT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -59,4 +63,4 @@ func _draw() -> void:
 	for i in range(progress.y):
 		var bar := Rect2(21 + i * (width + gap), 84, width, 6)
 		draw_rect(bar, Color("#101923"))
-		draw_rect(bar.grow(-1), UiTheme.COL_GOLD if i < progress.x else Color("#495461"))
+		draw_rect(bar.grow(-1), Color("#a0eae8") if i < progress.x else Color("#495461"))

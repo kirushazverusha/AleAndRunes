@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://yj7760op0bc2"
+
+[deps]
+
+files=["res://artifacts/mass_simulation_light_checkpoint_35/waves.route.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.run.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.wave.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.tavern.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.leaks.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.bosses.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.spawned.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.towers.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.weather.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.budget.translation"]
+
+source_file="res://artifacts/mass_simulation_light_checkpoint_35/waves.csv"
+dest_files=["res://artifacts/mass_simulation_light_checkpoint_35/waves.route.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.run.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.wave.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.tavern.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.leaks.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.bosses.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.spawned.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.towers.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.weather.translation", "res://artifacts/mass_simulation_light_checkpoint_35/waves.budget.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

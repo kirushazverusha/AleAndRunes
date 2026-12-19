@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="34" viewBox="0 0 96 34">
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ecfaff"/>
+      <stop offset=".18" stop-color="#a5c1d0"/>
+      <stop offset=".6" stop-color="#708c9f"/>
+      <stop offset=".91" stop-color="#465e72"/>
+      <stop offset="1" stop-color="#92b6c8"/>
+    </linearGradient>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#698398"/>
+      <stop offset=".23" stop-color="#415b70"/>
+      <stop offset=".82" stop-color="#213443"/>
+      <stop offset="1" stop-color="#354e60"/>
+    </linearGradient>
+    <linearGradient id="inlay">
+      <stop stop-color="#b7cbd4"/>
+      <stop offset=".4" stop-color="#5a7280" stop-opacity=".2"/>
+      <stop offset=".6" stop-color="#5a7280" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#b7cbd4"/>
+    </linearGradient>
+  </defs>
+  <path fill="#05090e" d="M7 0H89L96 7V27L89 34H7L0 27V7Z"/>
+  <path fill="url(#rim)" d="M7 1H89L95 7V26L89 32H7L1 26V7Z"/>
+  <path fill="#080f17" d="M8 2H88L94 8V25L88 31H8L2 25V8Z"/>
+  <path fill="url(#face)" d="M8 3H88L93 8V25L88 30H8L3 25V8Z"/>
+  <!-- Worn grain and shallow cuts along the forged edges. -->
+  <path fill="#07101b" opacity=".34" d="M6 10L31 7L10 11ZM5 22L24 20L14 22ZM32 26L84 23L61 26ZM67 9L89 6L91 9ZM8 27L14 25L35 26Z"/>
+  <path fill="#c2dae3" opacity=".16" d="M5 9L12 5L29 6ZM9 29L18 26L13 29ZM35 8L74 5L58 8ZM64 28L91 23L87 26ZM81 11L92 9L91 11ZM8 25L33 23L15 25Z"/>
+  <path fill="none" stroke="#b3c9d2" stroke-width=".7" opacity=".37" d="M6 11L12 5M8 11L11 8M20 5L17 9M78 28L82 24M85 25L92 18M89 25L91 23M57 5L62 4"/>
+  <path fill="#08101a" opacity=".75" d="M13 1H19L16 2L13 4ZM75 1L78 3L81 1ZM3 24L1 22V20ZM94 11L95 7V12ZM32 32L35 30L39 32ZM85 32L87 29V32Z"/>
+  <path fill="none" stroke="url(#inlay)" stroke-opacity=".72" d="M4.5 11V8.5L9 4.5H87L91.5 8.5V11M4.5 22V24.5L9 28.5H87L91.5 24.5V22"/>
+  <path fill="#c4d6db" d="M1 7L7 1H14L8 2L2 8V13ZM95 7L89 1H82L88 2L94 8V13Z"/>
+  <path fill="#718998" d="M1 26L7 32H13L8 31L2 25V21ZM95 26L89 32H83L88 31L94 25V21Z"/>
+  <!-- Light catches the raised shoulders and the recessed lower bevel. -->
+  <path fill="#d5faff" d="M7 1H89L88 2H8Z" opacity=".8"/>
+  <path fill="#91bfcf" d="M3 9L9 3H13L8 5L3 13ZM93 9L87 3H83L88 5L93 13Z"/>
+  <path fill="#101c29" d="M3 21L9 28H87L93 21V25L88 30H8L3 25Z" opacity=".6"/>
+  <path fill="#b9e8ef" d="M4 23L9 28H18L9 29ZM92 23L87 28H78L87 29Z"/>
+</svg>

@@ -101,6 +101,12 @@ func _handle_hotkey(key: int) -> void:
 			battle._on_start_wave_pressed()
 		KEY_F:
 			battle._on_speed_pressed()
+		KEY_Q:
+			battle._on_spell_pressed()
+		KEY_W:
+			battle._on_bet_pressed()
+		KEY_E:
+			battle._on_bottle_pressed()
 		_:
 			if key >= KEY_1 and key <= KEY_9:
 				var idx: int = key - KEY_1
@@ -146,12 +152,16 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 		return
 	if mb.pressed and inside_field:
 		var field_pos: Vector2 = world_node.to_local(mb.position)
+		var cell: Vector2i = battle._world_to_cell(field_pos)
 		if mb.button_index == MOUSE_BUTTON_LEFT:
+			# Радиус выбора крупного врага может перекрывать соседнюю стену.
+			if (MatchState.selected_rune_index >= 0 or not battle._debug_picked_tower.is_empty()) and battle._wall_nodes.has(cell):
+				battle._on_field_left_click(cell)
+				return
 			var clicked_enemy: Enemy = _pick_enemy_at(field_pos)
 			if clicked_enemy != null:
 				battle._select_enemy(clicked_enemy)
 				return
-		var cell: Vector2i = battle._world_to_cell(field_pos)
 		var min_c: Vector2i = GameData.GRID_ORIGIN
 		var max_c: Vector2i = GameData.GRID_ORIGIN + Vector2i(GameData.GRID_COLS, GameData.GRID_ROWS)
 		if cell.x < min_c.x or cell.x >= max_c.x or cell.y < min_c.y or cell.y >= max_c.y:

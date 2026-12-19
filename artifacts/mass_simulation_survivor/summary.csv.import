@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bq6eqs1r0h70m"
+
+[deps]
+
+files=["res://artifacts/mass_simulation_survivor/summary.route.translation", "res://artifacts/mass_simulation_survivor/summary.runs.translation", "res://artifacts/mass_simulation_survivor/summary.reached.translation", "res://artifacts/mass_simulation_survivor/summary.reached.translation", "res://artifacts/mass_simulation_survivor/summary.reached.translation", "res://artifacts/mass_simulation_survivor/summary.reached.translation", "res://artifacts/mass_simulation_survivor/summary.mean.translation", "res://artifacts/mass_simulation_survivor/summary.mean.translation"]
+
+source_file="res://artifacts/mass_simulation_survivor/summary.csv"
+dest_files=["res://artifacts/mass_simulation_survivor/summary.route.translation", "res://artifacts/mass_simulation_survivor/summary.runs.translation", "res://artifacts/mass_simulation_survivor/summary.reached.translation", "res://artifacts/mass_simulation_survivor/summary.reached.translation", "res://artifacts/mass_simulation_survivor/summary.reached.translation", "res://artifacts/mass_simulation_survivor/summary.reached.translation", "res://artifacts/mass_simulation_survivor/summary.mean.translation", "res://artifacts/mass_simulation_survivor/summary.mean.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

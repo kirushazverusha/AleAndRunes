@@ -1,0 +1,399 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ERROR: Failed to read the root certificate store.
+   at: get_system_ca_certificates (platform/windows/os_windows.cpp:2647)
+SCRIPT ERROR: Parse Error: Cannot get index "gridrvel" from "{ "mjoelnir": { "name": "Мьёльнир", "tier": 2, "rune_types": ["Совело", "Совело", "Совело"], "rune_level": 1, "damage": 22, "range": 2.1, "attack_speed": 1.3, "projectile_count": 2, "color": (1.0, 0.8627, 0.3137, 1.0), "attack_mode": "projectile", "damage_school": "magic", "effect": ["multishot", "chain_lightning"], "chain_count": 2, "chain_range": 1.6, "chain_decay": 0.65 }, "thor_chariot": { "name": "Колесница Тора", "tier": 3, "ingredients": [["recipe", "mjoelnir"], ["rune", "Совело", 3], ["rune", "Альгиз", 3]], "damage": 58, "range": 2.6, "attack_speed": 1.45, "projectile_count": 3, "color": (1.0, 0.9098, 0.4706, 1.0), "attack_mode": "projectile", "damage_school": "magic", "effect": ["multishot", "chain_lightning", "chain_stun"], "chain_count": 3, "chain_range": 2.0, "chain_decay": 0.75, "stun_chance": 0.25, "stun_duration": 36 }, "stonebreaker": { "name": "Камнелом", "tier": 2, "rune_types": ["Хагалаз", "Хагалаз", "Хагалаз"], "rune_level": 1, "damage": 42, "range": 2.4, "attack_speed": 0.95, "color": (0.8627, 0.5882, 0.3529, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["splash", "armor_pierce", "fracture"], "splash_radius": 1.6, "splash_factor": 0.75, "armor_pierce": 0.5, "fracture_bonus": 0.08, "fracture_limit": 3, "fracture_duration": 240 }, "muspelheim_hammer": { "name": "Молот Муспельхейма", "tier": 3, "ingredients": [["recipe", "stonebreaker"], ["rune", "Хагалаз", 3], ["rune", "Эйваз", 3]], "damage": 120, "range": 2.9, "attack_speed": 1.0, "color": (1.0, 0.4314, 0.1961, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["splash", "armor_pierce", "fire_zone"], "splash_radius": 2.2, "splash_factor": 0.85, "armor_pierce": 0.5, "fire_zone_dps": 38, "fire_zone_duration": 180 }, "gungnir": { "name": "Гунгнир", "tier": 2, "rune_types": ["Уруз", "Уруз", "Уруз"], "rune_level": 2, "damage": 82, "range": 3.0, "attack_speed": 1.05, "color": (1.0, 0.8235, 0.4314, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["crit", "armor_pierce"], "crit_chance": 0.25, "crit_mult": 2.5, "armor_pierce": 0.6 }, "odin_spear": { "name": "Копьё Одина", "tier": 3, "ingredients": [["recipe", "gungnir"], ["rune", "Уруз", 4], ["rune", "Турисаз", 3]], "damage": 195, "range": 3.8, "attack_speed": 1.1, "color": (1.0, 0.6196, 0.2667, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["crit", "high_hp_crit", "armor_pierce", "overkill_pierce"], "crit_chance": 0.25, "crit_mult": 2.5, "high_hp_threshold": 0.7, "armor_pierce": 0.65 }, "fenrir_hunt": { "name": "Охота Фенрира", "tier": 2, "ingredients": [["rune", "Турисаз", 1], ["rune", "Турисаз", 1], ["rune", "Хагалаз", 1]], "damage": 40, "range": 2.2, "attack_speed": 1.25, "color": (0.8627, 0.4706, 0.4706, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["execute", "burn"], "execute_threshold": 0.4, "execute_multiplier": 2.5, "burn_dps": 14, "burn_duration": 180 }, "wild_hunt": { "name": "Дикая Охота", "tier": 3, "ingredients": [["recipe", "fenrir_hunt"], ["rune", "Турисаз", 3], ["rune", "Совело", 3]], "damage": 95, "range": 2.6, "attack_speed": 1.35, "color": (1.0, 0.3137, 0.3137, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["execute", "reset_cd_on_kill", "burn"], "execute_threshold": 0.45, "execute_multiplier": 3.0, "burn_dps": 28, "burn_duration": 210 }, "fimbulwinter": { "name": "Фимбулвинтер", "tier": 2, "rune_types": ["Иса", "Иса", "Иса"], "rune_level": 1, "damage": 24.0, "range": 2.4, "attack_speed": 0, "color": (0.4706, 0.7843, 1.0, 1.0), "attack_mode": "aura", "damage_school": "magic", "effect": ["aura_slow", "mark"], "aura_slow_factor": 0.5, "mark_duration": 60, "mark_damage_factor": 1.15 }, "niflheim_heart": { "name": "Сердце Нифльхейма", "tier": 3, "ingredients": [["recipe", "fimbulwinter"], ["rune", "Иса", 3], ["rune", "Ансуз", 3]], "damage": 55.0, "range": 2.8, "attack_speed": 0, "color": (0.3529, 0.902, 1.0, 1.0), "attack_mode": "aura", "damage_school": "magic", "effect": ["aura_slow", "aura_pulse_freeze"], "aura_slow_factor": 0.4, "freeze_interval": 4.0, "freeze_duration": 1.0, "freeze_grace": 2.0 }, "jormungandr": { "name": "Яд Ёрмунганда", "tier": 2, "rune_types": ["Эйваз", "Эйваз", "Эйваз"], "rune_level": 1, "damage": 18, "range": 2.2, "attack_speed": 1.3, "color": (0.4706, 0.8627, 0.4706, 1.0), "attack_mode": "projectile", "damage_school": "hybrid", "effect": "poison", "poison_dps": 16, "poison_duration": 480, "poison_spread_range": 1.6 }, "nidhogg_breath": { "name": "Дыхание Нидхёгга", "tier": 3, "ingredients": [["recipe", "jormungandr"], ["rune", "Эйваз", 3], ["rune", "Иса", 3]], "damage": 42, "range": 2.6, "attack_speed": 1.4, "color": (0.2353, 0.902, 0.549, 1.0), "attack_mode": "projectile", "damage_school": "hybrid", "effect": ["poison", "antiheal"], "poison_dps": 28, "poison_duration": 480, "poison_max_stacks": 3, "antiheal_mult": 0.0 }, "rune_mark": { "name": "Метка Норн", "tier": 2, "rune_types": ["Ансуз", "Ансуз", "Ансуз"], "rune_level": 1, "damage": 16, "range": 2.4, "attack_speed": 1.35, "color": (0.4902, 0.549, 1.0, 1.0), "attack_mode": "projectile", "damage_school": "magic", "effect": ["chain_lightning", "mark"], "chain_count": 2, "chain_range": 1.8, "chain_decay": 0.8, "mark_duration": 240, "mark_damage_factor": 1.2, "mark_resist_shred": 0.15 }, "odin_eye_tower": { "name": "Око Одина", "tier": 3, "ingredients": [["recipe", "rune_mark"], ["rune", "Ансуз", 4], ["rune", "Альгиз", 3]], "damage": 48, "range": 3.0, "attack_speed": 1.4, "color": (0.3333, 0.3922, 1.0, 1.0), "attack_mode": "projectile", "damage_school": "magic", "effect": "mark", "mark_duration": 300, "mark_damage_factor": 1.35, "mark_resist_shred": 0.2, "mark_no_dodge": true, "mark_death_explosion_pct": 0.15 }, "yggdrasil": { "name": "Древо Иггдрасиль", "tier": 2, "rune_types": ["Альгиз", "Альгиз", "Альгиз"], "rune_level": 2, "range": 2.4, "color": (0.7451, 0.4314, 0.902, 1.0), "attack_mode": "aura", "damage_school": "magic", "effect": "aura_speed", "aura_attack_speed": 0.25, "aura_range_bonus": 0.15 }, "valhalla_hall": { "name": "Чертог Вальгаллы", "tier": 3, "ingredients": [["recipe", "yggdrasil"], ["rune", "Альгиз", 4], ["rune", "Уруз", 3]], "range": 2.8, "color": (0.8784, 0.5882, 1.0, 1.0), "attack_mode": "aura", "damage_school": "magic", "effect": "aura_speed", "aura_attack_speed": 0.35, "aura_range_bonus": 0.2, "aura_damage_bonus": 0.25 }, "hel_swamp": { "name": "Болото Хель", "tier": 2, "ingredients": [["rune", "Эйваз", 1], ["rune", "Иса", 1], ["rune", "Ансуз", 1]], "damage": 14, "range": 2.4, "attack_speed": 0, "color": (0.2745, 0.7059, 0.5098, 1.0), "attack_mode": "aura", "damage_school": "magic", "effect": ["poison", "antiheal"], "poison_dps": 14, "poison_duration": 180, "antiheal_mult": 0.75 }, "valkyrie_net": { "name": "Сеть Валькирий", "tier": 2, "ingredients": [["rune", "Иса", 1], ["rune", "Турисаз", 1], ["rune", "Альгиз", 1]], "damage": 32, "range": 3.0, "attack_speed": 1.3, "color": (0.4706, 0.8235, 0.9412, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["anti_air", "slow"], "anti_air_mult": 2.0, "air_only_slow": true, "slow_factor": 0.45, "slow_duration": 150 }, "valkyrie_spear": { "name": "Копьё Валькирии", "tier": 3, "ingredients": [["recipe", "valkyrie_net"], ["rune", "Совело", 3], ["rune", "Турисаз", 3]], "damage": 75, "range": 3.4, "attack_speed": 1.45, "color": (0.5882, 0.9412, 1.0, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["anti_air", "slow", "chain_lightning"], "anti_air_mult": 2.4, "air_only_slow": true, "slow_factor": 0.4, "slow_duration": 180, "chain_count": 3, "chain_range": 2.0, "chain_decay": 0.75 }, "skadi_bow": { "name": "Лук Скади", "tier": 2, "ingredients": [["rune", "Иса", 2], ["rune", "Уруз", 2], ["rune", "Турисаз", 1]], "damage": 62, "range": 3.5, "attack_speed": 1.15, "color": (0.549, 0.8824, 1.0, 1.0), "attack_mode": "projectile", "damage_school": "physical", "effect": ["slow", "armor_pierce"], "slow_factor": 0.65, "slow_duration": 120, "armor_pierce": 0.4 }, "fire_shield": { "name": "Огненный щит", "tier": 2, "ingredients": [["rune", "Хагалаз", 2], ["rune", "Эйваз", 2], ["rune", "Альгиз", 1]], "damage": 32, "range": 2.3, "attack_speed": 0, "color": (1.0, 0.549, 0.2353, 1.0), "attack_mode": "aura", "damage_school": "magic", "effect": ["aura_damage", "burn"], "burn_dps": 18, "burn_duration": 150 }, "svartalf_twilight": { "name": "Сумерки Свартальфа", "tier": 2, "ingredients": [["rune", "Эйваз", 2], ["rune", "Ансуз", 2], ["rune", "Уруз", 1]], "damage": 45, "range": 2.4, "attack_speed": 1.3, "color": (0.6471, 0.451, 0.8235, 1.0), "attack_mode": "projectile", "damage_school": "hybrid", "effect": ["poison", "mark"], "poison_dps": 24, "poison_duration": 480, "mark_duration": 240, "mark_damage_factor": 1.25 }, "ice_hammer": { "name": "Ледяной молот", "tier": 2, "ingredients": [["rune", "Хагалаз", 2], ["rune", "Иса", 2], ["rune", "Уруз", 1]], "damage": 96, "range": 2.7, "attack_speed": 0.6, "color": (0.5882, 0.7843, 1.0, 1.0), "attack_mode": "projectile", "damage_school": "magic", "effect": ["slow", "splash"], "slow_factor": 0.5, "slow_duration": 120, "splash_radius": 1.5 }, "squall": { "name": "Шквал", "tier": 3, "ingredients": [["rune", "Совело", 3], ["rune", "Альгиз", 3], ["rune", "Ансуз", 2]], "damage": 38, "range": 2.9, "attack_speed": 2.6, "color": (0.9412, 0.9412, 0.549, 1.0), "attack_mode": "projectile", "damage_school": "magic", "effect": "stun", "stun_chance": 0.22, "stun_duration": 24 }, "ragnarok": { "name": "Рагнарёк", "tier": 4, "secret": true, "ingredients": [["recipe", "odin_spear"], ["recipe", "fire_shield"], ["recipe", "stonebreaker"]], "damage": 460, "range": 3.7, "attack_speed": 1.35, "color": (1.0, 0.3725, 0.4706, 1.0), "attack_mode": "projectile", "damage_school": "magic", "effect": ["splash", "burn", "crit"], "splash_radius": 2.2, "splash_factor": 0.9, "burn_dps": 55, "burn_duration": 240, "crit_chance": 0.2, "crit_mult": 2.5 } }".
+   at: GDScript::reload (res://tests/godot/OpeningBalanceTests.gd:20)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://tests/godot/TestRunner.gd:0)
+ERROR: Failed to load script "res://tests/godot/TestRunner.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:50)
+ERROR: Ice hammer splash radius and source damage
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:130)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Gungnir pierces 60 percent of wooden shield reduction without crit
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:132)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Gungnir crit combines with piercing
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:137)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Svartalf applies poison
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:139)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+SCRIPT ERROR: Invalid access to property or key 'nidhogg_eye' on a base object of type 'Dictionary'.
+   at: Tower.get_stats (res://scripts/combat/Tower.gd:136)
+   GDScript backtrace (most recent call first):
+       [0] get_stats (res://scripts/combat/Tower.gd:136)
+       [1] _process (res://scripts/combat/Tower.gd:222)
+       [2] _test_recipe (res://tests/godot/EffectTests.gd:122)
+       [3] run (res://tests/godot/EffectTests.gd:17)
+       [4] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Nidhogg aura slows
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:144)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Nidhogg aura poisons
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:145)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Nidhogg retains direct aura damage
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:146)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Nidhogg poison persists outside aura
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:150)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Skadi pierces 40 percent of armor reduction
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:153)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Ragnarok stuns when chance succeeds
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:155)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Ragnarok splash radius
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:158)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Ragnarok first chain jump deals 85 percent
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:159)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Ragnarok second chain jump decays again
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe (res://tests/godot/EffectTests.gd:160)
+       [2] run (res://tests/godot/EffectTests.gd:17)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Single-string execute remains active
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_single_effects (res://tests/godot/EffectTests.gd:182)
+       [2] run (res://tests/godot/EffectTests.gd:19)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+SCRIPT ERROR: Invalid access to property or key 'plasma' on a base object of type 'Dictionary'.
+   at: _test_single_effects (res://tests/godot/EffectTests.gd:185)
+   GDScript backtrace (most recent call first):
+       [0] _test_single_effects (res://tests/godot/EffectTests.gd:185)
+       [1] run (res://tests/godot/EffectTests.gd:19)
+       [2] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_stonebreaker (res://tests/godot/EffectTests.gd:31)
+       [6] run (res://tests/godot/EffectTests.gd:21)
+       [7] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: First hit pierces half armor, no self splash
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_stonebreaker (res://tests/godot/EffectTests.gd:53)
+       [2] run (res://tests/godot/EffectTests.gd:21)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Splash pierces armor before fracture
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_stonebreaker (res://tests/godot/EffectTests.gd:54)
+       [2] run (res://tests/godot/EffectTests.gd:21)
+       [3] _ready (res://tests/godot/TestRunner.gd:27)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_recipe_book_unlock_display (res://tests/godot/TestRunner.gd:382)
+       [6] _ready (res://tests/godot/TestRunner.gd:33)
+ERROR: Recipe book shows unlocked Skadi
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_recipe_book_unlock_display (res://tests/godot/TestRunner.gd:398)
+       [2] _ready (res://tests/godot/TestRunner.gd:33)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_dominance (res://tests/godot/TestRunner.gd:493)
+       [6] _test_feedback (res://tests/godot/TestRunner.gd:535)
+       [7] _test_waves (res://tests/godot/TestRunner.gd:671)
+       [8] _ready (res://tests/godot/TestRunner.gd:36)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_dominance (res://tests/godot/TestRunner.gd:493)
+       [6] _test_feedback (res://tests/godot/TestRunner.gd:535)
+       [7] _test_waves (res://tests/godot/TestRunner.gd:671)
+       [8] _ready (res://tests/godot/TestRunner.gd:36)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_feedback (res://tests/godot/TestRunner.gd:599)
+       [6] _test_waves (res://tests/godot/TestRunner.gd:671)
+       [7] _ready (res://tests/godot/TestRunner.gd:36)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _on_wave_finished (res://scripts/battle/Battle.gd:1362)
+       [5] _test_feedback (res://tests/godot/TestRunner.gd:618)
+       [6] _test_waves (res://tests/godot/TestRunner.gd:671)
+       [7] _ready (res://tests/godot/TestRunner.gd:36)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _on_wave_finished (res://scripts/battle/Battle.gd:1362)
+       [5] _test_feedback (res://tests/godot/TestRunner.gd:628)
+       [6] _test_waves (res://tests/godot/TestRunner.gd:671)
+       [7] _ready (res://tests/godot/TestRunner.gd:36)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _on_wave_finished (res://scripts/battle/Battle.gd:1362)
+       [5] _test_feedback (res://tests/godot/TestRunner.gd:628)
+       [6] _test_waves (res://tests/godot/TestRunner.gd:671)
+       [7] _ready (res://tests/godot/TestRunner.gd:36)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _on_wave_finished (res://scripts/battle/Battle.gd:1362)
+       [5] _test_feedback (res://tests/godot/TestRunner.gd:665)
+       [6] _test_waves (res://tests/godot/TestRunner.gd:671)
+       [7] _ready (res://tests/godot/TestRunner.gd:36)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _on_wave_finished (res://scripts/battle/Battle.gd:1362)
+       [5] _test_feedback (res://tests/godot/TestRunner.gd:665)
+       [6] _test_waves (res://tests/godot/TestRunner.gd:671)
+       [7] _ready (res://tests/godot/TestRunner.gd:36)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_run_journal (res://tests/godot/TestRunner.gd:441)
+       [6] _ready (res://tests/godot/TestRunner.gd:38)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_run_journal (res://tests/godot/TestRunner.gd:441)
+       [6] _ready (res://tests/godot/TestRunner.gd:38)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _on_wave_finished (res://scripts/battle/Battle.gd:1362)
+       [5] _test_run_journal (res://tests/godot/TestRunner.gd:466)
+       [6] _ready (res://tests/godot/TestRunner.gd:38)
+ERROR: One start and outcome per wave, including defeat
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_run_journal (res://tests/godot/TestRunner.gd:475)
+       [2] _ready (res://tests/godot/TestRunner.gd:38)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _on_field_left_click (res://scripts/battle/Battle.gd:774)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:859)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Placement updates power without rerolling weather
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/godot/TestRunner.gd:12)
+       [1] _test_wave_preview (res://tests/godot/TestRunner.gd:861)
+       [2] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-hagalaz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+ERROR: Failed loading resource: res://assets/images/tower-ansuz.png.
+   at: _load (core/io/resource_loader.cpp:317)
+   GDScript backtrace (most recent call first):
+       [0] icon_for_rune (res://scripts/combat/TowerVisual.gd:76)
+       [1] create_rune_button (res://scripts/combat/TowerVisual.gd:84)
+       [2] _refresh_hand (res://scripts/battle/Battle.gd:1846)
+       [3] _refresh_ui (res://scripts/battle/Battle.gd:1902)
+       [4] _ready (res://scripts/battle/Battle.gd:278)
+       [5] _test_wave_preview (res://tests/godot/TestRunner.gd:845)
+       [6] _ready (res://tests/godot/TestRunner.gd:43)
+SCRIPT ERROR: Invalid call. Nonexistent function 'run' in base 'GDScript'.
+   at: _ready (res://tests/godot/TestRunner.gd:45)
+   GDScript backtrace (most recent call first):
+       [0] _ready (res://tests/godot/TestRunner.gd:45)

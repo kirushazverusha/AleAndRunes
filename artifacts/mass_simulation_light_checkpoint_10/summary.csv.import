@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://b560vkuvquldr"
+
+[deps]
+
+files=["res://artifacts/mass_simulation_light_checkpoint_10/summary.route.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.runs.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.reached.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.reached.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.reached.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.reached.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.mean.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.mean.translation"]
+
+source_file="res://artifacts/mass_simulation_light_checkpoint_10/summary.csv"
+dest_files=["res://artifacts/mass_simulation_light_checkpoint_10/summary.route.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.runs.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.reached.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.reached.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.reached.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.reached.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.mean.translation", "res://artifacts/mass_simulation_light_checkpoint_10/summary.mean.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

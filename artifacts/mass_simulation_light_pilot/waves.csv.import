@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://pue68h6s8ood"
+
+[deps]
+
+files=["res://artifacts/mass_simulation_light_pilot/waves.route.translation", "res://artifacts/mass_simulation_light_pilot/waves.run.translation", "res://artifacts/mass_simulation_light_pilot/waves.wave.translation", "res://artifacts/mass_simulation_light_pilot/waves.tavern.translation", "res://artifacts/mass_simulation_light_pilot/waves.leaks.translation", "res://artifacts/mass_simulation_light_pilot/waves.bosses.translation", "res://artifacts/mass_simulation_light_pilot/waves.spawned.translation", "res://artifacts/mass_simulation_light_pilot/waves.towers.translation", "res://artifacts/mass_simulation_light_pilot/waves.weather.translation", "res://artifacts/mass_simulation_light_pilot/waves.budget.translation"]
+
+source_file="res://artifacts/mass_simulation_light_pilot/waves.csv"
+dest_files=["res://artifacts/mass_simulation_light_pilot/waves.route.translation", "res://artifacts/mass_simulation_light_pilot/waves.run.translation", "res://artifacts/mass_simulation_light_pilot/waves.wave.translation", "res://artifacts/mass_simulation_light_pilot/waves.tavern.translation", "res://artifacts/mass_simulation_light_pilot/waves.leaks.translation", "res://artifacts/mass_simulation_light_pilot/waves.bosses.translation", "res://artifacts/mass_simulation_light_pilot/waves.spawned.translation", "res://artifacts/mass_simulation_light_pilot/waves.towers.translation", "res://artifacts/mass_simulation_light_pilot/waves.weather.translation", "res://artifacts/mass_simulation_light_pilot/waves.budget.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

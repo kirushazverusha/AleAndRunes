@@ -41,6 +41,7 @@ func _ready() -> void:
 		{"route": "a", "wave": 10, "lost": false, "hp": 30}])
 	check(results.a.reached == 2 and results.a.cleared == 1 and results.a.mean_hp == 30, "Wave 10 counts only survivors in mean HP")
 	_test_wave_preview()
+	preload("res://tests/godot/ActiveMechanicTests.gd").run(self)
 	preload("res://tests/godot/OpeningBalanceTests.gd").run(self)
 	_test_combat()
 	_test_enemy_poses()
@@ -50,7 +51,61 @@ func _ready() -> void:
 	_test_battle_atmosphere()
 	_test_recipe_steps()
 	await _test_recipe_pin()
+	await _test_sidebar_and_placement()
 	_finish()
+
+func _test_sidebar_and_placement() -> void:
+	MatchState.reset_for_new_run()
+	for key in ["Иса", "Совело", "Уруз"]:
+		MatchState.hand_runes.append({"type": key, "level": 1})
+	var b := preload("res://scenes/battle/Battle.tscn").instantiate()
+	add_child(b)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	b._pin_recipe("mjoelnir")
+	var pinned: Rect2 = b._recipe_tracker.get_global_rect()
+	for child in b.craft_box.get_children():
+		child.free()
+	b.sidebar.show_scouts(b.craft_box, {"queue": GameData.enemy_types.keys(), "wave": 1, "weather": ""})
+	for i in 6:
+		await get_tree().process_frame
+	b.info_panel.scroll_vertical = 5000
+	await get_tree().process_frame
+	check(b.info_panel.scroll_vertical > 0, "Long scouting list scrolls")
+	check(not b.info_panel.get_global_rect().intersects(pinned), "Scouts stay above the recipe")
+	check(b._recipe_tracker.get_global_rect() == pinned, "Scrolling keeps the recipe fixed")
+	var cell := Vector2i(9, 5)
+	var second := Vector2i(10, 5)
+	b._try_place_wall(cell)
+	b._try_place_wall(second)
+	var enemy := preload("res://scenes/entities/Enemy.tscn").instantiate() as Enemy
+	b.enemies_layer.add_child(enemy)
+	enemy.position = b._cell_center(cell) + Vector2.UP * GameData.CELL_SIZE
+	enemy.hit_radius = GameData.CELL_SIZE
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = true
+	mb.position = b._world_root.to_global(b._cell_center(cell))
+	b._input_ctrl.handle_input(mb)
+	check(b._selected_enemy == enemy, "Enemy remains selectable without a rune")
+	MatchState.selected_rune_index = 0
+	b._input_ctrl.zoom_at(1.35, mb.position)
+	mb.position = b._world_root.to_global(b._cell_center(cell))
+	b._input_ctrl.handle_input(mb)
+	check(b._tower_nodes.has(cell) and not b._wall_nodes.has(cell), "Selected rune takes priority on a wall at zoom")
+	check(b._selected_enemy == null, "Building clears the enemy selection")
+	MatchState.selected_rune_index = 0
+	mb.position = b._world_root.to_global(b._cell_center(second))
+	var count := MatchState.hand_runes.size()
+	b._input_ctrl.handle_input(mb)
+	check(b.message_label.visible and b.message_label.text.contains("после волны"), "Show the wave limit")
+	check(b._wall_nodes.has(second) and MatchState.hand_runes.size() == count and MatchState.selected_rune_index == 0, "A refused placement keeps the wall and selected rune")
+	MatchState.tower_placed = false
+	MatchState.wave_number = 1
+	b._input_ctrl.handle_input(mb)
+	check(b._tower_nodes.has(second) and MatchState.hand_runes.size() == count - 1, "Next wave allows placement")
+	b.free()
+	MatchState.reset_for_new_run()
 
 func _test_recipe_steps() -> void:
 	var hand := [{"type": "Уруз", "level": 1}, {"type": "Иса", "level": 1}, {"type": "Совело", "level": 1}]
@@ -252,8 +307,19 @@ func _test_battle_ui_layout() -> void:
 	MatchState.tavern_hp = 73
 	MatchState.max_tavern_hp = 100
 	battle._selected_cell = Vector2i(-1, -1)
-	battle._update_info_panel()
-	check(battle.info_panel.visible and battle.info_label.text.contains("73 / 100"), "Empty selection keeps tavern health panel visible")
+	battle._refresh_ui()
+	check(battle.info_panel.visible and battle.tavern_hp_label.text.contains("73 / 100"), "Sidebar shows tavern health")
+	for action: Button in [battle.start_btn, battle.speed_btn, battle._reroll_btn, battle._spell_btn, battle._bottle_btn, battle._bet_btn]:
+		var glyph := action.icon as AtlasTexture
+		check(glyph != null and glyph.region.end.x <= glyph.atlas.get_width(), "Battle action has a valid glyph")
+	battle._pin_recipe("mjoelnir")
+	battle.sidebar.show_page(1)
+	battle._refresh_ui()
+	check(not battle.info_panel.visible and battle._stats_visual.visible, "Damage tab survives HUD refresh")
+	check(battle._recipe_tracker.visible and battle.tavern_hp_label.visible, "Damage tab keeps recipe and health")
+	battle.sidebar.show_page(0)
+	check(battle.info_panel.visible and not battle._stats_visual.visible and battle._recipe_tracker.visible, "Inspect tab keeps recipe")
+	battle._pin_recipe("")
 	check(battle.get_card_rect(0, 3).position.x < battle.get_card_rect(1, 3).position.x, "Gift cards use a shared centered layout")
 	MatchState.tavern_hp = MatchState.max_tavern_hp
 	check(not battle._gift_is_available("tavern_heal"), "Full tavern excludes a useless healing gift")
@@ -261,8 +327,24 @@ func _test_battle_ui_layout() -> void:
 	MatchState.spawn_mark_duration = 120
 	MatchState.desperation_damage_bonus = 0.4
 	check(not battle._gift_is_available("loki_curse") and not battle._gift_is_available("berserker_rune"), "Active capped gifts are excluded")
-	var hand_btn := battle.hand_box.get_child(0) as Button
-	check(hand_btn != null and hand_btn.icon != null and hand_btn.get_child_count() > 0, "Hand rune button uses TowerVisual icon and level badge")
+	var hand_btn := battle.hand_box.get_child(0) as TowerVisual.RuneCard
+	check(hand_btn != null and hand_btn.has_node("Level"), "Hand uses a rune card with level badge")
+	MatchState.selected_rune_index = 0
+	battle._refresh_ui()
+	var selection := hand_btn._selection_tween
+	battle._refresh_ui()
+	check(battle.hand_box.get_child(0) == hand_btn, "HUD refresh preserves the rune card")
+	check(selection != null and hand_btn._selection_tween == selection, "HUD refresh does not restart the rune pulse")
+	MatchState.selected_rune_index = -1
+	battle._refresh_ui()
+	check(not selection.is_valid(), "Deselecting cancels the previous pulse")
+	var rune_card := TowerVisual.create_rune_button("Иса", 5, true)
+	check(rune_card.icon != null and rune_card.get_node("Level").text == "V", "Rune artwork and Roman level V")
+	check(rune_card._material == TowerVisual.RuneCard.STONE, "High level alone keeps the stone frame")
+	var relic := TowerVisual.RuneCard.new("Иса", 1, rune_card.icon, false, true)
+	check(relic._material == TowerVisual.RuneCard.RELIC, "Special rune uses relic frame")
+	relic.free()
+	rune_card.free()
 	var ft := preload("res://scenes/entities/FloatingText.tscn").instantiate() as FloatingText
 	battle.fx_layer.add_child(ft)
 	ft.setup(Vector2(200, 300), "42")

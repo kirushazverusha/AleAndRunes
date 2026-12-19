@@ -24,6 +24,10 @@ var feedback_report := false
 var legacy := false
 var wave_limit := 30
 var trial_rhythm := 0.0
+var mechanics := "control"
+var difficulty := "normal"
+var checkpoint_wave := 0
+var checkpoint_assist := false
 
 class TrialBalance extends "res://scripts/battle/AdaptiveBalanceController.gd":
 	var boss_rhythm := 1.0
@@ -92,6 +96,10 @@ func _ready() -> void:
 		if arg.begins_with("--start="): start = int(arg.trim_prefix("--start="))
 		if arg.begins_with("--route="): routes = [arg.trim_prefix("--route=")]
 		if arg.begins_with("--speed="): speed = float(arg.trim_prefix("--speed="))
+		if arg.begins_with("--mechanics="): mechanics = arg.trim_prefix("--mechanics=")
+		if arg.begins_with("--difficulty="): difficulty = arg.trim_prefix("--difficulty=")
+		if arg.begins_with("--checkpoint="): checkpoint_wave = int(arg.trim_prefix("--checkpoint="))
+		if arg == "--checkpoint-assist": checkpoint_assist = true
 		if arg.begins_with("--boss-rhythm="): trial_rhythm = float(arg.trim_prefix("--boss-rhythm="))
 		if arg.begins_with("--journal="):
 			var path := arg.trim_prefix("--journal=")
@@ -185,7 +193,7 @@ func _restore(battle: Node, row: Dictionary) -> void:
 func _run(route: String,id: int) -> void:
 	seed(100000 + id)
 	SaveManager.data = SaveManager.make_empty_save()
-	MatchState.difficulty = "normal"
+	MatchState.difficulty = difficulty if difficulty in GameData.DIFFICULTY_MODES else "normal"
 	MatchState.patron_god = "none" if replay.is_empty() else replay[0].patron
 	if not replay.is_empty():
 		MatchState.difficulty = replay[0].difficulty
@@ -203,11 +211,14 @@ func _run(route: String,id: int) -> void:
 		trial.boss_rhythm = trial_rhythm
 		battle._adaptive_balance = trial
 	battle.hand_seed = 400000 + id*100
+	battle.configure_mechanics("control" if checkpoint_wave > 0 else mechanics)
 	battle.hide()
 	add_child(battle)
 	MatchState.game_speed = speed
 	var rows := []
 	for wave in range(1, wave_limit + 1):
+		if checkpoint_wave > 0 and wave == checkpoint_wave + 1:
+			battle.configure_mechanics(mechanics)
 		if replay.is_empty() and not battle._pending_cards.is_empty():
 			var pick: String = battle._pending_cards[0][0]
 			for card in battle._pending_cards:
@@ -265,7 +276,13 @@ func _run(route: String,id: int) -> void:
 			if tail >= 0.0:
 				depth = battle._adaptive_balance.history.back().mean_depth
 			rows.back().append_array([factor, predicted, tail, depth, battle._adaptive_balance.streak, battle._spawn_interval])
-		if MatchState.tavern_hp <= 0: break
+		if MatchState.tavern_hp <= 0:
+			if checkpoint_assist and checkpoint_wave > 0 and wave <= checkpoint_wave:
+				MatchState.tavern_hp = MatchState.max_tavern_hp
+				MatchState.total_damage = 0.0
+				battle._is_game_over = false
+			else:
+				break
 	print("CAMPAIGN ",JSON.stringify([route,id,rows]))
 	battle.free()
 	await get_tree().process_frame

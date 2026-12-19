@@ -1,0 +1,9 @@
+ERROR: Failed to open 'user://logs/godot2026-12-19T13.50.25.log'.
+   at: copy (core/io/dir_access.cpp:426)
+ERROR: Failed to open log file for writing: user://logs/godot.log
+   at: rotate_file (core/io/logger.cpp:164)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+ERROR: Failed to read the root certificate store.
+   at: get_system_ca_certificates (platform/windows/os_windows.cpp:2647)
+CAMPAIGN ["recipes",0,[[1,70,3,0,4,1,"<null>",204],[2,40,3,0,7,2,"<null>",252],[3,40,0,0,12,1,"<null>",606],[4,30,1,0,10,2,"<null>",1237],[5,0,3,0,12,3,"<null>",1719]]]

@@ -11,6 +11,8 @@ const TowerFxLayer := preload("res://scripts/ui/TowerFx.gd")
 const PatronFxLayer := preload("res://scripts/ui/PatronFx.gd")
 const BossFxLayer := preload("res://scripts/ui/BossFx.gd")
 const WavePowerModelAPI := preload("res://scripts/battle/WavePowerModel.gd")
+const ActiveSpell := preload("res://scripts/battle/ActiveSpellController.gd")
+const TavernBet := preload("res://scripts/battle/TavernBetController.gd")
 
 
 var _map_template: MapTemplate
@@ -20,7 +22,8 @@ var FIELD_POS := Vector2(148.0, 58.0)
 var CELL := 77
 
 
-const STATS_H := DamageStatsPanel.STATS_H
+const Sidebar := preload("res://scripts/ui/BattleSidebar.gd")
+@onready var sidebar: Sidebar = $RightPanel
 # Atlas order is part of the save/network-facing card presentation.
 const GIFTS := [
 	"damage_boost", "range_boost", "speed_boost", "tavern_heal",
@@ -36,16 +39,16 @@ const GIFTS := [
 @onready var fx_layer: Node2D = $FieldContainer/FxLayer
 
 @onready var wave_label: Label = $HudTop/WaveLabel
-@onready var tavern_hp_label: Label = $HudTop/TavernHpLabel
+@onready var tavern_hp_label: Label = $RightPanel/TavernHpLabel
 @onready var speed_btn: Button = $HudTop/SpeedBtn
 @onready var start_btn: Button = $HudTop/StartBtn
+var _displayed_hand: Array = []
 @onready var hand_box: VBoxContainer = $HandPanel/HandBox
 @onready var hand_status: Label = $HandPanel/StatusLabel
-@onready var stats_label: Label = $RightPanel/StatsLabel
-@onready var info_panel: PanelContainer = $RightPanel/InfoPanel
+@onready var info_panel: ScrollContainer = $RightPanel/InfoPanel
 @onready var info_label: Label = $RightPanel/InfoPanel/VBox/InfoLabel
 @onready var target_btn: Button = $RightPanel/InfoPanel/VBox/TargetBtn
-@onready var craft_box: VBoxContainer = $RightPanel/InfoPanel/VBox/CraftScroll/CraftBox
+@onready var craft_box: VBoxContainer = $RightPanel/InfoPanel/VBox/CraftBox
 @onready var delete_btn: Button = $RightPanel/InfoPanel/VBox/DeleteBtn
 @onready var message_label: Label = $MessageLabel
 
@@ -61,11 +64,11 @@ var _adaptive_balance := preload("res://scripts/battle/AdaptiveBalanceController
 var _wave_start_tavern_hp: int = 0
 var _wave_stats: Dictionary = {}
 var _run_journal := preload("res://scripts/battle/RunJournal.gd").new()
-var _wave_preview_btn: Button
 var _spawn_timer: float = 0.0
 var _spawn_interval: float = 1.0
 var _weather_timer: float = 0.0
 var _selected_cell := Vector2i(-1, -1)
+var _message_tween: Tween
 var _selected_enemy: Enemy
 var _tower_nodes: Dictionary = {}   # Vector2i -> Tower
 var _tower_fx: Node2D
@@ -100,6 +103,17 @@ var _opponent_view: OpponentField
 var _pending_cards: Array = []
 var _atmosphere: BattleAtmosphere
 var _patron_fx
+var _active_spell := ActiveSpell.new()
+var _tavern_bet := TavernBet.new()
+var _bet_pending_accept := false
+var _spell_btn: Button
+var _bet_btn: Button
+var _bottle_btn: Button
+var _forge_mark := false
+var _mechanic_mode := "control"
+
+func configure_mechanics(mode: String) -> void:
+	_mechanic_mode = mode
 
 func _ready() -> void:
 	add_theme_font_override("font", UiTheme.ui_font())
@@ -159,58 +173,70 @@ func _ready() -> void:
 		var luck: int = int(bonuses.get("rune_luck", 0))
 		MatchState.hand_runes = RuneManager.generate_hand(1, extra, luck, GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list()))
 
-	UiTheme.style_carved_panel($HudTop)
-	UiTheme.style_carved_panel($HandPanel)
-	UiTheme.style_carved_panel($RightPanel)
-	UiTheme.style_carved_panel($BottomBar)
-	_recipe_tracker.position = Vector2(4, DamageStatsPanel.COMPACT_H + 10)
-	_recipe_tracker.size = Vector2(292, 184)
+	for panel: Panel in [$HudTop, $HandPanel, $RightPanel, $BottomBar]:
+		panel.add_theme_stylebox_override("panel", Sidebar.frame())
 	_recipe_tracker.pressed.connect(_toggle_recipe_book)
-	$RightPanel.add_child(_recipe_tracker)
-	info_panel.position = Vector2(4, STATS_H + 50)
-	info_panel.size = Vector2(292, 1018 - STATS_H - 50)
-	$HandPanel/HandTitle.add_theme_color_override("font_color", UiTheme.COL_GOLD)
-	$HandPanel/HandTitle.add_theme_font_size_override("font_size", 18)
-	UiTheme.style_carved_panel(info_panel)
-	UiTheme.style_button(start_btn, true)
-	UiTheme.style_button(speed_btn)
-	UiTheme.style_button(target_btn)
-	UiTheme.style_button(delete_btn)
-	stats_label.visible = false
-	$RightPanel.add_child(_stats_visual)
+	sidebar.setup(tavern_hp_label, _stats_visual, _recipe_tracker)
+	for label: Label in [$HandPanel/HandTitle, wave_label]:
+		Sidebar.Type.title(label, 20)
+	Sidebar.style_action(start_btn, true, Sidebar.Glyph.HORN)
+	start_btn.tooltip_text = "Запустить волну [Пробел]"
+	Sidebar.style_action(speed_btn, false, Sidebar.Glyph.SPEED)
+	speed_btn.tooltip_text = "Сменить скорость [F]"
+	Sidebar.style_action(target_btn)
+	Sidebar.style_action(delete_btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "Меню [ESC]"
-	menu_btn.position = Vector2(12, 8)
-	menu_btn.size = Vector2(115, 34)
-	UiTheme.style_button(menu_btn)
+	menu_btn.position = Vector2(12, 6)
+	menu_btn.size = Vector2(115, 38)
+	Sidebar.style_action(menu_btn)
 	menu_btn.pressed.connect(_open_pause_menu)
 	$HudTop.add_child(menu_btn)
 
 	var recipes_btn := Button.new()
 	recipes_btn.text = "Рецепты [R]"
-	recipes_btn.position = Vector2(138, 8)
-	recipes_btn.size = Vector2(125, 34)
-	UiTheme.style_button(recipes_btn)
+	recipes_btn.position = Vector2(138, 6)
+	recipes_btn.size = Vector2(145, 38)
+	Sidebar.style_action(recipes_btn, false, Sidebar.Glyph.BOOK)
 	recipes_btn.pressed.connect(_toggle_recipe_book)
 	$HudTop.add_child(recipes_btn)
 
 	_debug_btn = Button.new()
 	_debug_btn.text = "Дебаг"
-	_debug_btn.position = Vector2(274, 8)
-	_debug_btn.size = Vector2(95, 34)
+	_debug_btn.position = Vector2(294, 6)
+	_debug_btn.size = Vector2(95, 38)
 	_debug_btn.visible = not NetworkManager.is_mp
-	UiTheme.style_button(_debug_btn)
+	Sidebar.style_action(_debug_btn)
 	_debug_btn.pressed.connect(func(): _debug_menu_box.visible = not _debug_menu_box.visible)
 	$HudTop.add_child(_debug_btn)
+	_spell_btn = Button.new()
+	_spell_btn.position = Vector2(900, 6)
+	_spell_btn.size = Vector2(224, 38)
+	Sidebar.style_action(_spell_btn, true, Sidebar.Glyph.BOLT)
+	_spell_btn.pressed.connect(_on_spell_pressed)
+	$HudTop.add_child(_spell_btn)
+	_bet_btn = Button.new()
+	_bet_btn.position = Vector2(1136, 6)
+	_bet_btn.size = Vector2(230, 38)
+	Sidebar.style_action(_bet_btn, false, Sidebar.Glyph.CASK)
+	_bet_btn.pressed.connect(_on_bet_pressed)
+	$HudTop.add_child(_bet_btn)
+	_bottle_btn = Button.new()
+	_bottle_btn.position = Vector2(1380, 6)
+	_bottle_btn.size = Vector2(190, 38)
+	Sidebar.style_action(_bottle_btn, true, Sidebar.Glyph.FLASK)
+	_bottle_btn.pressed.connect(_on_bottle_pressed)
+	$HudTop.add_child(_bottle_btn)
 
 	_build_debug_dropdown()
 
 	_reroll_btn = Button.new()
-	_reroll_btn.position = Vector2(10, 870)
-	_reroll_btn.size = Vector2(120, 36)
+	_reroll_btn.position = Vector2(6, 870)
+	_reroll_btn.size = Vector2(128, 36)
 	_reroll_btn.text = "Перековать"
-	UiTheme.style_button(_reroll_btn)
+	Sidebar.style_action(_reroll_btn, false, Sidebar.Glyph.HAMMER)
+	_reroll_btn.add_theme_font_size_override("font_size", 15)
 	_reroll_btn.pressed.connect(_on_reroll_pressed)
 	$HandPanel.add_child(_reroll_btn)
 
@@ -221,20 +247,20 @@ func _ready() -> void:
 		if _mp.is_versus():
 			_versus_btn = Button.new()
 			_versus_btn.text = "Орда [V] (%d)" % _mp.versus_budget
-			_versus_btn.position = Vector2(275, 8)
-			_versus_btn.size = Vector2(150, 34)
-			UiTheme.style_button(_versus_btn, true)
+			_versus_btn.position = Vector2(294, 6)
+			_versus_btn.size = Vector2(250, 34)
+			Sidebar.style_action(_versus_btn, true)
 			_versus_btn.pressed.connect(_toggle_versus_builder)
 			$HudTop.add_child(_versus_btn)
 
 			_enemy_hp_label = Label.new()
-			_enemy_hp_label.position = Vector2(545, 12)
+			_enemy_hp_label.position = Vector2(924, 12)
 			_enemy_hp_label.modulate = Color("#ff8c78")
 			$HudTop.add_child(_enemy_hp_label)
 
 			_versus_timer_label = Label.new()
-			_versus_timer_label.position = Vector2(1610, 12)
-			_versus_timer_label.modulate = Color("#ffe16e")
+			_versus_timer_label.position = Vector2(1200, 12)
+			_versus_timer_label.modulate = Color("#94cacc")
 			_versus_timer_label.visible = false
 			$HudTop.add_child(_versus_timer_label)
 
@@ -326,6 +352,8 @@ func _process(delta: float) -> void:
 		_wave_stats.duration_seconds += dt
 		if _spawn_queue.is_empty():
 			_wave_stats.clear_time += dt
+		if _wave_stats.get("planned_count", 0) > 0:
+			_active_spell.advance(float(_wave_stats.get("spawned_count", 0)) / float(_wave_stats.planned_count))
 	if MatchState.active_weather == "storm":
 		_weather_timer -= dt
 		if _weather_timer <= 0.0:
@@ -339,6 +367,11 @@ func _process(delta: float) -> void:
 			var etype: String = _spawn_queue.pop_front()
 			var start_pos := Vector2(GameData.SPAWN_CELL.x * CELL + CELL * 0.5, GameData.SPAWN_CELL.y * CELL + CELL * 0.5)
 			_spawn_enemy(etype, start_pos, -1)
+			_active_spell.report_source_spawned()
+			_update_spell_button()
+			_tavern_bet.source_spawned(int(_wave_stats.get("spawned_count", 0)))
+			if _mechanic_mode in ["spell", "bet_smith", "bet_thunder", "bet_choice"] and _active_spell.can_cast():
+				_on_spell_pressed()
 			if _wave_stats.get("interval_factor", 1.0) < 1.0:
 				_spawn_timer += _spawn_interval
 			else:
@@ -399,7 +432,7 @@ func _pin_recipe(key: String) -> void:
 	_update_recipe_tracker()
 
 func _update_recipe_tracker() -> void:
-	_recipe_tracker.visible = not _pinned_recipe.is_empty()
+	sidebar.reserve_recipe(not _pinned_recipe.is_empty())
 	_stats_visual.compact = _recipe_tracker.visible
 	if _pinned_recipe.is_empty():
 		return
@@ -477,10 +510,52 @@ func _on_reroll_pressed() -> void:
 	if MatchState.reroll_used or MatchState.selected_rune_index < 0:
 		return
 	var allowed := GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list())
+	if _forge_mark:
+		_show_forge_choice(allowed)
+		return
 	if RuneManager.reroll_hand_rune(MatchState.hand_runes, MatchState.selected_rune_index, allowed):
 		MatchState.reroll_used = true
 		AudioManager.play_sfx("coin", 0, 0.5)
 		_refresh_ui()
+
+func _show_forge_choice(allowed: Array[String]) -> void:
+	var idx := MatchState.selected_rune_index
+	var current := str(MatchState.hand_runes[idx].get("type", ""))
+	var options: Array[String] = []
+	for rune in allowed:
+		if rune != current and rune not in options:
+			options.append(rune)
+			if options.size() >= 2: break
+	if options.is_empty():
+		_forge_mark = false
+		return
+	var popup := Panel.new()
+	popup.name = "ForgeChoiceOverlay"
+	popup.position = Vector2(560, 180)
+	popup.size = Vector2(800, 220)
+	UiTheme.style_panel(popup, Color(0.04, 0.07, 0.11, 0.97), Color("#dab770"), 2)
+	add_child(popup)
+	var label := Label.new()
+	label.text = "Клеймо кузнеца — выбери тип руны"
+	label.position = Vector2(20, 20)
+	label.size = Vector2(760, 35)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	popup.add_child(label)
+	for i in options.size():
+		var btn := Button.new()
+		btn.text = options[i]
+		btn.position = Vector2(45 + i * 360, 85)
+		btn.size = Vector2(320, 80)
+		UiTheme.style_button(btn, true)
+		var selected_type := options[i]
+		btn.pressed.connect(func():
+			MatchState.hand_runes[idx]["type"] = selected_type
+			MatchState.reroll_used = true
+			_forge_mark = false
+			popup.queue_free()
+			_refresh_ui()
+		)
+		popup.add_child(btn)
 func _open_pause_menu() -> void:
 	if get_node_or_null("PauseOverlay") != null:
 		return
@@ -552,16 +627,100 @@ func _try_place_wall(cell: Vector2i) -> void:
 			node.recalculate_path()
 	_refresh_ui()
 func _select_enemy(enemy: Enemy) -> void:
+	sidebar.show_page(0)
 	_selected_enemy = enemy
 	_selected_cell = Vector2i(-1, -1)
 	MatchState.selected_rune_index = -1
 	navigation.selected_enemy = enemy
 	_refresh_ui()
 
+func _on_spell_pressed() -> void:
+	if not MatchState.wave_in_progress or not _active_spell.can_cast():
+		return
+	var mode := _active_spell.cast_mode()
+	if not _active_spell.consume():
+		return
+	var target: Enemy = _selected_enemy if is_instance_valid(_selected_enemy) and _selected_enemy.alive else null
+	if target == null:
+		for node in enemies_layer.get_children():
+			if node is Enemy and node.alive:
+				target = node
+				break
+	if target == null:
+		_active_spell.used = false
+		_active_spell.charge = 0.5
+		return
+	var damage := 85.0
+	var jumps := 0
+	var dealt := target.take_damage(damage, "magic", "direct")
+	_record_damage(dealt, "spell", "thunder", target.global_position)
+	if mode == "chain":
+		for node in enemies_layer.get_children():
+			var other := node as Enemy
+			if other != null and other != target and other.alive and other.global_position.distance_to(target.global_position) < 260.0:
+				_record_damage(other.take_damage(damage * 0.65, "magic", "direct"), "spell", "thunder_chain", other.global_position)
+				jumps += 1
+				if jumps >= 2:
+					break
+	_show_msg("Молния!" if jumps == 0 else "Цепная молния!")
+	_refresh_ui()
+
+func _on_bottle_pressed() -> void:
+	if not MatchState.wave_in_progress or not _active_spell.consume_bottle():
+		return
+	_active_spell.used = false
+	_active_spell.charge = 0.5
+	_on_spell_pressed()
+
+func _on_bet_pressed() -> void:
+	if _tavern_bet.accepted or not _tavern_bet.offered:
+		return
+	if _tavern_bet.accept():
+		_bet_pending_accept = true
+		_run_journal.event("bet_accepted", {"wave": MatchState.wave_number + 1, "extra_count": _tavern_bet.extra_count})
+		_show_msg("Колокол прозвучал: +%d врагов" % _tavern_bet.extra_count)
+		_refresh_ui()
+
+func _show_bet_reward_popup() -> void:
+	if get_node_or_null("BetRewardOverlay") != null:
+		return
+	var panel := Panel.new()
+	panel.name = "BetRewardOverlay"
+	panel.position = Vector2(560, 180)
+	panel.size = Vector2(800, 230)
+	UiTheme.style_panel(panel, Color(0.04, 0.07, 0.11, 0.97), Color("#dab770"), 2)
+	add_child(panel)
+	var title := Label.new()
+	title.text = "Пари выиграно — выбери награду"
+	title.position = Vector2(20, 18)
+	title.size = Vector2(760, 40)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	panel.add_child(title)
+	for spec in [["forge_mark", "Клеймо кузнеца", "Следующая перековка: выбор из двух типов"], ["thunder_bottle", "Гром в бутылке", "Дополнительная точечная молния на следующей волне"]]:
+		var btn := Button.new()
+		btn.text = "%s\n%s" % [spec[1], spec[2]]
+		btn.position = Vector2(25 + (380 if spec[0] == "thunder_bottle" else 0), 80)
+		btn.size = Vector2(350, 105)
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UiTheme.style_button(btn, true)
+		var kind: String = spec[0]
+		btn.pressed.connect(func():
+			if _tavern_bet.choose_reward(kind):
+				if kind == "thunder_bottle": _active_spell.bottle_ready = true
+				else: _forge_mark = true
+				_run_journal.event("bet_reward_selected", {"wave": MatchState.wave_number, "reward": _tavern_bet.reward})
+				panel.queue_free()
+				_refresh_ui()
+		)
+		panel.add_child(btn)
+
 func _on_field_left_click(cell: Vector2i) -> void:
 	_selected_enemy = null
 	navigation.selected_enemy = null
 	var has_obj := MatchState.placed_runes.has(cell)
+	if has_obj:
+		sidebar.show_page(0)
 
 	var obj: Dictionary = MatchState.placed_runes.get(cell, {})
 
@@ -592,7 +751,12 @@ func _on_field_left_click(cell: Vector2i) -> void:
 			_refresh_ui()
 			return
 
-		if (not MatchState.tower_placed or _can_place_at_start()) and has_obj and obj.get("type") == "wall":
+		if obj.get("type") == "wall":
+			if MatchState.tower_placed and not _can_place_at_start():
+				_show_msg("Лимит исчерпан. Следующая башня — после волны.")
+				_selected_cell = cell
+				_refresh_ui()
+				return
 			if _tower_nodes.size() >= MatchState.max_towers:
 				_show_msg("Достигнут лимит башен!")
 				return
@@ -790,7 +954,7 @@ func _record_damage(amount: float, src_type: String, src_key: String, popup_pos:
 		var ft := FLOATING_TEXT_SCENE.instantiate() as FloatingText
 		fx_layer.add_child(ft)
 		ft.setup(fx_layer.to_local(popup_pos) + Vector2(0, -20), str(int(roundf(amount))), Color("#ffdc64"))
-	_update_stats_panel()
+	_stats_visual.queue_redraw()
 func _trigger_storm_lightning() -> void:
 	var w_cfg: Dictionary = GameData.WEATHER_EVENTS.get("storm", {})
 	var alive_enemies: Array[Enemy] = []
@@ -986,6 +1150,22 @@ func _launch_wave_now() -> void:
 		_spawn_queue = WaveBuilder.build_wave_queue(MatchState.wave_number, _debug_override_wave, allowed_m)
 		if not NetworkManager.is_mp and _debug_override_wave.is_empty():
 			_spawn_queue = preload("res://scripts/battle/OpeningBalance.gd").adjust(_spawn_queue, MatchState.wave_number, MatchState.placed_runes)
+	_tavern_bet.reset_for_wave(MatchState.wave_number, _spawn_queue)
+	if _tavern_bet.offered:
+		_run_journal.event("bet_offered", {"wave": MatchState.wave_number, "original_count": _tavern_bet.original_count, "extra_count": _tavern_bet.extra_count})
+	if _mechanic_mode in ["bet_smith", "bet_thunder", "bet_choice"] and _tavern_bet.offered:
+		_bet_pending_accept = true
+	if _bet_pending_accept and _tavern_bet.offered:
+		_tavern_bet.accept()
+		var ordinary: Array[String] = []
+		for key in _spawn_queue:
+			if key not in GameData.boss_types:
+				ordinary.append(key)
+		for i in range(_tavern_bet.extra_count):
+			if not ordinary.is_empty():
+				_spawn_queue.append(ordinary[i % ordinary.size()])
+	_bet_pending_accept = false
+	_active_spell.begin_wave(_spawn_queue.size(), _active_spell.bottle_available)
 
 	_debug_override_wave.clear()
 	_wave_stats = {}
@@ -1005,6 +1185,7 @@ func _launch_wave_now() -> void:
 			"predicted_budget": solo_plan.predicted_budget, "target_budget": solo_plan.budget,
 			"actual_wave_cost": roundi(spent * _wave_hp_factor), "planned_count": _spawn_queue.size(),
 			"spawned_count": 0, "leaked_enemies": 0, "clear_time": 0.0, "depth_sum": 0.0}
+	_wave_stats.merge({"bet_offered": _tavern_bet.offered, "bet_extra_count": _tavern_bet.extra_count, "bet_accepted": _tavern_bet.accepted})
 	_spawn_timer = 0.0
 	_spawn_interval = float(GameData.WAVE_SPAWN_INTERVALS.get(MatchState.wave_number, 60)) / 60.0
 	_spawn_interval *= float(solo_plan.get("interval_factor", 1.0))
@@ -1090,6 +1271,7 @@ func _on_enemy_reached_tavern(enemy: Enemy) -> void:
 	if not _wave_stats.is_empty():
 		_wave_stats.leaked_enemies += 1
 		_record_enemy_depth(enemy, true)
+	_tavern_bet.close_on_breach()
 	AudioManager.play_sfx("tavern_hit", 100, 0.9)
 	MatchState.damage_tavern(GameData.TAVERN_DAMAGE_PER_ENEMY)
 	_refresh_ui()
@@ -1120,6 +1302,11 @@ func _finish_wave_stats(outcome: String) -> void:
 		_wave_stats = {}
 
 func _on_wave_finished() -> void:
+	var bet_result: Dictionary = _tavern_bet.finish(int(_wave_stats.get("leaked_enemies", 0)))
+	if _tavern_bet.accepted:
+		_run_journal.event("bet_result", {"wave": MatchState.wave_number, "won": bool(bet_result.get("won", false)), "leaked_enemies": int(_wave_stats.get("leaked_enemies", 0))})
+	if not _wave_stats.is_empty():
+		_wave_stats.merge({"bet_won": bool(bet_result.get("won", false)), "bet_reward": str(bet_result.get("reward", ""))})
 	var endless: bool = GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false)
 	var victory := not endless and MatchState.wave_number >= GameData.MAX_WAVES
 	_finish_wave_stats("victory" if victory else "cleared")
@@ -1162,6 +1349,14 @@ func _on_wave_finished() -> void:
 	MatchState.walls_placed = -bonus_walls
 	MatchState.tower_placed = false
 	MatchState.reroll_used = false
+	if _tavern_bet.won and _tavern_bet.reward == "choice":
+		if _mechanic_mode == "bet_smith":
+			_forge_mark = true
+		elif _mechanic_mode in ["bet_thunder", "bet_choice"]:
+			_active_spell.bottle_ready = true
+		else:
+			_show_bet_reward_popup()
+		_run_journal.event("bet_reward_offered", {"wave": MatchState.wave_number, "rewards": _tavern_bet.rewards.duplicate()})
 	if bonus_walls > 0:
 		_show_msg("Награда за набег: +%d стена на эту волну!" % bonus_walls)
 	_refresh_ui()
@@ -1312,7 +1507,7 @@ func _apply_recipe_craft(rkey: String, cells: Array[Vector2i], target_cell: Vect
 
 
 func _on_tavern_damaged(new_hp: int, max_hp: int) -> void:
-	tavern_hp_label.text = "Таверна: %d / %d HP" % [new_hp, max_hp]
+	sidebar.set_health(new_hp, max_hp)
 	if _selected_cell == Vector2i(-1, -1):
 		_update_info_panel()
 	if NetworkManager.is_mp:
@@ -1628,34 +1823,72 @@ func _gift_is_available(card_id: String) -> bool:
 func _show_msg(txt: String) -> void:
 	message_label.text = txt
 	message_label.visible = true
-	var tw := create_tween()
-	tw.tween_interval(1.8)
-	tw.tween_callback(func(): message_label.visible = false)
+	if _message_tween != null:
+		_message_tween.kill()
+	_message_tween = create_tween()
+	_message_tween.tween_interval(1.8)
+	_message_tween.tween_callback(func(): message_label.visible = false)
+
+func _refresh_hand() -> void:
+	# Keep the same buttons while selecting or refreshing unrelated HUD elements.
+	if _displayed_hand == MatchState.hand_runes:
+		for card: TowerVisual.RuneCard in hand_box.get_children():
+			card.set_selected(card.get_index() == MatchState.selected_rune_index)
+		return
+
+	_displayed_hand = MatchState.hand_runes.duplicate(true)
+	for child in hand_box.get_children():
+		hand_box.remove_child(child)
+		child.queue_free()
+	for i in range(MatchState.hand_runes.size()):
+		var r: Dictionary = MatchState.hand_runes[i]
+		var is_sel: bool = (i == MatchState.selected_rune_index)
+		var btn := TowerVisual.create_rune_button(str(r["type"]), int(r["level"]), is_sel, false)
+		if i < 9:
+			btn.tooltip_text = "Выбрать руну [%d]" % (i + 1)
+		btn.custom_minimum_size.y = minf(108.0, floorf(817.0 / MatchState.hand_runes.size()) - 7.0)
+		var idx := i
+
+		btn.pressed.connect(func():
+			MatchState.selected_rune_index = -1 if MatchState.selected_rune_index == idx else idx
+			_refresh_ui()
+		)
+		hand_box.add_child(btn)
+
+
+func _update_spell_button() -> void:
+	_spell_btn.visible = not NetworkManager.is_mp and MatchState.wave_in_progress
+	_spell_btn.disabled = not _active_spell.can_cast()
+	var percent := roundi(_active_spell.charge * 100.0)
+	_spell_btn.text = "Молния использована" if _active_spell.used else ("Цепная молния" if _active_spell.can_chain() else "Молния   %d%%" % percent)
+	_spell_btn.tooltip_text = "Выберите врага для удара. При полном заряде молния бьёт по цепи."
 
 func _refresh_ui() -> void:
 	_update_recipe_tracker()
 	navigation.refresh(_selected_cell)
-	if _wave_preview_btn == null:
-		_wave_preview_btn = Button.new()
-		_wave_preview_btn.text = "Следующая волна"
-		_wave_preview_btn.position = Vector2(440, 8)
-		_wave_preview_btn.size = Vector2(190, 34)
-		UiTheme.style_menu_button(_wave_preview_btn)
-		_wave_preview_btn.pressed.connect(func():
-			BattleOverlays.open_wave_preview(self, get_next_wave_plan())
-		)
-		$HudTop.add_child(_wave_preview_btn)
-	_wave_preview_btn.visible = not NetworkManager.is_mp and not MatchState.wave_in_progress and not _is_game_over
 	var endless: bool = bool(GameData.DIFFICULTY_MODES.get(MatchState.difficulty, {}).get("endless", false)) or MatchState.wave_number > GameData.MAX_WAVES
 	var wave_limit: String = "∞" if endless else str(GameData.MAX_WAVES)
-	wave_label.text = "ВОЛНА  %d / %s" % [MatchState.wave_number, wave_limit]
-	tavern_hp_label.text = "Таверна: %d / %d HP" % [MatchState.tavern_hp, MatchState.max_tavern_hp]
+	var displayed_wave := MatchState.wave_number + (0 if MatchState.wave_in_progress or _is_game_over else 1)
+	wave_label.text = "ВОЛНА  %d / %s" % [displayed_wave, wave_limit]
+	sidebar.set_health(MatchState.tavern_hp, MatchState.max_tavern_hp)
 	start_btn.disabled = MatchState.wave_in_progress or not MatchState.tower_placed
+	_update_spell_button()
+	if is_instance_valid(_bet_btn):
+		if not MatchState.wave_in_progress and not _tavern_bet.offered:
+			var preview := get_next_wave_plan()
+			_tavern_bet.reset_for_wave(int(preview.get("wave", MatchState.wave_number + 1)), preview.get("queue", []))
+		_bet_btn.visible = not NetworkManager.is_mp and _tavern_bet.offered
+		_bet_btn.disabled = _tavern_bet.accepted or MatchState.wave_in_progress
+		_bet_btn.text = "Ещё бочку! +%d" % _tavern_bet.extra_count
+	if is_instance_valid(_bottle_btn):
+		_bottle_btn.visible = _active_spell.bottle_available
+		_bottle_btn.disabled = not MatchState.wave_in_progress
+		_bottle_btn.text = "Гром в бутылке"
 
 	if _mp.is_active():
 		start_btn.text = "Готов ✓" if _mp.local_ready else "Готов"
 	else:
-		start_btn.text = "Старт"
+		start_btn.text = "Волна идёт" if MatchState.wave_in_progress else "Начать волну"
 
 	if is_instance_valid(_versus_btn):
 		var q_tag := " | отряд: %d" % _mp.versus_send_queue.size() if not _mp.versus_send_queue.is_empty() else ""
@@ -1666,25 +1899,7 @@ func _refresh_ui() -> void:
 	if is_instance_valid(_enemy_hp_label):
 		_enemy_hp_label.text = "Соперник: %d HP" % _mp.enemy_tavern_hp
 
-
-	for child in hand_box.get_children():
-		hand_box.remove_child(child)
-		child.queue_free()
-	var compact_hand := MatchState.hand_runes.size() > 7
-	for i in range(MatchState.hand_runes.size()):
-		var r: Dictionary = MatchState.hand_runes[i]
-		var is_sel: bool = (i == MatchState.selected_rune_index)
-		var btn := TowerVisual.create_rune_button(str(r["type"]), int(r["level"]), is_sel, false)
-		if compact_hand:
-			btn.custom_minimum_size.y = 75
-		var idx := i
-
-		btn.pressed.connect(func():
-			MatchState.selected_rune_index = -1 if MatchState.selected_rune_index == idx else idx
-			_refresh_ui()
-		)
-		hand_box.add_child(btn)
-
+	_refresh_hand()
 
 	if _reroll_btn:
 		_reroll_btn.disabled = MatchState.reroll_used or MatchState.selected_rune_index < 0
@@ -1696,15 +1911,8 @@ func _refresh_ui() -> void:
 		MatchState.walls_placed, MatchState.max_walls
 	]
 
-	_update_stats_panel()
+	_stats_visual.queue_redraw()
 	_update_info_panel()
-
-func _update_stats_panel() -> void:
-	var lines: Array[String] = ["СТАТИСТИКА УРОНА\n"]
-	for k in MatchState.damage_by_source.keys():
-		lines.append("%s: %d" % [k, int(MatchState.damage_by_source[k])])
-	lines.append("\nВсего: %d" % int(MatchState.total_damage))
-	stats_label.text = "\n".join(lines)
 
 const EFFECT_NAMES := {
 	"crit": "критический удар", "poison": "яд", "slow": "замедление", "stun": "оглушение",
@@ -1720,13 +1928,12 @@ func _update_info_panel() -> void:
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_panel.tooltip_text = ""
 	if is_instance_valid(_selected_enemy) and _selected_enemy.alive:
-		info_panel.visible = true
 		target_btn.visible = false
 		delete_btn.visible = false
 		info_label.custom_minimum_size = Vector2(248, 0)
 		var e: Enemy = _selected_enemy
+		sidebar.set_title("%s%s" % ["★ " if e.boss_visual else "", e.enemy_name])
 		var elines := PackedStringArray([
-			"%s%s" % ["★ " if e.boss_visual else "", e.enemy_name],
 			"Здоровье: %d / %d HP" % [int(ceilf(maxf(0.0, e.hp))), int(roundf(e.max_hp))],
 			"Скорость: %s кл./с" % String.num(e.speed / maxf(1.0, float(CELL)), 2),
 		])
@@ -1759,14 +1966,18 @@ func _update_info_panel() -> void:
 		return
 
 	if not MatchState.placed_runes.has(_selected_cell):
-		info_panel.visible = true
 		target_btn.visible = false
 		delete_btn.visible = false
-		info_label.text = "ТАВЕРНА\nЗдоровье: %d / %d HP\n\nВыберите башню, стену или\nпротивника для просмотра свойств." % [MatchState.tavern_hp, MatchState.max_tavern_hp]
-		info_panel.tooltip_text = "Здоровье таверны: %d / %d HP" % [MatchState.tavern_hp, MatchState.max_tavern_hp]
+		if MatchState.wave_in_progress:
+			sidebar.set_title("В БОЮ")
+			info_label.text = "Выберите врага, чтобы увидеть его здоровье, способности и действующие эффекты.\n\nВыберите башню, чтобы проверить её характеристики."
+		else:
+			sidebar.set_title("ПОДГОТОВКА")
+			info_label.text = "ПКМ  ·  Поставить стену\nЛКМ  ·  Выбрать руну и установить её на стену\n\nAlt  ·  Показать ауры\nR  ·  Открыть рецепты"
+			if not NetworkManager.is_mp and not _is_game_over:
+				sidebar.show_scouts(craft_box, get_next_wave_plan())
 		return
 
-	info_panel.visible = true
 	delete_btn.visible = true
 	delete_btn.disabled = MatchState.wave_in_progress
 	delete_btn.tooltip_text = "Удаление доступно между волнами" if delete_btn.disabled else ""
@@ -1775,7 +1986,8 @@ func _update_info_panel() -> void:
 	info_label.custom_minimum_size = Vector2(248, 0)
 
 	if ttype == "wall":
-		info_label.text = "Стена\nБлокирует путь врагам"
+		sidebar.set_title("Стена")
+		info_label.text = "Блокирует путь врагам"
 		target_btn.visible = false
 		return
 
@@ -1791,7 +2003,8 @@ func _update_info_panel() -> void:
 	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else str(st.name) + tier_tag
 	var is_aura: bool = st.attack_mode == "aura"
 
-	var lines := PackedStringArray([title])
+	sidebar.set_title(title)
+	var lines := PackedStringArray()
 	if GameData.is_elemental_mode_active(MatchState.difficulty):
 		var elem_id: String = str(data.get("rune", "")) if ttype == "tower" else str(data.get("recipe", ""))
 		lines.append("Стихия: %s" % str(GameData.get_tower_element(ttype, elem_id).get("name", "")))
@@ -1813,7 +2026,7 @@ func _update_info_panel() -> void:
 		if merge_cells.size() >= 2:
 			var mbtn := Button.new()
 			mbtn.text = "▲ Слить 2 руны → ур.%d" % (int(data["level"]) + 1)
-			mbtn.modulate = Color("#8ce696")
+			Sidebar.style_action(mbtn, true)
 			mbtn.pressed.connect(func(): _merge_selected_runes(merge_cells))
 			craft_box.add_child(mbtn)
 
@@ -1828,7 +2041,8 @@ func _update_info_panel() -> void:
 			var damage_label := "Урон/с" if rec.attack_mode == "aura" else "Урон"
 			cbtn.text = "Собрать: %s" % rec.get("name", rkey)
 			cbtn.tooltip_text = "%s\n%s: %s\nРадиус: %s\nЗаменяет руны на поле" % [rec.name, damage_label, rec_damage, rec_range]
-			UiTheme.style_button(cbtn)
+			Sidebar.style_action(cbtn)
+			cbtn.focus_mode = Control.FOCUS_ALL
 			cbtn.add_theme_color_override("font_color", rec.get("color", UiTheme.COL_TEXT))
 			var rk := rkey
 			var recipe_short := cbtn.text
