@@ -5,7 +5,7 @@ const TAVERN_FRAME_OFFSETS := [
 	Vector2.ZERO,
 	Vector2.ZERO,
 	Vector2.ZERO,
-	Vector2(0.0, -240.0),
+	Vector2.ZERO,
 ]
 var CELL: int:
 	get: return GameData.CELL_SIZE
@@ -23,8 +23,8 @@ var clock := 0.0
 var illustrated := ResourceLoader.exists("res://assets/images/map-background.png")
 var portal := Vector2(228.0, 150.0)
 var porch := Vector2(1346.0, 840.0)
-var damage_pos := Vector2(1138.0, 591.0)
-var clearing_pos := Vector2(1090.0, 575.0)
+var damage_pos := Vector2(1111.0, 695.0)   # porch - (235, 145)
+var clearing_pos := Vector2(1066.0, 680.0) # porch - (280, 160)
 var marks := Node2D.new()
 var merging := {}
 var recipes := {}
@@ -47,8 +47,9 @@ func apply_map(map: MapTemplate) -> void:
 	var tavern_px := map.cell_center(map.get_tavern_cell())
 	portal = map.get("portal_glow_pos") if map.get("portal_glow_pos") != null else spawn_px
 	porch = map.get("tavern_porch_pos") if map.get("tavern_porch_pos") != null else tavern_px
-	damage_pos = map.get("tavern_damage_pos") if map.get("tavern_damage_pos") != null else (tavern_px - Vector2(286.0, 371.0))
-	clearing_pos = map.get("tavern_clearing_pos") if map.get("tavern_clearing_pos") != null else (tavern_px - Vector2(334.0, 387.0))
+	# Совмещаем спрайт повреждений с таверной на фоне map-background.png.
+	damage_pos = porch - Vector2(235.0, 145.0)
+	clearing_pos = porch - Vector2(280.0, 160.0)
 
 
 func _bg_scale() -> Vector2:
@@ -84,9 +85,8 @@ func setup_tavern() -> void:
 func sync_tavern_layout() -> void:
 	if clearing == null or tavern == null:
 		return
-	var field_sz := _field_size()
-	var tex_sz := clearing.texture.get_size()
-	var k := field_sz / Vector2(maxf(1.0, tex_sz.x), maxf(1.0, tex_sz.y))
+	# Масштаб от полного размера map-background.png, а не от clearing.texture (370x340).
+	var k := _field_size() / Vector2(1480.0, 1009.0)
 	clearing.scale = k
 	clearing.position = clearing_pos * k
 	clearing.region_rect = Rect2(clearing_pos, Vector2(370, 340))
@@ -97,9 +97,7 @@ func _position_tavern_frame(field_scale: Vector2 = Vector2.ZERO) -> void:
 	if tavern == null:
 		return
 	if field_scale == Vector2.ZERO:
-		var field_sz := _field_size()
-		var tex_sz := clearing.texture.get_size()
-		field_scale = field_sz / Vector2(maxf(1.0, tex_sz.x), maxf(1.0, tex_sz.y))
+		field_scale = _field_size() / Vector2(1480.0, 1009.0)
 	var frame := clampi(tavern.frame, 0, TAVERN_FRAME_OFFSETS.size() - 1)
 	tavern.position = damage_pos * field_scale + TAVERN_FRAME_OFFSETS[frame] * tavern.scale
 

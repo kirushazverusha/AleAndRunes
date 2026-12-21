@@ -17,4 +17,4 @@ static func run(suite: Node) -> void:
 		board[Vector2i(1, 1)] = {"type": "wall"}
 		suite.check(policy.adjust(queue, 1, board) == queue, "Modified geometry does not qualify")
 	suite.check(policy.adjust(queue, 1, {}) == queue, "Unknown opening remains unchanged")
-	suite.check(GameData.RECIPES["gridrvel"]["rune_types"] == ["Уруз", "Альгиз", "Альгиз"], "Gridrvel uses approved ingredients")
+	suite.check(GameData.get_recipes_for_mode("light")["gridrvel"]["rune_types"] == ["Уруз", "Альгиз", "Альгиз"], "Gridrvel uses approved ingredients")

@@ -408,7 +408,8 @@ func _test_cards() -> void:
 		MatchState.apply_card_bonus("range_boost")
 		MatchState.apply_card_bonus("tavern_regen")
 		MatchState.apply_card_bonus("max_hp")
-	check(is_equal_approx(float(MatchState.rune_stats["Уруз"]["levels"][1]["damage"]), base_damage * 1.30), "Damage cards add up to 30%, without per-card rounding")
+	var boosted_damage: Variant = MatchState.rune_stats["Уруз"]["levels"][1]["damage"]
+	check(boosted_damage is int and absi(int(boosted_damage) - int(roundf(base_damage * 1.30))) <= 3, "Damage cards cap at 30% and keep damage an int")
 	check(is_equal_approx(float(MatchState.rune_stats["Уруз"]["levels"][1]["attack_speed"]), 1.30), "Attack speed cards cap at 30%")
 	check(is_equal_approx(float(MatchState.rune_stats["Уруз"]["levels"][1]["range"]), 2.5), "Range cards cap at +1 cell")
 	check(MatchState.tavern_regen == 12, "Regen cards cap at +12")

@@ -4,6 +4,7 @@ signal state_changed
 signal tavern_damaged(new_hp: int, max_hp: int)
 signal game_over(won: bool)
 signal card_applied(card_id: String)
+signal gold_changed(new_gold: int)
 
 var placed_runes: Dictionary = {}       # Vector2i -> Dictionary
 var hand_runes: Array[Dictionary] = []
@@ -29,6 +30,16 @@ var difficulty: String = "normal"
 var patron_god: String = "none"
 var active_weather: Variant = null
 var reroll_used: bool = false
+
+var gold: int = GameData.START_GOLD
+var rerolls_count: int = 0
+var spells_cast_count: int = 0
+var frost_spells_count: int = 0
+var rage_spells_count: int = 0
+var rage_buff_timer: float = 0.0
+var spell_cd: float = 0.0
+var frost_cd: float = 0.0
+var rage_cd: float = 0.0
 
 var total_damage: float = 0.0
 var damage_by_source: Dictionary = {}  # display_name -> float
@@ -65,6 +76,15 @@ func reset_for_new_run() -> void:
 	speed_level_index = 0
 	active_weather = null
 	reroll_used = false
+	gold = GameData.START_GOLD + int(SaveManager.get_upgrade_bonuses().get("start_gold", 0))
+	rerolls_count = 0
+	spells_cast_count = 0
+	frost_spells_count = 0
+	rage_spells_count = 0
+	rage_buff_timer = 0.0
+	spell_cd = 0.0
+	frost_cd = 0.0
+	rage_cd = 0.0
 	total_damage = 0.0
 	damage_by_source.clear()
 	bonus_rune_luck = 0
@@ -83,6 +103,16 @@ func reset_for_new_run() -> void:
 	_apply_patron_bonuses()
 	emit_signal("state_changed")
 
+func reset_wave_economy() -> void:
+	rerolls_count = 0
+	spells_cast_count = 0
+	frost_spells_count = 0
+	rage_spells_count = 0
+	spell_cd = 0.0
+	frost_cd = 0.0
+	rage_cd = 0.0
+	emit_signal("state_changed")
+
 func _apply_patron_bonuses() -> void:
 	var god: Dictionary = GameData.PATRON_GODS.get(patron_god, {})
 	if god.is_empty():
@@ -92,23 +122,13 @@ func _apply_patron_bonuses() -> void:
 	var dmg_m: float = float(god.get("damage_mult", 1.0))
 
 	if rng_m != 1.0 or spd_m != 1.0 or dmg_m != 1.0:
-		for rname in rune_stats.keys():
-			for lvl in rune_stats[rname]["levels"].keys():
-				var st: Dictionary = rune_stats[rname]["levels"][lvl]
-				if st.has("range") and float(st["range"]) > 0.0:
-					st["range"] = snappedf(float(st["range"]) * rng_m, 0.01)
-				if st.has("attack_speed") and float(st["attack_speed"]) > 0.0:
-					st["attack_speed"] = snappedf(float(st["attack_speed"]) * spd_m, 0.01)
-				if st.has("damage") and float(st["damage"]) > 0.0:
-					st["damage"] = maxi(1, int(roundf(float(st["damage"]) * dmg_m)))
-		for rkey in recipe_stats.keys():
-			var rec: Dictionary = recipe_stats[rkey]
-			if rec.has("range") and float(rec["range"]) > 0.0:
-				rec["range"] = snappedf(float(rec["range"]) * rng_m, 0.01)
-			if rec.has("attack_speed") and float(rec["attack_speed"]) > 0.0:
-				rec["attack_speed"] = snappedf(float(rec["attack_speed"]) * spd_m, 0.01)
-			if rec.has("damage") and float(rec["damage"]) > 0.0:
-				rec["damage"] = maxi(1, int(roundf(float(rec["damage"]) * dmg_m)))
+		for st in _all_tower_stats():
+			if st.has("range") and float(st["range"]) > 0.0:
+				st["range"] = snappedf(float(st["range"]) * rng_m, 0.01)
+			if st.has("attack_speed") and float(st["attack_speed"]) > 0.0:
+				st["attack_speed"] = snappedf(float(st["attack_speed"]) * spd_m, 0.01)
+			if st.has("damage") and float(st["damage"]) > 0.0:
+				st["damage"] = maxi(1, int(roundf(float(st["damage"]) * dmg_m)))
 
 	tavern_regen += int(god.get("regen_bonus", 0))
 	var hp_m: float = float(god.get("max_hp_mult", 1.0))
@@ -141,11 +161,38 @@ func _apply_meta_bonuses() -> void:
 
 
 func damage_tavern(amount: int) -> void:
-	tavern_hp = max(0, tavern_hp - amount)
+	tavern_hp = maxi(0, tavern_hp - amount)
 	emit_signal("tavern_damaged", tavern_hp, max_tavern_hp)
 	if tavern_hp <= 0:
 		wave_in_progress = false
 		emit_signal("game_over", false)
+
+func add_gold(amount: int) -> void:
+	if amount <= 0:
+		return
+	gold += amount
+	emit_signal("gold_changed", gold)
+	emit_signal("state_changed")
+
+func spend_gold(amount: int) -> bool:
+	if gold < amount:
+		return false
+	gold -= amount
+	emit_signal("gold_changed", gold)
+	emit_signal("state_changed")
+	return true
+
+func get_reroll_cost() -> int:
+	return GameData.REROLL_BASE_COST + rerolls_count * GameData.REROLL_COST_STEP
+
+func get_spell_cost() -> int:
+	return GameData.SPELL_BASE_COST + spells_cast_count * GameData.SPELL_COST_STEP
+
+func get_frost_cost() -> int:
+	return GameData.FROST_BASE_COST + frost_spells_count * GameData.FROST_COST_STEP
+
+func get_rage_cost() -> int:
+	return GameData.RAGE_BASE_COST + rage_spells_count * GameData.RAGE_COST_STEP
 
 func _card_delta(key: String, amount: float, cap: float) -> float:
 	var current: float = float(card_bonuses.get(key, 0.0))
@@ -168,7 +215,10 @@ func _apply_percent_card(key: String, amount: float, stat: String) -> void:
 	var ratio := (100.0 + previous + delta) / (100.0 + previous)
 	for stats in _all_tower_stats():
 		if stats.has(stat):
-			stats[stat] = float(stats[stat]) * ratio
+			if stat == "damage":
+				stats[stat] = maxi(1, int(roundf(float(stats[stat]) * ratio)))
+			else:
+				stats[stat] = float(stats[stat]) * ratio
 
 func apply_card_bonus(card_id: String) -> void:
 	match card_id:
@@ -187,8 +237,10 @@ func apply_card_bonus(card_id: String) -> void:
 			tavern_regen += int(_card_delta("tavern_regen", 3.0, 12.0))
 		"max_hp":
 			var delta := int(_card_delta("max_hp", 15.0, 60.0))
-			max_tavern_hp = mini(GameData.MAX_TAVERN_HP_CAP, max_tavern_hp + delta)
-			tavern_hp = mini(max_tavern_hp, tavern_hp + delta)
+			var new_max: int = mini(GameData.MAX_TAVERN_HP_CAP, max_tavern_hp + delta)
+			var real_gain: int = new_max - max_tavern_hp
+			max_tavern_hp = new_max
+			tavern_hp = mini(max_tavern_hp, tavern_hp + real_gain)
 		"brokkr_forge":
 			var upgradable: Array[Vector2i] = []
 			for cell: Vector2i in placed_runes.keys():
@@ -208,31 +260,16 @@ func apply_card_bonus(card_id: String) -> void:
 				if rec.has("damage") and float(rec["damage"]) > 0.0:
 					rec["damage"] = maxi(1, int(roundf(float(rec["damage"]) * 1.25)))
 		"niflheim_breath":
-			for rname in rune_stats.keys():
-				for lvl in rune_stats[rname]["levels"].keys():
-					var st: Dictionary = rune_stats[rname]["levels"][lvl]
-					for sk in ["slow_factor", "aura_slow_factor"]:
-						if st.has(sk):
-							st[sk] = maxf(0.15, float(st[sk]) - 0.15)
-			for rkey in recipe_stats.keys():
-				var rec: Dictionary = recipe_stats[rkey]
+			for st in _all_tower_stats():
 				for sk in ["slow_factor", "aura_slow_factor"]:
-					if rec.has(sk):
-						rec[sk] = maxf(0.15, float(rec[sk]) - 0.15)
+					if st.has(sk):
+						st[sk] = maxf(0.15, float(st[sk]) - 0.15)
 		"jormungandr_venom":
-			for rname in rune_stats.keys():
-				for lvl in rune_stats[rname]["levels"].keys():
-					var st: Dictionary = rune_stats[rname]["levels"][lvl]
-					if st.has("poison_dps"):
-						st["poison_dps"] = maxi(1, int(roundf(float(st["poison_dps"]) * 1.5)))
-					if st.has("poison_duration"):
-						st["poison_duration"] = int(roundf(float(st["poison_duration"]) * 1.5))
-			for rkey in recipe_stats.keys():
-				var rec: Dictionary = recipe_stats[rkey]
-				if rec.has("poison_dps"):
-					rec["poison_dps"] = maxi(1, int(roundf(float(rec["poison_dps"]) * 1.5)))
-				if rec.has("poison_duration"):
-					rec["poison_duration"] = int(roundf(float(rec["poison_duration"]) * 1.5))
+			for st in _all_tower_stats():
+				if st.has("poison_dps"):
+					st["poison_dps"] = maxi(1, int(roundf(float(st["poison_dps"]) * 1.5)))
+				if st.has("poison_duration"):
+					st["poison_duration"] = int(roundf(float(st["poison_duration"]) * 1.5))
 		"loki_curse":
 			spawn_mark_duration = maxi(spawn_mark_duration, 360)
 			spawn_mark_factor = 1.2
@@ -241,18 +278,10 @@ func apply_card_bonus(card_id: String) -> void:
 		"berserker_rune":
 			desperation_damage_bonus = maxf(desperation_damage_bonus, 0.40)
 		"thunder_hammer":
-			for rname in rune_stats.keys():
-				for lvl in rune_stats[rname]["levels"].keys():
-					var st: Dictionary = rune_stats[rname]["levels"][lvl]
-					if st.has("splash_radius"):
-						st["splash_radius"] = float(st["splash_radius"]) + 0.5
-					if st.has("stun_duration"):
-						st["stun_duration"] = int(st["stun_duration"]) + 30
-			for rkey in recipe_stats.keys():
-				var rec: Dictionary = recipe_stats[rkey]
-				if rec.has("splash_radius"):
-					rec["splash_radius"] = float(rec["splash_radius"]) + 0.5
-				if rec.has("stun_duration"):
-					rec["stun_duration"] = int(rec["stun_duration"]) + 30
+			for st in _all_tower_stats():
+				if st.has("splash_radius"):
+					st["splash_radius"] = float(st["splash_radius"]) + 0.5
+				if st.has("stun_duration"):
+					st["stun_duration"] = int(st["stun_duration"]) + 30
 	emit_signal("card_applied", card_id)
 	emit_signal("state_changed")

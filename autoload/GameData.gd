@@ -54,6 +54,30 @@ const SILVER_PER_WAVE: int = 5
 const SILVER_WIN_BONUS: int = 80
 const SILVER_LOSE_BONUS: int = 0
 
+const START_GOLD: int = 0
+const REROLL_BASE_COST: int = 10
+const REROLL_COST_STEP: int = 5
+const DOWNGRADE_TOWER_COST: int = 15
+const DELETE_OBJ_COST: int = 10
+const SPELL_BASE_COST: int = 20
+const SPELL_COST_STEP: int = 10
+const SPELL_BASE_DAMAGE: float = 24.0
+const SPELL_DAMAGE_PER_WAVE: float = 6.0
+const SPELL_BASE_TARGETS: int = 3
+const SPELL_COOLDOWN: float = 14.0
+const FROST_BASE_COST: int = 25
+const FROST_COST_STEP: int = 10
+const FROST_BASE_TARGETS: int = 4
+const FROST_BASE_DURATION: float = 2.0
+const FROST_COOLDOWN: float = 18.0
+const RAGE_BASE_COST: int = 30
+const RAGE_COST_STEP: int = 15
+const RAGE_BASE_DURATION: float = 5.0
+const RAGE_BASE_SPEED_BONUS: float = 0.30
+const RAGE_COOLDOWN: float = 22.0
+const MERGE_BASE_COST: int = 5
+const MERGE_COST_PER_LEVEL: int = 5
+
 var enemy_types: Dictionary = {}
 var boss_types: Array[String] = []
 
@@ -287,6 +311,38 @@ const UPGRADES := {
 		"base_price": 300,
 		"max_level": 3,
 		"icon": "✋"
+	},
+	"start_gold": {
+		"name": "Кошель купца",
+		"desc": "+5 стартового золота за уровень",
+		"max_level": 4,
+		"base_price": 45,
+		"price_step": 35,
+		"bonus_per_level": 5
+	},
+	"upgrade_lightning": {
+		"name": "Мощь Громовержца",
+		"desc": "+1 цель, +15% урона и -1с КД молнии за ур.",
+		"max_level": 4,
+		"base_price": 50,
+		"price_step": 40,
+		"bonus_per_level": 1
+	},
+	"upgrade_frost": {
+		"name": "Вечная мерзлота",
+		"desc": "+1 цель, +0.4с заморозки и -1с КД шквала за ур.",
+		"max_level": 4,
+		"base_price": 50,
+		"price_step": 40,
+		"bonus_per_level": 1
+	},
+	"upgrade_rage": {
+		"name": "Боевой рог",
+		"desc": "+10% скор. атаки, +0.75с и -1.5с КД клича за ур.",
+		"max_level": 4,
+		"base_price": 50,
+		"price_step": 40,
+		"bonus_per_level": 1
 	}
 }
 
