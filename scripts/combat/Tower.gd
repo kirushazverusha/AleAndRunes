@@ -229,6 +229,8 @@ func _process(delta: float) -> void:
 		return
 
 	var atk_spd: float = float(stats.get("attack_speed", 0.0)) * (1.0 + cached_aura_bonus) * _get_hex_debuff()
+	if MatchState.rage_buff_timer > 0.0:
+		atk_spd *= 1.0 + GameData.RAGE_BASE_SPEED_BONUS + 0.10 * float(int(SaveManager.get_upgrade_bonuses().get("upgrade_rage", 0)))
 	if atk_spd <= 0.0:
 		return
 

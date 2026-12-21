@@ -87,6 +87,7 @@ var _debug_picked_tower: Dictionary = {}
 var _debug_forced_weather: Variant = null
 var _debug_override_wave: Array[String] = []
 var _reroll_btn: Button
+var _gold_label: Label
 
 var _mp: MultiplayerBattleController
 var _is_game_over: bool = false
@@ -106,9 +107,12 @@ var _patron_fx
 var _active_spell := ActiveSpell.new()
 var _tavern_bet := TavernBet.new()
 var _bet_pending_accept := false
-var _spell_btn: Button
+var _spell_btn: TextureButton
+var _frost_btn: TextureButton
+var _rage_btn: TextureButton
 var _bet_btn: Button
-var _bottle_btn: Button
+var _bottle_btn: TextureButton
+var _medallion_textures: Array[ImageTexture] = []
 var _forge_mark := false
 var _mechanic_mode := "control"
 
@@ -202,6 +206,14 @@ func _ready() -> void:
 	recipes_btn.pressed.connect(_toggle_recipe_book)
 	$HudTop.add_child(recipes_btn)
 
+	_gold_label = Label.new()
+	_gold_label.position = Vector2(420, 12)
+	_gold_label.add_theme_font_size_override("font_size", 20)
+	_gold_label.modulate = UiTheme.COL_GOLD
+	_gold_label.text = "Золото: %d" % MatchState.gold
+	$HudTop.add_child(_gold_label)
+	MatchState.gold_changed.connect(_on_gold_changed)
+
 	_debug_btn = Button.new()
 	_debug_btn.text = "Дебаг"
 	_debug_btn.position = Vector2(294, 6)
@@ -210,24 +222,20 @@ func _ready() -> void:
 	Sidebar.style_action(_debug_btn)
 	_debug_btn.pressed.connect(func(): _debug_menu_box.visible = not _debug_menu_box.visible)
 	$HudTop.add_child(_debug_btn)
-	_spell_btn = Button.new()
-	_spell_btn.position = Vector2(900, 6)
-	_spell_btn.size = Vector2(224, 38)
-	Sidebar.style_action(_spell_btn, true, Sidebar.Glyph.BOLT)
+	_spell_btn = _make_skill_medallion(0, Vector2(898, -1), "Молния [Q]")
 	_spell_btn.pressed.connect(_on_spell_pressed)
-	$HudTop.add_child(_spell_btn)
+	_frost_btn = _make_skill_medallion(1, Vector2(956, -1), "Ледяной шквал [Z]")
+	_frost_btn.pressed.connect(_on_frost_pressed)
+	_rage_btn = _make_skill_medallion(2, Vector2(1014, -1), "Боевой клич [X]")
+	_rage_btn.pressed.connect(_on_rage_pressed)
 	_bet_btn = Button.new()
 	_bet_btn.position = Vector2(1136, 6)
 	_bet_btn.size = Vector2(230, 38)
 	Sidebar.style_action(_bet_btn, false, Sidebar.Glyph.CASK)
 	_bet_btn.pressed.connect(_on_bet_pressed)
 	$HudTop.add_child(_bet_btn)
-	_bottle_btn = Button.new()
-	_bottle_btn.position = Vector2(1380, 6)
-	_bottle_btn.size = Vector2(190, 38)
-	Sidebar.style_action(_bottle_btn, true, Sidebar.Glyph.FLASK)
+	_bottle_btn = _make_skill_medallion(3, Vector2(1072, -1), "Гром в бутылке [C]: сбрасывает КД молнии и бьёт снова")
 	_bottle_btn.pressed.connect(_on_bottle_pressed)
-	$HudTop.add_child(_bottle_btn)
 
 	_build_debug_dropdown()
 
@@ -348,6 +356,12 @@ func _process(delta: float) -> void:
 		return
 
 	var dt := delta * MatchState.game_speed
+	MatchState.spell_cd = maxf(0.0, MatchState.spell_cd - dt)
+	MatchState.frost_cd = maxf(0.0, MatchState.frost_cd - dt)
+	MatchState.rage_cd = maxf(0.0, MatchState.rage_cd - dt)
+	MatchState.rage_buff_timer = maxf(0.0, MatchState.rage_buff_timer - dt)
+	_update_rage_tint()
+	_update_spell_button()
 	if not _wave_stats.is_empty():
 		_wave_stats.duration_seconds += dt
 		if _spawn_queue.is_empty():
@@ -507,14 +521,18 @@ func _open_wave_builder() -> void:
 	)
 
 func _on_reroll_pressed() -> void:
-	if MatchState.reroll_used or MatchState.selected_rune_index < 0:
+	if MatchState.selected_rune_index < 0:
+		return
+	if MatchState.gold < MatchState.get_reroll_cost():
+		_show_msg("Не хватает золота на перековку!")
 		return
 	var allowed := GameData.get_allowed_runes_for_current_mode(SaveManager.get_unlocked_runes_list())
 	if _forge_mark:
 		_show_forge_choice(allowed)
 		return
 	if RuneManager.reroll_hand_rune(MatchState.hand_runes, MatchState.selected_rune_index, allowed):
-		MatchState.reroll_used = true
+		MatchState.spend_gold(MatchState.get_reroll_cost())
+		MatchState.rerolls_count += 1
 		AudioManager.play_sfx("coin", 0, 0.5)
 		_refresh_ui()
 
@@ -534,7 +552,8 @@ func _show_forge_choice(allowed: Array) -> void:
 		# cannot provide them, keep the reward useful as an extra normal reroll.
 		if RuneManager.reroll_hand_rune(MatchState.hand_runes, idx, allowed):
 			_forge_mark = false
-			MatchState.reroll_used = true
+			MatchState.spend_gold(MatchState.get_reroll_cost())
+			MatchState.rerolls_count += 1
 			AudioManager.play_sfx("coin", 0, 0.5)
 			_show_msg("Клеймо: доступен только один тип — руна перекована")
 			_refresh_ui()
@@ -568,9 +587,12 @@ func _apply_forge_choice(popup: Panel, idx: int, selected_type: String) -> void:
 	var rune := MatchState.hand_runes[idx]
 	if not rune is Dictionary:
 		return
+	if not MatchState.spend_gold(MatchState.get_reroll_cost()):
+		_show_msg("Не хватает золота!")
+		return
+	MatchState.rerolls_count += 1
 	rune["type"] = selected_type
 	MatchState.hand_runes[idx] = rune
-	MatchState.reroll_used = true
 	_forge_mark = false
 	AudioManager.play_sfx("coin", 0, 0.5)
 	if is_instance_valid(popup):
@@ -656,41 +678,198 @@ func _select_enemy(enemy: Enemy) -> void:
 	_refresh_ui()
 
 func _on_spell_pressed() -> void:
-	if not MatchState.wave_in_progress or not _active_spell.can_cast():
+	if not MatchState.wave_in_progress or not _active_spell.can_cast() or MatchState.spell_cd > 0.0:
 		return
-	var mode := _active_spell.cast_mode()
+	var lvl := int(SaveManager.get_upgrade_bonuses().get("upgrade_lightning", 0))
+	var targets := _get_front_enemies(GameData.SPELL_BASE_TARGETS + lvl)
+	if targets.is_empty():
+		return
+	var spell_cost := MatchState.get_spell_cost()
+	if not MatchState.spend_gold(spell_cost):
+		_show_msg("Не хватает золота на молнию!")
+		return
 	if not _active_spell.consume():
+		MatchState.add_gold(spell_cost)
 		return
-	var target: Enemy = _selected_enemy if is_instance_valid(_selected_enemy) and _selected_enemy.alive else null
-	if target == null:
-		for node in enemies_layer.get_children():
-			if node is Enemy and node.alive:
-				target = node
-				break
-	if target == null:
-		_active_spell.used = false
-		_active_spell.charge = 0.5
-		return
-	var damage := 85.0
-	var jumps := 0
-	var dealt := target.take_damage(damage, "magic", "direct")
-	_record_damage(dealt, "spell", "thunder", target.global_position)
-	if mode == "chain":
-		for node in enemies_layer.get_children():
-			var other := node as Enemy
-			if other != null and other != target and other.alive and other.global_position.distance_to(target.global_position) < 260.0:
-				_record_damage(other.take_damage(damage * 0.65, "magic", "direct"), "spell", "thunder_chain", other.global_position)
-				jumps += 1
-				if jumps >= 2:
-					break
-	_show_msg("Молния!" if jumps == 0 else "Цепная молния!")
+	MatchState.spells_cast_count += 1
+	MatchState.spell_cd = maxf(4.0, GameData.SPELL_COOLDOWN - 1.0 * float(lvl))
+	var damage := (GameData.SPELL_BASE_DAMAGE + float(MatchState.wave_number) * GameData.SPELL_DAMAGE_PER_WAVE) * (1.0 + 0.15 * float(lvl))
+	for target in targets:
+		_record_damage(target.take_damage(damage, "magic", "direct"), "spell", "thunder", target.global_position)
+		_on_lightning(PackedVector2Array([target.global_position + Vector2(0, -180), target.global_position]), Color("#78e6ff"))
+		if is_instance_valid(_atmosphere):
+			_atmosphere.trigger_lightning(_atmosphere.to_local(target.global_position))
+	_show_msg("Молния!")
 	_refresh_ui()
+
+func _on_frost_pressed() -> void:
+	if not MatchState.wave_in_progress or MatchState.frost_cd > 0.0:
+		return
+	var lvl := int(SaveManager.get_upgrade_bonuses().get("upgrade_frost", 0))
+	var targets := _get_front_enemies(GameData.FROST_BASE_TARGETS + lvl)
+	if targets.is_empty():
+		return
+	if not MatchState.spend_gold(MatchState.get_frost_cost()):
+		_show_msg("Не хватает золота на ледяной шквал!")
+		return
+	MatchState.frost_spells_count += 1
+	MatchState.frost_cd = maxf(5.0, GameData.FROST_COOLDOWN - 1.0 * float(lvl))
+	var duration := GameData.FROST_BASE_DURATION + 0.4 * float(lvl)
+	for target in targets:
+		target.apply_stun(duration)
+		_spawn_skill_ring(target.global_position, 38.0, Color("#8be9fd"), 0.35)
+	_show_msg("Ледяной шквал!")
+	_refresh_ui()
+
+func _on_rage_pressed() -> void:
+	if not MatchState.wave_in_progress or MatchState.rage_cd > 0.0:
+		return
+	if not MatchState.spend_gold(MatchState.get_rage_cost()):
+		_show_msg("Не хватает золота на боевой клич!")
+		return
+	var lvl := int(SaveManager.get_upgrade_bonuses().get("upgrade_rage", 0))
+	MatchState.rage_spells_count += 1
+	MatchState.rage_buff_timer = GameData.RAGE_BASE_DURATION + 0.75 * float(lvl)
+	MatchState.rage_cd = maxf(6.0, GameData.RAGE_COOLDOWN - 1.5 * float(lvl))
+	for cell_key: Vector2i in _tower_nodes.keys():
+		var t: Tower = _tower_nodes[cell_key]
+		if is_instance_valid(t):
+			_spawn_skill_ring(t.global_position, 44.0, Color("#dab770"), 0.45)
+	_update_rage_tint()
+	_show_msg("Боевой клич!")
+	_refresh_ui()
+
+func _get_front_enemies(limit: int) -> Array[Enemy]:
+	var list: Array[Enemy] = []
+	for node in enemies_layer.get_children():
+		var e := node as Enemy
+		if e != null and e.alive:
+			list.append(e)
+	list.sort_custom(func(a: Enemy, b: Enemy) -> bool:
+		return _adaptive_balance.depth(a) > _adaptive_balance.depth(b))
+	if list.size() > limit:
+		list.resize(limit)
+	return list
+
+func _load_medallion_textures() -> Array[ImageTexture]:
+	if not _medallion_textures.is_empty() or not ResourceLoader.exists("res://assets/images/skill-medallions.png"):
+		return _medallion_textures
+	var img: Image = Image.load_from_file("res://assets/images/skill-medallions.png")
+	if img.is_compressed():
+		img.decompress()
+	var qw: int = img.get_width() / 4
+	var qh: int = img.get_height()
+	for qi in 4:
+		var q: Image = img.get_region(Rect2i(qi * qw, 0, qw, qh))
+		for y in qh:
+			for x in qw:
+				var c: Color = q.get_pixel(x, y)
+				var b: float = maxf(c.r, maxf(c.g, c.b))
+				if b < 0.08:
+					c.a = 0.0
+				elif b < 0.18:
+					c.a *= (b - 0.08) / 0.10
+				q.set_pixel(x, y, c)
+		var used: Rect2i = q.get_used_rect()
+		if used.size.x > 0 and used.size.y > 0:
+			q = q.get_region(used)
+		_medallion_textures.append(ImageTexture.create_from_image(q))
+	return _medallion_textures
+
+func _make_skill_medallion(index: int, pos: Vector2, tooltip: String) -> TextureButton:
+	var btn := TextureButton.new()
+	btn.position = pos
+	btn.custom_minimum_size = Vector2(52, 52)
+	btn.size = Vector2(52, 52)
+	btn.ignore_texture_size = true
+	btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	btn.tooltip_text = tooltip
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var texs := _load_medallion_textures()
+	if index < texs.size():
+		btn.texture_normal = texs[index]
+		btn.texture_disabled = texs[index]
+	var price := Label.new()
+	price.name = "Price"
+	price.position = Vector2(12, 39)
+	price.size = Vector2(28, 14)
+	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	price.add_theme_font_size_override("font_size", 10)
+	price.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+	var pbox := StyleBoxFlat.new()
+	pbox.bg_color = Color("#0b1118e0")
+	pbox.border_color = Color("#dab770")
+	pbox.set_border_width_all(1)
+	pbox.set_corner_radius_all(6)
+	price.add_theme_stylebox_override("normal", pbox)
+	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(price)
+	var cd := Label.new()
+	cd.name = "Cd"
+	cd.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cd.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cd.add_theme_font_size_override("font_size", 18)
+	cd.add_theme_color_override("font_color", Color("#ffd77a"))
+	cd.add_theme_constant_override("outline_size", 3)
+	cd.add_theme_color_override("font_outline_color", Color("#040b13"))
+	cd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cd.visible = false
+	btn.add_child(cd)
+	$HudTop.add_child(btn)
+	return btn
+
+func _update_medallion(btn: TextureButton, vis: bool, dis: bool, cost: int, cd: float) -> void:
+	if not is_instance_valid(btn):
+		return
+	btn.visible = vis
+	btn.disabled = dis or cd > 0.0
+	if cd > 0.0:
+		btn.modulate = Color(0.45, 0.45, 0.5)
+	elif btn.disabled:
+		btn.modulate = Color(0.55, 0.55, 0.6)
+	else:
+		btn.modulate = Color.WHITE
+	var price := btn.get_node_or_null("Price") as Label
+	if price != null:
+		price.text = str(cost)
+	var cd_label := btn.get_node_or_null("Cd") as Label
+	if cd_label != null:
+		cd_label.visible = cd > 0.0
+		if cd > 0.0:
+			cd_label.text = str(int(ceilf(cd)))
+
+func _spawn_skill_ring(pos: Vector2, radius: float, color: Color, dur: float) -> void:
+	var ring := Line2D.new()
+	ring.position = fx_layer.to_local(pos)
+	ring.width = 4.0
+	ring.default_color = color
+	var pts := PackedVector2Array()
+	for i in 25:
+		var a := TAU * float(i) / 24.0
+		pts.append(Vector2(cos(a), sin(a)) * radius)
+	ring.points = pts
+	fx_layer.add_child(ring)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(1.6, 1.6), dur)
+	tw.tween_property(ring, "modulate:a", 0.0, dur)
+	tw.chain().tween_callback(ring.queue_free)
+
+func _update_rage_tint() -> void:
+	var on := MatchState.rage_buff_timer > 0.0
+	for cell_key: Vector2i in _tower_nodes.keys():
+		var t: Tower = _tower_nodes[cell_key]
+		if is_instance_valid(t) and t.sprite != null:
+			t.sprite.modulate = Color(1.2, 1.12, 0.85) if on else Color.WHITE
 
 func _on_bottle_pressed() -> void:
 	if not MatchState.wave_in_progress or not _active_spell.consume_bottle():
 		return
 	_active_spell.used = false
 	_active_spell.charge = 0.5
+	MatchState.spell_cd = 0.0
 	_on_spell_pressed()
 
 func _on_bet_pressed() -> void:
@@ -1141,6 +1320,7 @@ func _launch_wave_now() -> void:
 	_wave_hp_factor = float(solo_plan.get("hp_factor", 1.0))
 	_mp.reset_turn_state()
 	MatchState.wave_number += 1
+	MatchState.reset_wave_economy()
 	MatchState.active_weather = null
 	if not solo_plan.is_empty():
 		MatchState.active_weather = solo_plan.weather
@@ -1265,6 +1445,7 @@ func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int, as_shadow_clone: boo
 		e.scale = Vector2(0.82, 0.82)
 		e.modulate = Color(0.85, 0.72, 1.0, 0.95)
 	e.reached_tavern.connect(_on_enemy_reached_tavern)
+	e.died.connect(_on_enemy_killed_gold)
 	if not _wave_stats.is_empty():
 		e.died.connect(_record_enemy_depth)
 	e.poison_damage_dealt.connect(_on_aura_damage)
@@ -1273,6 +1454,24 @@ func _spawn_enemy(etype: String, pos: Vector2, cp_idx: int, as_shadow_clone: boo
 		_spawn_enemy(mk, mpos, mcp, clone_mode, true)
 	)
 
+
+func _on_enemy_killed_gold(enemy: Enemy) -> void:
+	if NetworkManager.is_coop_client():
+		return
+	var ft := FLOATING_TEXT_SCENE.instantiate() as FloatingText
+	fx_layer.add_child(ft)
+	ft.setup(fx_layer.to_local(enemy.global_position) + Vector2(0, -34), "+%d" % enemy.reward, UiTheme.COL_GOLD)
+
+func _on_gold_changed(new_gold: int) -> void:
+	if is_instance_valid(_gold_label):
+		_gold_label.text = "Золото: %d" % new_gold
+	_update_spell_button()
+	if is_instance_valid(_reroll_btn):
+		_reroll_btn.disabled = MatchState.selected_rune_index < 0 or MatchState.gold < MatchState.get_reroll_cost()
+	if is_instance_valid(target_btn) and target_btn.visible:
+		target_btn.disabled = MatchState.wave_in_progress or MatchState.gold < GameData.DOWNGRADE_TOWER_COST
+	if is_instance_valid(delete_btn) and delete_btn.visible:
+		delete_btn.disabled = MatchState.wave_in_progress or MatchState.gold < GameData.DELETE_OBJ_COST
 
 func _record_enemy_depth(enemy: Enemy, leaked := false) -> void:
 	if _wave_stats.is_empty():
@@ -1332,6 +1531,8 @@ func _on_wave_finished() -> void:
 	var victory := not endless and MatchState.wave_number >= GameData.MAX_WAVES
 	_finish_wave_stats("victory" if victory else "cleared")
 	MatchState.wave_in_progress = false
+	MatchState.rage_buff_timer = 0.0
+	_update_rage_tint()
 	MatchState.completed_waves = MatchState.wave_number
 	if _mp.is_coop() and NetworkManager.is_host:
 		NetworkManager.send_command({"act": "coop_wave_finished", "wave": MatchState.wave_number, "damage": MatchState.total_damage, "hp": MatchState.tavern_hp})
@@ -1406,6 +1607,9 @@ func _on_downgrade_tower_pressed() -> void:
 	var data: Dictionary = MatchState.placed_runes[_selected_cell]
 	if data.get("type") != "tower" or int(data.get("level", 1)) <= 1:
 		return
+	if not MatchState.spend_gold(GameData.DOWNGRADE_TOWER_COST):
+		_show_msg("Не хватает золота!")
+		return
 	_apply_rune_downgrade(_selected_cell)
 	if NetworkManager.is_mp and NetworkManager.mp_mode == "coop":
 		NetworkManager.send_command({"act": "downgrade", "x": _selected_cell.x, "y": _selected_cell.y})
@@ -1432,6 +1636,9 @@ func _on_delete_obj_pressed() -> void:
 	if MatchState.wave_in_progress:
 		return
 	if not MatchState.placed_runes.has(_selected_cell):
+		return
+	if not MatchState.spend_gold(GameData.DELETE_OBJ_COST):
+		_show_msg("Не хватает золота!")
 		return
 	var data: Dictionary = MatchState.placed_runes[_selected_cell]
 	if data["type"] == "wall":
@@ -1469,6 +1676,8 @@ func _apply_rune_merge(target_c: Vector2i, second_c: Vector2i) -> void:
 	if target_c == second_c or data.get("type") != "tower" or other.get("type") != "tower":
 		return
 	if data.get("rune") != other.get("rune") or int(data.get("level", 1)) != int(other.get("level", 1)) or int(data.get("level", 1)) >= 5:
+		return
+	if not MatchState.spend_gold(GameData.MERGE_BASE_COST + int(data["level"]) * GameData.MERGE_COST_PER_LEVEL):
 		return
 	var next_lvl := int(data["level"]) + 1
 	data["level"] = next_lvl
@@ -1878,11 +2087,24 @@ func _refresh_hand() -> void:
 
 
 func _update_spell_button() -> void:
-	_spell_btn.visible = not NetworkManager.is_mp and MatchState.wave_in_progress
-	_spell_btn.disabled = not _active_spell.can_cast()
-	var percent := roundi(_active_spell.charge * 100.0)
-	_spell_btn.text = "Молния использована" if _active_spell.used else ("Цепная молния" if _active_spell.can_chain() else "Молния   %d%%" % percent)
-	_spell_btn.tooltip_text = "Выберите врага для удара. При полном заряде молния бьёт по цепи."
+	var blocked := NetworkManager.is_mp or not MatchState.wave_in_progress
+	var bonuses := SaveManager.get_upgrade_bonuses()
+	var lvl_l: int = int(bonuses.get("upgrade_lightning", 0))
+	var lvl_f: int = int(bonuses.get("upgrade_frost", 0))
+	var lvl_r: int = int(bonuses.get("upgrade_rage", 0))
+	var spell_cost := MatchState.get_spell_cost()
+	_update_medallion(_spell_btn, true, blocked or not _active_spell.can_cast() or MatchState.gold < spell_cost, spell_cost, MatchState.spell_cd)
+	if is_instance_valid(_spell_btn):
+		_spell_btn.tooltip_text = "Молния [Q]: %d целей, %.0f урона, КД %.0fс" % [GameData.SPELL_BASE_TARGETS + lvl_l, (GameData.SPELL_BASE_DAMAGE + float(MatchState.wave_number) * GameData.SPELL_DAMAGE_PER_WAVE) * (1.0 + 0.15 * float(lvl_l)), maxf(4.0, GameData.SPELL_COOLDOWN - float(lvl_l))]
+	var frost_cost := MatchState.get_frost_cost()
+	_update_medallion(_frost_btn, true, blocked or MatchState.gold < frost_cost, frost_cost, MatchState.frost_cd)
+	if is_instance_valid(_frost_btn):
+		_frost_btn.tooltip_text = "Ледяной шквал [Z]: заморозка %d целей на %.1fс, КД %.0fс" % [GameData.FROST_BASE_TARGETS + lvl_f, GameData.FROST_BASE_DURATION + 0.4 * float(lvl_f), maxf(5.0, GameData.FROST_COOLDOWN - float(lvl_f))]
+	var rage_cost := MatchState.get_rage_cost()
+	_update_medallion(_rage_btn, true, blocked or MatchState.gold < rage_cost, rage_cost, MatchState.rage_cd)
+	if is_instance_valid(_rage_btn):
+		_rage_btn.tooltip_text = "Боевой клич [X]: +%d%% скорости атаки на %.1fс, КД %.0fс" % [int((GameData.RAGE_BASE_SPEED_BONUS + 0.10 * float(lvl_r)) * 100.0), GameData.RAGE_BASE_DURATION + 0.75 * float(lvl_r), maxf(6.0, GameData.RAGE_COOLDOWN - 1.5 * float(lvl_r))]
+	_update_medallion(_bottle_btn, _active_spell.bottle_available, blocked, 0, 0.0)
 
 func _refresh_ui() -> void:
 	_update_recipe_tracker()
@@ -1891,6 +2113,8 @@ func _refresh_ui() -> void:
 	var wave_limit: String = "∞" if endless else str(GameData.MAX_WAVES)
 	var displayed_wave := MatchState.wave_number + (0 if MatchState.wave_in_progress or _is_game_over else 1)
 	wave_label.text = "ВОЛНА  %d / %s" % [displayed_wave, wave_limit]
+	if is_instance_valid(_gold_label):
+		_gold_label.text = "Золото: %d" % MatchState.gold
 	sidebar.set_health(MatchState.tavern_hp, MatchState.max_tavern_hp)
 	start_btn.disabled = MatchState.wave_in_progress or not MatchState.tower_placed
 	_update_spell_button()
@@ -1901,10 +2125,6 @@ func _refresh_ui() -> void:
 		_bet_btn.visible = not NetworkManager.is_mp and _tavern_bet.offered
 		_bet_btn.disabled = _tavern_bet.accepted or MatchState.wave_in_progress
 		_bet_btn.text = "Ещё бочку! +%d" % _tavern_bet.extra_count
-	if is_instance_valid(_bottle_btn):
-		_bottle_btn.visible = _active_spell.bottle_available
-		_bottle_btn.disabled = not MatchState.wave_in_progress
-		_bottle_btn.text = "Гром в бутылке"
 
 	if _mp.is_active():
 		start_btn.text = "Готов ✓" if _mp.local_ready else "Готов"
@@ -1923,11 +2143,9 @@ func _refresh_ui() -> void:
 	_refresh_hand()
 
 	if _reroll_btn:
-		_reroll_btn.disabled = MatchState.reroll_used or MatchState.selected_rune_index < 0
-		if MatchState.reroll_used:
-			_reroll_btn.text = "Перековано"
-		else:
-			_reroll_btn.text = "Перековать"
+		var reroll_cost := MatchState.get_reroll_cost()
+		_reroll_btn.disabled = MatchState.selected_rune_index < 0 or MatchState.gold < reroll_cost
+		_reroll_btn.text = "Перековать (%d)" % reroll_cost
 		_reroll_btn.tooltip_text = "Клеймо кузнеца: выбрать один из двух типов" if _forge_mark else "Заменить выбранную руну"
 
 	hand_status.text = "Башня: %s\nНа поле: %d/%d\nСтены: %d/%d" % [
@@ -2004,8 +2222,9 @@ func _update_info_panel() -> void:
 		return
 
 	delete_btn.visible = true
-	delete_btn.disabled = MatchState.wave_in_progress
-	delete_btn.tooltip_text = "Удаление доступно между волнами" if delete_btn.disabled else ""
+	delete_btn.text = "Удалить (%d)" % GameData.DELETE_OBJ_COST
+	delete_btn.disabled = MatchState.wave_in_progress or MatchState.gold < GameData.DELETE_OBJ_COST
+	delete_btn.tooltip_text = "Удаление доступно между волнами" if MatchState.wave_in_progress else ("Не хватает золота" if MatchState.gold < GameData.DELETE_OBJ_COST else "")
 	var data: Dictionary = MatchState.placed_runes[_selected_cell]
 	var ttype: String = data["type"]
 	info_label.custom_minimum_size = Vector2(248, 0)
@@ -2020,9 +2239,9 @@ func _update_info_panel() -> void:
 	var cur_lvl := int(data.get("level", 1))
 	target_btn.visible = (ttype == "tower" and cur_lvl > 1)
 	if target_btn.visible:
-		target_btn.text = "▼ Понизить до ур. %d" % (cur_lvl - 1)
-		target_btn.disabled = MatchState.wave_in_progress
-		target_btn.tooltip_text = "Понижение доступно между волнами" if target_btn.disabled else "Уменьшает уровень руны на 1 (удобно для рецептов)"
+		target_btn.text = "Понизить (%d)" % GameData.DOWNGRADE_TOWER_COST
+		target_btn.disabled = MatchState.wave_in_progress or MatchState.gold < GameData.DOWNGRADE_TOWER_COST
+		target_btn.tooltip_text = "Понижение доступно между волнами" if MatchState.wave_in_progress else ("Не хватает золота" if MatchState.gold < GameData.DOWNGRADE_TOWER_COST else "Уменьшает уровень руны на 1 (удобно для рецептов)")
 	var st := t.get_stats()
 	var tier_tag: String = " [Т%d]" % int(st.get("tier", 2)) if ttype == "recipe_tower" else ""
 	var title: String = "%s · ур. %d" % [data.rune, data.level] if ttype == "tower" else str(st.name) + tier_tag
@@ -2049,8 +2268,10 @@ func _update_info_panel() -> void:
 	if ttype == "tower":
 		var merge_cells := RuneManager.get_merge_cells(MatchState.placed_runes, _selected_cell)
 		if merge_cells.size() >= 2:
+			var merge_cost := GameData.MERGE_BASE_COST + int(data["level"]) * GameData.MERGE_COST_PER_LEVEL
 			var mbtn := Button.new()
-			mbtn.text = "▲ Слить 2 руны → ур.%d" % (int(data["level"]) + 1)
+			mbtn.text = "Объединить (%d)" % merge_cost
+			mbtn.disabled = MatchState.gold < merge_cost
 			Sidebar.style_action(mbtn, true)
 			mbtn.pressed.connect(func(): _merge_selected_runes(merge_cells))
 			craft_box.add_child(mbtn)
@@ -2185,6 +2406,7 @@ func _on_net_state_sync(payload: Dictionary) -> void:
 			MatchState.game_speed = float(snapshot["speed"])
 			MatchState.total_damage = float(snapshot["damage"])
 			MatchState.damage_by_source = snapshot["sources"]
+			MatchState.gold = int(snapshot.get("gold", MatchState.gold))
 			var patron_view: Dictionary = snapshot.get("patron_view", {})
 			if is_instance_valid(_patron_fx):
 				_patron_fx.set_patron(str(patron_view.get("theme", "none")))

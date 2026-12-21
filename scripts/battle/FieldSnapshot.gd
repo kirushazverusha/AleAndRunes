@@ -16,6 +16,7 @@ static func capture(battle: Control) -> Dictionary:
 				"alpha": enemy.modulate.a})
 	return {"enemies": enemies, "placed": MatchState.placed_runes.duplicate(true),
 		"hp": MatchState.tavern_hp, "max_hp": MatchState.max_tavern_hp,
+		"gold": MatchState.gold,
 		"wave": MatchState.wave_number, "active": MatchState.wave_in_progress,
 		"damage": MatchState.total_damage, "sources": MatchState.damage_by_source.duplicate(),
 		"weather": MatchState.active_weather, "speed": MatchState.game_speed,

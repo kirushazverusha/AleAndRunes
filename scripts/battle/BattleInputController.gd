@@ -14,6 +14,7 @@ const CONTROL_BINDINGS: Array[Array] = [
 	["Alt (удерживать)", "Показать ауры всех башен и рецептов"],
 	["Пробел (Space)", "Запустить следующую волну"],
 	["F", "Переключить скорость боя (x1 / x2 / x3 / x5)"],
+	["Q / Z / X / C", "Молния / Ледяной шквал / Боевой клич / Гром в бутылке"],
 	["1 — 9", "Выбрать руну из руки"],
 	["R", "Открыть / закрыть книгу рун и рецептов"],
 	["V", "Собрать орду для соперника (режим Versus)"],
@@ -103,9 +104,13 @@ func _handle_hotkey(key: int) -> void:
 			battle._on_speed_pressed()
 		KEY_Q:
 			battle._on_spell_pressed()
+		KEY_Z:
+			battle._on_frost_pressed()
+		KEY_X:
+			battle._on_rage_pressed()
 		KEY_W:
 			battle._on_bet_pressed()
-		KEY_E:
+		KEY_E, KEY_C:
 			battle._on_bottle_pressed()
 		_:
 			if key >= KEY_1 and key <= KEY_9:

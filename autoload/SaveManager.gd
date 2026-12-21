@@ -129,12 +129,18 @@ func get_upgrade_bonuses() -> Dictionary:
 	var bonuses := {
 		"max_hp": 0, "extra_rune": 0, "damage_percent": 0,
 		"tavern_regen": 0, "rune_luck": 0, "extra_walls": 0, "extra_towers": 0,
+		"start_gold": int(data["upgrades"].get("start_gold", 0)) * int(GameData.UPGRADES["start_gold"]["bonus_per_level"]),
+		"upgrade_lightning": int(data["upgrades"].get("upgrade_lightning", 0)),
+		"upgrade_frost": int(data["upgrades"].get("upgrade_frost", 0)),
+		"upgrade_rage": int(data["upgrades"].get("upgrade_rage", 0)),
 	}
 	for key in data["upgrades"].keys():
 		var lvl: int = data["upgrades"][key]
 		if lvl <= 0 or not GameData.UPGRADES.has(key):
 			continue
 		var upg: Dictionary = GameData.UPGRADES[key]
+		if not upg.has("effect"):
+			continue
 		var eff: String = upg["effect"]
 		if bonuses.has(eff):
 			bonuses[eff] += upg["amount"] * lvl

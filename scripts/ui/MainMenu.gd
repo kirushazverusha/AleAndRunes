@@ -288,6 +288,11 @@ func _make_card_style(bg_col: Color, border_col: Color, border_w: int = 2) -> St
 
 
 func _load_shop_icon(key: String) -> Texture2D:
+	match key:
+		"start_gold": key = "purse"
+		"upgrade_lightning": return _medallion_icon(0)
+		"upgrade_frost": return _medallion_icon(1)
+		"upgrade_rage": return _medallion_icon(2)
 	var keys := ["strong_tavern", "ases_endurance", "ancestors_wrath", "rune_wisdom", "stone_masonry", "rune_bastion", "rich_hand", "coin", "purse"]
 	var index := keys.find(key)
 	if index < 0 or not ResourceLoader.exists("res://assets/images/shop-icons.png"):
@@ -302,6 +307,32 @@ func _load_shop_icon(key: String) -> Texture2D:
 	tex.atlas = atlas
 	tex.region = Rect2(col * tile_w, y_starts[row], tile_w, y_ends[row] - y_starts[row])
 	return tex
+
+var _medallion_icons: Array[ImageTexture] = []
+
+func _medallion_icon(index: int) -> Texture2D:
+	if _medallion_icons.is_empty() and ResourceLoader.exists("res://assets/images/skill-medallions.png"):
+		var img: Image = Image.load_from_file("res://assets/images/skill-medallions.png")
+		if img.is_compressed():
+			img.decompress()
+		var qw: int = img.get_width() / 4
+		var qh: int = img.get_height()
+		for qi in 4:
+			var q: Image = img.get_region(Rect2i(qi * qw, 0, qw, qh))
+			for y in qh:
+				for x in qw:
+					var c: Color = q.get_pixel(x, y)
+					var b: float = maxf(c.r, maxf(c.g, c.b))
+					if b < 0.08:
+						c.a = 0.0
+					elif b < 0.18:
+						c.a *= (b - 0.08) / 0.10
+					q.set_pixel(x, y, c)
+			var used: Rect2i = q.get_used_rect()
+			if used.size.x > 0 and used.size.y > 0:
+				q = q.get_region(used)
+			_medallion_icons.append(ImageTexture.create_from_image(q))
+	return _medallion_icons[index] if index < _medallion_icons.size() else null
 
 func _load_divine_icon(index: int) -> Texture2D:
 	var path := "res://assets/images/divine-gifts.png"

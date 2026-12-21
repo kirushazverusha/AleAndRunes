@@ -145,8 +145,12 @@ func handle_command(cmd: Dictionary) -> void:
 			match act:
 				"wall": battle.net_apply_wall(c)
 				"tower": battle.net_apply_tower(c, str(cmd["rune"]), int(cmd["lvl"]))
-				"downgrade": battle.net_apply_downgrade(c)
-				"delete": battle.net_apply_delete(c)
+				"downgrade":
+					if not NetworkManager.is_host or MatchState.spend_gold(GameData.DOWNGRADE_TOWER_COST):
+						battle.net_apply_downgrade(c)
+				"delete":
+					if not NetworkManager.is_host or MatchState.spend_gold(GameData.DELETE_OBJ_COST):
+						battle.net_apply_delete(c)
 		"craft":
 			if is_coop():
 				var cells_list: Array[Vector2i] = []

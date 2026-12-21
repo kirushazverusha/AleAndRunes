@@ -529,6 +529,8 @@ func _die() -> void:
 	if not alive:
 		return
 	alive = false
+	if not NetworkManager.is_coop_client():
+		MatchState.add_gold(int(GameData.enemy_types.get(type_key, {}).get("reward", 1)))
 	if mark_timer > 0.0 and mark_death_explosion_pct > 0.0:
 		var blast_dmg: float = max_hp * mark_death_explosion_pct
 		var blast_rng: float = 1.6 * GameData.CELL_SIZE
